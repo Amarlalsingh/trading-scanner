@@ -1,4 +1,5 @@
 import os
+from datetime import date
 from supabase import create_client, Client
 from typing import Optional
 
@@ -26,14 +27,18 @@ def upsert_daily_candles(symbol: str, candles_data: list) -> dict:
     # Prepare data for upsert
     rows = []
     for candle in candles_data:
+        ts_val = candle.get('date')
+        if isinstance(ts_val, date):
+            ts_val = ts_val.isoformat()
+
         rows.append({
             'symbol': symbol,
-            'ts': candle['date'],
-            'open': candle['open'],
-            'high': candle['high'],
-            'low': candle['low'],
-            'close': candle['close'],
-            'volume': candle['volume']
+            'ts': ts_val,
+            'open': candle.get('open'),
+            'high': candle.get('high'),
+            'low': candle.get('low'),
+            'close': candle.get('close'),
+            'volume': candle.get('volume')
         })
     
     result = supabase.table('daily_candles').upsert(rows).execute()
