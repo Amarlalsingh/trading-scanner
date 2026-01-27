@@ -1,0 +1,13 @@
+services:
+  - type: cron
+    name: trading-scanner-daily-run
+    env: python
+    schedule: "30 13 * * 1-5"    # 13:30 UTC -> 19:00 IST, Mon-Fri
+    branch: main
+    plan: free
+    command: PYTHONPATH=./backend-python python backend-python/scripts/daily_run.py
+    envVars:
+      - key: SUPABASE_URL
+        fromSecret: SUPABASE_URL
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        fromSecret: SUPABASE_SERVICE_ROLE_KEY
