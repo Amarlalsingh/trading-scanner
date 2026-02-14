@@ -8,8 +8,10 @@ from .supabase_client import (
     get_supabase_client, 
     get_candles_for_symbol, 
     insert_insight,
+    insert_signal,
     upsert_stock_score
 )
+from .insights_engine.patterns.chart_patterns import scan_patterns
 
 # Each module is run once; it returns the appropriate insight_type itself
 INSIGHT_MODULES = [
@@ -84,8 +86,28 @@ async def run_insights_for_symbol(symbol: str, target_date: Optional[str] = None
     # Compute combined score
     if insights_found:
         await compute_combined_score(symbol, target_date, insights_found)
-    
-    print(f"Completed insights for {symbol}: {len(insights_found)} insights found")
+
+    # Run chart pattern detection (double top/bottom, triangles, cup & handle)
+    patterns = scan_patterns(df, symbol)
+    for pat in patterns:
+        try:
+            sig_data = {
+                'symbol': symbol,
+                'pattern': pat['pattern'],
+                'signal_type': pat['signal_type'],
+                'detected_on': target_date,
+                'buy_price': pat.get('buy_price'),
+                'stop_loss': pat.get('stop_loss'),
+                'target_price': pat.get('target_price'),
+                'risk_reward': pat.get('risk_reward'),
+                'extra': pat.get('extra', {}),
+            }
+            insert_signal(sig_data)
+            print(f"Pattern: {pat['pattern']} for {symbol} — {pat['signal_type']}")
+        except Exception as e:
+            print(f"Error saving pattern {pat['pattern']} for {symbol}: {e}")
+
+    print(f"Completed {symbol}: {len(insights_found)} insights, {len(patterns)} patterns")
 
 async def compute_combined_score(symbol: str, target_date: str, insights: List[Dict]):
     """Compute combined score for a symbol"""
