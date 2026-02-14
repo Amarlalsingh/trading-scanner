@@ -8,7 +8,7 @@ export default function Admin() {
   const [message, setMessage] = useState('')
   const [symbols, setSymbols] = useState('RELIANCE,TCS,INFY')
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://trading-scanner-api.onrender.com'
 
   const callApi = async (endpoint: string, method = 'POST') => {
     setLoading(true)

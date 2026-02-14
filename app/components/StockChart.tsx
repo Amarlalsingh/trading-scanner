@@ -261,7 +261,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
         grid: { vertLines: { color: '#1e293b22' }, horzLines: { color: '#1e293b44' } },
         crosshair: { mode: 0 },
         rightPriceScale: { borderColor: '#1e293b', scaleMargins: { top: 0.05, bottom: 0.2 } },
-        timeScale: { borderColor: '#1e293b', timeVisible: false, minBarSpacing: 4 },
+        timeScale: { borderColor: '#1e293b', timeVisible: false, minBarSpacing: 2 },
       })
       chartRef.current = chart
 
