@@ -85,66 +85,13 @@ export default function Dashboard() {
 
   const fetchStocks = async () => {
     try {
-      // Batch fetch: get latest 2 candles per symbol using a single RPC or paginated query
-      // We fetch all latest candles, then compute change client-side
-      const allCandles: any[] = []
-      let page = 0
-      const pageSize = 1000
-      while (true) {
-        const { data } = await supabase.from('daily_candles')
-          .select('symbol, ts, close')
-          .order('ts', { ascending: false })
-          .range(page * pageSize, (page + 1) * pageSize - 1)
-        if (!data?.length) break
-        allCandles.push(...data)
-        page++
-        // We need ~2 rows per symbol. With 3000 stocks, ~6000 rows. Stop after enough.
-        if (allCandles.length > 8000) break
-      }
+      // Only fetch watchlist stocks initially (fast), load all lazily
+      const { data: wl } = await supabase.from('watchlist').select('symbol')
+      const wlSymbols = wl?.map(r => r.symbol) || []
 
-      // Group by symbol, keep latest 2
-      const bySymbol = new Map<string, any[]>()
-      for (const c of allCandles) {
-        const arr = bySymbol.get(c.symbol) || []
-        if (arr.length < 2) arr.push(c)
-        bySymbol.set(c.symbol, arr)
-      }
+      if (!wlSymbols.length) { setLoading(false); return }
 
-      // Batch fetch scores and insights
-      const { data: allScores } = await supabase.from('stock_daily_scores')
-        .select('symbol, combined_score, date')
-        .order('date', { ascending: false })
-        .limit(5000)
-      const scoreMap = new Map<string, number>()
-      for (const s of allScores || []) {
-        if (!scoreMap.has(s.symbol)) scoreMap.set(s.symbol, s.combined_score)
-      }
-
-      const { data: allInsights } = await supabase.from('insights')
-        .select('symbol, signal_type, insight_types(code)')
-        .order('detected_on', { ascending: false })
-        .limit(5000)
-      const insightMap = new Map<string, any>()
-      for (const i of allInsights || []) {
-        if (!insightMap.has(i.symbol)) insightMap.set(i.symbol, i)
-      }
-
-      const rows: StockRow[] = []
-      bySymbol.forEach((candles, sym) => {
-        const latest = candles[0]
-        const prev = candles[1]
-        const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
-        const ins: any = insightMap.get(sym)
-
-        rows.push({
-          symbol: sym,
-          score: scoreMap.get(sym) ?? null,
-          signal: ins?.signal_type ?? null,
-          insight_code: ins?.insight_types?.code ?? null,
-          price: latest?.close ?? null,
-          change_pct: change ? Math.round(change * 100) / 100 : null,
-        })
-      })
+      const rows = await fetchStockRows(wlSymbols)
       setStocks(rows)
       if (rows.length && !selected) setSelected(rows[0].symbol)
     } catch (e) {
@@ -152,6 +99,97 @@ export default function Dashboard() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const [allLoaded, setAllLoaded] = useState(false)
+  const [allLoading, setAllLoading] = useState(false)
+
+  // Load all stocks when user switches to ALL/BUY/SELL
+  useEffect(() => {
+    if (filter !== 'WATCHLIST' && !allLoaded && !allLoading) {
+      loadAllStocks()
+    }
+  }, [filter])
+
+  const loadAllStocks = async () => {
+    setAllLoading(true)
+    try {
+      // Get all unique symbols from latest candles (just symbols, not full data)
+      const { data: syms } = await supabase.from('daily_candles')
+        .select('symbol, ts')
+        .order('ts', { ascending: false })
+        .limit(1000)
+      const uniqueSyms = Array.from(new Set((syms || []).map(s => s.symbol)))
+        .filter(s => !stocks.find(st => st.symbol === s))
+
+      if (uniqueSyms.length) {
+        // Fetch in batches of 100
+        for (let i = 0; i < uniqueSyms.length; i += 100) {
+          const batch = uniqueSyms.slice(i, i + 100)
+          const rows = await fetchStockRows(batch)
+          setStocks(prev => [...prev, ...rows])
+        }
+      }
+      setAllLoaded(true)
+    } catch (e) { console.error(e) }
+    finally { setAllLoading(false) }
+  }
+
+  const fetchStockRows = async (symbols: string[]): Promise<StockRow[]> => {
+    if (!symbols.length) return []
+
+    // Fetch latest 2 candles for each symbol in one query using .in()
+    const { data: candles } = await supabase.from('daily_candles')
+      .select('symbol, ts, close')
+      .in('symbol', symbols)
+      .order('ts', { ascending: false })
+      .limit(symbols.length * 2)
+
+    const bySymbol = new Map<string, any[]>()
+    for (const c of candles || []) {
+      const arr = bySymbol.get(c.symbol) || []
+      if (arr.length < 2) arr.push(c)
+      bySymbol.set(c.symbol, arr)
+    }
+
+    const { data: scores } = await supabase.from('stock_daily_scores')
+      .select('symbol, combined_score')
+      .in('symbol', symbols)
+      .order('date', { ascending: false })
+      .limit(symbols.length)
+
+    const scoreMap = new Map<string, number>()
+    for (const s of scores || []) {
+      if (!scoreMap.has(s.symbol)) scoreMap.set(s.symbol, s.combined_score)
+    }
+
+    const { data: insights } = await supabase.from('insights')
+      .select('symbol, signal_type, insight_types(code)')
+      .in('symbol', symbols)
+      .order('detected_on', { ascending: false })
+      .limit(symbols.length)
+
+    const insightMap = new Map<string, any>()
+    for (const i of insights || []) {
+      if (!insightMap.has(i.symbol)) insightMap.set(i.symbol, i)
+    }
+
+    const rows: StockRow[] = []
+    bySymbol.forEach((cndls, sym) => {
+      const latest = cndls[0]
+      const prev = cndls[1]
+      const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
+      const ins: any = insightMap.get(sym)
+      rows.push({
+        symbol: sym,
+        score: scoreMap.get(sym) ?? null,
+        signal: ins?.signal_type ?? null,
+        insight_code: ins?.insight_types?.code ?? null,
+        price: latest?.close ?? null,
+        change_pct: change ? Math.round(change * 100) / 100 : null,
+      })
+    })
+    return rows
   }
 
   const fetchSignals = async (sym: string) => {
@@ -229,6 +267,7 @@ export default function Dashboard() {
         <div className="flex-1 overflow-y-auto">
           <div className="px-3 py-1.5 text-[10px] font-medium text-gray-600 uppercase tracking-wider">
             {filter === 'WATCHLIST' ? '★ Watchlist' : filter} ({sorted.length})
+            {allLoading && <span className="ml-2 text-blue-400">loading all...</span>}
           </div>
           {sorted.map(s => (
             <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
