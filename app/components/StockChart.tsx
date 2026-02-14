@@ -4,52 +4,63 @@ import { useEffect, useRef, useState } from 'react'
 import { createChart, IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts'
 import { supabase } from '../lib/supabase'
 
-interface Props { symbol: string }
-
-export default function StockChart({ symbol }: Props) {
+export default function StockChart({ symbol }: { symbol: string }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (!containerRef.current) return
+    const container = containerRef.current
+    if (!container) return
 
-    // Clean up previous chart
     if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
 
-    const container = containerRef.current
-    const chart = createChart(container, {
-      width: container.clientWidth,
-      height: container.clientHeight || 500,
-      layout: { background: { color: '#0b1120' }, textColor: '#6b7280' },
-      grid: { vertLines: { color: '#1e293b33' }, horzLines: { color: '#1e293b55' } },
-      crosshair: { mode: 0 },
-      rightPriceScale: { borderColor: '#1e293b' },
-      timeScale: { borderColor: '#1e293b', timeVisible: false },
+    // Wait a tick for layout to settle
+    const raf = requestAnimationFrame(() => {
+      const w = container.clientWidth
+      const h = Math.max(container.clientHeight, 400)
+
+      const chart = createChart(container, {
+        width: w,
+        height: h,
+        layout: { background: { color: '#0b1120' }, textColor: '#6b7280', fontSize: 11 },
+        grid: { vertLines: { color: '#1e293b22' }, horzLines: { color: '#1e293b44' } },
+        crosshair: { mode: 0 },
+        rightPriceScale: { borderColor: '#1e293b', scaleMargins: { top: 0.05, bottom: 0.2 } },
+        timeScale: { borderColor: '#1e293b', timeVisible: false, minBarSpacing: 4 },
+      })
+      chartRef.current = chart
+
+      const candleSeries = chart.addCandlestickSeries({
+        upColor: '#22c55e', downColor: '#ef4444',
+        borderUpColor: '#22c55e', borderDownColor: '#ef4444',
+        wickUpColor: '#22c55e99', wickDownColor: '#ef444499',
+      })
+
+      const volumeSeries = chart.addHistogramSeries({
+        priceFormat: { type: 'volume' },
+        priceScaleId: 'volume',
+      })
+      chart.priceScale('volume').applyOptions({
+        scaleMargins: { top: 0.85, bottom: 0 },
+      })
+
+      loadData(chart, candleSeries, volumeSeries)
+
+      const ro = new ResizeObserver(() => {
+        const nw = container.clientWidth
+        const nh = Math.max(container.clientHeight, 400)
+        chart.applyOptions({ width: nw, height: nh })
+      })
+      ro.observe(container)
+
+      return () => { ro.disconnect() }
     })
-    chartRef.current = chart
 
-    const candleSeries = chart.addCandlestickSeries({
-      upColor: '#22c55e', downColor: '#ef4444',
-      borderUpColor: '#22c55e', borderDownColor: '#ef4444',
-      wickUpColor: '#22c55e88', wickDownColor: '#ef444488',
-    })
-
-    const volumeSeries = chart.addHistogramSeries({
-      priceFormat: { type: 'volume' },
-      priceScaleId: 'volume',
-    })
-    chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } })
-
-    loadData(chart, candleSeries, volumeSeries)
-
-    const onResize = () => {
-      if (container) chart.applyOptions({ width: container.clientWidth, height: container.clientHeight })
+    return () => {
+      cancelAnimationFrame(raf)
+      if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
     }
-    const ro = new ResizeObserver(onResize)
-    ro.observe(container)
-
-    return () => { ro.disconnect(); chart.remove(); chartRef.current = null }
   }, [symbol])
 
   const loadData = async (
@@ -58,7 +69,6 @@ export default function StockChart({ symbol }: Props) {
     volumeSeries: ISeriesApi<'Histogram'>
   ) => {
     try {
-      // OHLCV
       const { data: candles } = await supabase.from('daily_candles')
         .select('ts, open, high, low, close, volume')
         .eq('symbol', symbol).order('ts', { ascending: true }).limit(365)
@@ -68,15 +78,17 @@ export default function StockChart({ symbol }: Props) {
       candleSeries.setData(candles.map(c => ({
         time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close,
       })))
+
       volumeSeries.setData(candles.map(c => ({
         time: c.ts, value: c.volume,
-        color: c.close >= c.open ? '#22c55e22' : '#ef444422',
+        color: c.close >= c.open ? '#22c55e18' : '#ef444418',
       })))
 
       // 20-SMA
       if (candles.length >= 20) {
         const sma = chart.addLineSeries({
-          color: '#f59e0b55', lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
+          color: '#f59e0b66', lineWidth: 1,
+          priceLineVisible: false, lastValueVisible: false,
         })
         const data = []
         for (let i = 19; i < candles.length; i++) {
@@ -86,7 +98,7 @@ export default function StockChart({ symbol }: Props) {
         sma.setData(data)
       }
 
-      // Insight markers (buy/sell arrows)
+      // Signal markers
       const { data: insights } = await supabase.from('insights')
         .select('detected_on, signal_type, price, score, insight_types(code)')
         .eq('symbol', symbol).order('detected_on', { ascending: true })
@@ -107,42 +119,28 @@ export default function StockChart({ symbol }: Props) {
         .eq('symbol', symbol).order('detected_on', { ascending: false }).limit(3)
 
       if (sigs?.length) {
+        const last30 = candles.slice(-60)
         for (const sig of sigs) {
-          // Draw entry/SL/target horizontal lines
+          // Entry line (blue dashed)
           if (sig.buy_price) {
-            const entryLine = chart.addLineSeries({
-              color: '#3b82f6', lineWidth: 1, lineStyle: LineStyle.Dashed,
-              priceLineVisible: false, lastValueVisible: false,
-            })
-            const last2 = candles.slice(-30)
-            entryLine.setData(last2.map(c => ({ time: c.ts, value: sig.buy_price })))
+            addHLine(chart, last30, sig.buy_price, '#3b82f6')
           }
+          // Target line (green dashed)
           if (sig.target_price) {
-            const targetLine = chart.addLineSeries({
-              color: '#22c55e', lineWidth: 1, lineStyle: LineStyle.Dashed,
-              priceLineVisible: false, lastValueVisible: false,
-            })
-            const last2 = candles.slice(-30)
-            targetLine.setData(last2.map(c => ({ time: c.ts, value: sig.target_price })))
+            addHLine(chart, last30, sig.target_price, '#22c55e')
           }
+          // Stop loss line (red dashed)
           if (sig.stop_loss) {
-            const slLine = chart.addLineSeries({
-              color: '#ef4444', lineWidth: 1, lineStyle: LineStyle.Dashed,
-              priceLineVisible: false, lastValueVisible: false,
-            })
-            const last2 = candles.slice(-30)
-            slLine.setData(last2.map(c => ({ time: c.ts, value: sig.stop_loss })))
+            addHLine(chart, last30, sig.stop_loss, '#ef4444')
           }
-
-          // Draw pattern-specific lines from extra.drawing_points
-          const drawing = sig.extra?.drawing_points
-          if (drawing && Array.isArray(drawing) && drawing.length >= 2) {
-            const patternLine = chart.addLineSeries({
+          // Pattern shape lines
+          const pts = sig.extra?.drawing_points
+          if (pts && Array.isArray(pts) && pts.length >= 2) {
+            const line = chart.addLineSeries({
               color: sig.signal_type === 'BUY' ? '#f59e0b' : '#a855f7',
-              lineWidth: 2, lineStyle: LineStyle.Solid,
-              priceLineVisible: false, lastValueVisible: false,
+              lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
             })
-            patternLine.setData(drawing.map((p: any) => ({ time: p.date, value: p.price })))
+            line.setData(pts.map((p: any) => ({ time: p.date, value: p.price })))
           }
         }
       }
@@ -165,4 +163,12 @@ export default function StockChart({ symbol }: Props) {
       <div ref={containerRef} className="w-full h-full" />
     </div>
   )
+}
+
+function addHLine(chart: IChartApi, candles: any[], price: number, color: string) {
+  const line = chart.addLineSeries({
+    color, lineWidth: 1, lineStyle: LineStyle.Dashed,
+    priceLineVisible: false, lastValueVisible: false,
+  })
+  line.setData(candles.map(c => ({ time: c.ts, value: price })))
 }
