@@ -17,21 +17,12 @@ export default function Admin() {
   useEffect(() => { fetchStats(); fetchWatchlist() }, [])
 
   const fetchStats = async () => {
-    const [candles, signals, screened] = await Promise.all([
-      supabase.from('daily_candles').select('symbol', { count: 'exact', head: true }),
-      supabase.from('signals').select('symbol', { count: 'exact', head: true }),
-      supabase.from('screened_stocks').select('symbol', { count: 'exact', head: true }),
-    ])
-    // Get latest candle date
-    const { data: latest } = await supabase.from('daily_candles')
-      .select('ts').order('ts', { ascending: false }).limit(1)
-
-    setStats({
-      candle_rows: candles.count,
-      signals: signals.count,
-      screened: screened.count,
-      last_sync: latest?.[0]?.ts || 'Never',
-    })
+    const s: any = {}
+    try { const r = await supabase.from('screened_stocks').select('symbol', { count: 'exact', head: true }); s.screened = r.count } catch {}
+    try { const r = await supabase.from('signals').select('symbol', { count: 'exact', head: true }); s.signals = r.count } catch {}
+    try { const r = await supabase.from('daily_candles').select('ts').order('ts', { ascending: false }).limit(1); s.last_sync = r.data?.[0]?.ts || 'Never' } catch { s.last_sync = 'Error' }
+    setStats(s)
+  }
   }
 
   const fetchWatchlist = async () => {
@@ -80,19 +71,15 @@ export default function Admin() {
             <div className="grid grid-cols-3 gap-3 text-sm">
               <div className="bg-gray-800/50 rounded p-2">
                 <div className="text-gray-500 text-xs">Last Sync</div>
-                <div className="font-mono">{stats.last_sync}</div>
+                <div className="font-mono">{stats.last_sync ?? '—'}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
                 <div className="text-gray-500 text-xs">Screened Stocks</div>
-                <div className="font-mono">{stats.screened?.toLocaleString()}</div>
-              </div>
-              <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Candle Rows</div>
-                <div className="font-mono">{stats.candle_rows?.toLocaleString()}</div>
+                <div className="font-mono">{stats.screened?.toLocaleString() ?? '—'}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
                 <div className="text-gray-500 text-xs">Signals</div>
-                <div className="font-mono">{stats.signals}</div>
+                <div className="font-mono">{stats.signals?.toLocaleString() ?? '—'}</div>
               </div>
             </div>
           </div>
