@@ -11,13 +11,12 @@ from .supabase_client import (
     upsert_stock_score
 )
 
-# Available insight modules
-INSIGHT_MODULES = {
-    'RSI_OVERSOLD': 'insights_engine.indicators.rsi',
-    'RSI_OVERBOUGHT': 'insights_engine.indicators.rsi', 
-    'EMA_CROSS': 'insights_engine.indicators.ema_cross',
-    'BREAKOUT': 'insights_engine.patterns.breakout'
-}
+# Each module is run once; it returns the appropriate insight_type itself
+INSIGHT_MODULES = [
+    'insights_engine.indicators.rsi',
+    'insights_engine.indicators.ema_cross',
+    'insights_engine.patterns.breakout',
+]
 
 def get_insight_type_id(code: str) -> Optional[int]:
     """Get insight type ID from code"""
@@ -50,9 +49,8 @@ async def run_insights_for_symbol(symbol: str, target_date: Optional[str] = None
     insights_found = []
     
     # Run each insight module
-    for insight_code, module_path in INSIGHT_MODULES.items():
+    for module_path in INSIGHT_MODULES:
         try:
-            # Import module dynamically
             module = importlib.import_module(f"app.{module_path}")
             
             # Run the module
@@ -80,7 +78,7 @@ async def run_insights_for_symbol(symbol: str, target_date: Optional[str] = None
                     print(f"Found {result['insight_type']} for {symbol}: {result['signal_type']} at {result['price']}")
                 
         except Exception as e:
-            print(f"Error running {insight_code} for {symbol}: {e}")
+            print(f"Error running {module_path} for {symbol}: {e}")
             continue
     
     # Compute combined score

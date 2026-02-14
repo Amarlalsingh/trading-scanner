@@ -1,258 +1,104 @@
+"""Ingest EOD2 CSV data into Supabase.
+
+Reads CSV files from the EOD2 `src/eod2_data/daily` folder and upserts
+OHLCV candles into the `daily_candles` table. Supports full backfill
+and incremental updates (only inserts rows newer than the last stored date).
+"""
+import logging
 import os
-import pandas as pd
-from datetime import datetime, date, timedelta
+from datetime import date
 from typing import List, Optional
-import time
+
+import pandas as pd
 
 from .supabase_client import get_supabase_client, upsert_daily_candles, get_last_candle_date
 
-# Try to use india_stocks_api if installed; otherwise fall back to yfinance
-try:
-    import india_stocks_api as isa  # type: ignore
-    HAS_INDIA_API = True
-except Exception:
-    isa = None
-    HAS_INDIA_API = False
+logger = logging.getLogger("ingest")
 
-try:
-    import yfinance as yf
-    HAS_YFINANCE = True
-except Exception:
-    yf = None
-    HAS_YFINANCE = False
+# Default path to EOD2 daily CSV folder — override via EOD2_DAILY_DIR env var
+DEFAULT_EOD2_DIR = os.path.join(
+    os.path.dirname(__file__), "..", "..", "eod2", "src", "eod2_data", "daily"
+)
+EOD2_DAILY_DIR = os.getenv("EOD2_DAILY_DIR", DEFAULT_EOD2_DIR)
 
 
-def _fetch_with_india_api(symbol: str, from_date: str, to_date: str) -> Optional[pd.DataFrame]:
-    try:
-        if hasattr(isa, 'get_candles'):
-            data = isa.get_candles(symbol, start=from_date, end=to_date, interval='1d')
-            df = pd.DataFrame(data)
-            return df
+def _read_eod2_csv(path: str) -> pd.DataFrame:
+    """Read an EOD2 CSV and normalize columns to (date, open, high, low, close, volume)."""
+    df = pd.read_csv(path)
+    if df.empty:
+        return df
 
-        # Heuristic: find a client class and attempt to call get_candles
-        for attr in dir(isa):
-            if 'client' in attr.lower() or 'api' in attr.lower():
-                Client = getattr(isa, attr)
-                try:
-                    client = Client()
-                    if hasattr(client, 'get_candles'):
-                        data = client.get_candles(symbol, start=from_date, end=to_date, interval='1d')
-                        return pd.DataFrame(data)
-                except Exception:
-                    continue
-    except Exception:
-        return None
-    return None
+    # EOD2 format: Date,Open,High,Low,Close,Volume,Series,TOTAL_TRADES,QTY_PER_TRADE,DLV_QTY
+    df.columns = [c.strip().lower() for c in df.columns]
+
+    df["date"] = pd.to_datetime(df["date"]).dt.date
+    for col in ("open", "high", "low", "close", "volume"):
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    return df[["date", "open", "high", "low", "close", "volume"]].dropna(subset=["date"])
 
 
-def _fetch_with_yfinance(symbol: str, from_date: str, to_date: str) -> Optional[pd.DataFrame]:
-    try:
-        if not HAS_YFINANCE:
-            return None
-        ticker = symbol
-        if not symbol.endswith('.NS') and not symbol.endswith('-EQ'):
-            ticker = f"{symbol}.NS"
-        df = yf.download(tickers=ticker, start=from_date, end=to_date, interval='1d', progress=False)
-        if df is None or df.empty:
-            return None
-        df = df.reset_index()
-        df = df.rename(columns={
-            'Date': 'date',
-            'Open': 'open',
-            'High': 'high',
-            'Low': 'low',
-            'Close': 'close',
-            'Volume': 'volume'
-        })
-        df['date'] = pd.to_datetime(df['date']).dt.date
-        return df[['date', 'open', 'high', 'low', 'close', 'volume']]
-    except Exception:
-        return None
+def ingest_symbol(symbol: str, csv_path: str, full: bool = False) -> int:
+    """Ingest a single symbol's CSV into Supabase. Returns rows upserted."""
+    df = _read_eod2_csv(csv_path)
+    if df.empty:
+        return 0
+
+    if not full:
+        last = get_last_candle_date(symbol)
+        if last:
+            cutoff = pd.to_datetime(last).date()
+            df = df[df["date"] > cutoff]
+
+    if df.empty:
+        return 0
+
+    df = df.sort_values("date")
+    records = df.to_dict("records")
+
+    # Batch upsert (500 rows at a time)
+    for i in range(0, len(records), 500):
+        upsert_daily_candles(symbol, records[i : i + 500])
+
+    return len(records)
 
 
-def fetch_daily_candles(symbol: str, from_date: str, to_date: str) -> Optional[pd.DataFrame]:
-    if HAS_INDIA_API:
-        df = _fetch_with_india_api(symbol, from_date, to_date)
-        if df is not None:
-            return df
-    return _fetch_with_yfinance(symbol, from_date, to_date)
+def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, limit: Optional[int] = None):
+    """Ingest EOD2 CSVs into Supabase.
 
+    If `symbols` is None, ingests all CSV files found in EOD2_DAILY_DIR.
+    """
+    eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
 
-def ingest_daily_data(symbols: List[str]):
-    """Synchronous ingest: fetch candles and upsert to Supabase."""
-    supabase = get_supabase_client()
+    if not os.path.isdir(eod2_dir):
+        logger.error("EOD2 daily dir not found: %s", eod2_dir)
+        logger.error("Clone eod2 first: git clone --recurse-submodules https://github.com/BennyThadikaran/eod2.git")
+        return
 
-    for symbol in symbols:
+    if symbols:
+        files = [(s, os.path.join(eod2_dir, f"{s}.csv")) for s in symbols]
+        files = [(s, p) for s, p in files if os.path.isfile(p)]
+    else:
+        files = []
+        for f in sorted(os.listdir(eod2_dir)):
+            if f.lower().endswith(".csv"):
+                files.append((os.path.splitext(f)[0], os.path.join(eod2_dir, f)))
+
+    if limit:
+        files = files[:limit]
+
+    logger.info("Ingesting %d symbols from %s (full=%s)", len(files), eod2_dir, full)
+
+    ok, failed = 0, 0
+    for symbol, path in files:
         try:
-            print(f"Processing {symbol}...")
-
-            last_date = get_last_candle_date(symbol)
-            if last_date:
-                from_date = (datetime.strptime(last_date, '%Y-%m-%d').date() + timedelta(days=1)).strftime('%Y-%m-%d')
-            else:
-                from_date = (date.today() - timedelta(days=730)).strftime('%Y-%m-%d')
-
-            to_date = date.today().strftime('%Y-%m-%d')
-            print(f"Fetching data for {symbol} from {from_date} to {to_date}")
-
-            df = fetch_daily_candles(symbol, from_date, to_date)
-
-            if df is not None and not df.empty:
-                candles_data = df.to_dict('records')
-                upsert_daily_candles(symbol, candles_data)
-                print(f"Upserted {len(candles_data)} candles for {symbol}")
-            else:
-                print(f"No data found for {symbol}")
-
-            time.sleep(0.5)
-
-        except Exception as e:
-            print(f"Error processing {symbol}: {e}")
-            continue
-
-
-if __name__ == "__main__":
-    ingest_daily_data(["RELIANCE"]) 
-import os
-import pandas as pd
-from datetime import datetime, date, timedelta
-from typing import List, Optional
-try:
-    from ShoonyaApi import NorenApi
-except Exception:
-    # If ShoonyaApi isn't installed in the environment, provide a harmless placeholder
-    # so the module can be imported during tests. The placeholder methods raise
-    import os
-    import pandas as pd
-    from datetime import datetime, date, timedelta
-    from typing import List, Optional
-    import time
-
-    from .supabase_client import get_supabase_client, upsert_daily_candles, get_last_candle_date
-
-    # Try to use india_stocks_api if installed; otherwise fall back to yfinance
-    try:
-        import india_stocks_api as isa  # type: ignore
-        HAS_INDIA_API = True
-    except Exception:
-        isa = None
-        HAS_INDIA_API = False
-
-    try:
-        import yfinance as yf
-        HAS_YFINANCE = True
-    except Exception:
-        yf = None
-        HAS_YFINANCE = False
-
-
-    def _fetch_with_india_api(symbol: str, from_date: str, to_date: str) -> Optional[pd.DataFrame]:
-        # Best-effort adapter for india_stocks_api package; adapt depending on available API
-        try:
-            if hasattr(isa, 'get_candles'):
-                data = isa.get_candles(symbol, start=from_date, end=to_date, interval='1d')
-                df = pd.DataFrame(data)
-                return df
-            # Fallback: try a client class name heuristics
-            for attr in dir(isa):
-                if 'client' in attr.lower() or 'api' in attr.lower():
-                    Client = getattr(isa, attr)
-                    try:
-                        client = Client()
-                        if hasattr(client, 'get_candles'):
-                            data = client.get_candles(symbol, start=from_date, end=to_date, interval='1d')
-                            return pd.DataFrame(data)
-                    except Exception:
-                        continue
+            rows = ingest_symbol(symbol, path, full=full)
+            if rows:
+                logger.info("%s: upserted %d rows", symbol, rows)
+            ok += 1
         except Exception:
-            return None
-        return None
+            logger.exception("Failed: %s", symbol)
+            failed += 1
 
-
-    def _fetch_with_yfinance(symbol: str, from_date: str, to_date: str) -> Optional[pd.DataFrame]:
-        try:
-            if not HAS_YFINANCE:
-                return None
-            # yfinance expects ticker symbols; for NSE symbols users may need suffix like .NS
-            ticker = symbol
-            if not symbol.endswith('.NS') and not symbol.endswith('-EQ'):
-                ticker = f"{symbol}.NS"
-            df = yf.download(tickers=ticker, start=from_date, end=to_date, interval='1d', progress=False)
-            if df is None or df.empty:
-                return None
-            df = df.reset_index()
-            df = df.rename(columns={
-                'Date': 'date',
-                'Open': 'open',
-                'High': 'high',
-                'Low': 'low',
-                'Close': 'close',
-                'Volume': 'volume'
-            })
-            # Ensure date column is date-only
-            df['date'] = pd.to_datetime(df['date']).dt.date
-            return df[['date', 'open', 'high', 'low', 'close', 'volume']]
-        except Exception:
-            return None
-
-
-    def fetch_daily_candles(symbol: str, from_date: str, to_date: str) -> Optional[pd.DataFrame]:
-        """Fetch daily candles using india_stocks_api when available, else yfinance."""
-        # Try india_stocks_api first
-        if HAS_INDIA_API:
-            df = _fetch_with_india_api(symbol, from_date, to_date)
-            if df is not None:
-                return df
-
-        # Fallback to yfinance
-        return _fetch_with_yfinance(symbol, from_date, to_date)
-
-
-    def ingest_daily_data(symbols: List[str]):
-        """Ingest daily data for given symbols (synchronous).
-
-        This function fetches EOD candles for each symbol and upserts them into
-        Supabase via `upsert_daily_candles`.
-        """
-        supabase = get_supabase_client()
-
-        for symbol in symbols:
-            try:
-                print(f"Processing {symbol}...")
-
-                # Get last candle date
-                last_date = get_last_candle_date(symbol)
-
-                if last_date:
-                    # Incremental update
-                    from_date = (datetime.strptime(last_date, '%Y-%m-%d').date() + timedelta(days=1)).strftime('%Y-%m-%d')
-                else:
-                    # Full backfill (2 years)
-                    from_date = (date.today() - timedelta(days=730)).strftime('%Y-%m-%d')
-
-                to_date = date.today().strftime('%Y-%m-%d')
-
-                print(f"Fetching data for {symbol} from {from_date} to {to_date}")
-
-                df = fetch_daily_candles(symbol, from_date, to_date)
-
-                if df is not None and not df.empty:
-                    # Convert to list of dicts
-                    candles_data = df.to_dict('records')
-
-                    # Upsert to database
-                    result = upsert_daily_candles(symbol, candles_data)
-                    print(f"Upserted {len(candles_data)} candles for {symbol}")
-                else:
-                    print(f"No data found for {symbol}")
-
-                # Rate limiting
-                time.sleep(0.5)
-
-            except Exception as e:
-                print(f"Error processing {symbol}: {e}")
-                continue
-
-
-if __name__ == "__main__":
-    ingest_daily_data(["RELIANCE"]) 
+    logger.info("Done: %d ok, %d failed", ok, failed)
