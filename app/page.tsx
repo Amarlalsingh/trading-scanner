@@ -41,14 +41,9 @@ function useWatchlist() {
 
   const toggle = useCallback(async (sym: string) => {
     setList(prev => {
-      const has = prev.includes(sym)
-      if (has) {
-        supabase.from('watchlist').delete().eq('symbol', sym).then()
-        return prev.filter(s => s !== sym)
-      } else {
-        supabase.from('watchlist').upsert({ symbol: sym }).then()
-        return [...prev, sym]
-      }
+      if (prev.includes(sym)) return prev // no removal from dashboard
+      supabase.from('watchlist').upsert({ symbol: sym }).then()
+      return [...prev, sym]
     })
   }, [])
 
