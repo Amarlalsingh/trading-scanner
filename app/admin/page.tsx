@@ -26,7 +26,7 @@ export default function Admin() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="max-w-2xl mx-auto p-4">
       <div className="flex items-center gap-4 mb-6">
         <Link href="/" className="text-gray-500 hover:text-white text-sm">← Back</Link>
         <h1 className="text-2xl font-bold">Admin Panel</h1>
