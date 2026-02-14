@@ -83,56 +83,62 @@ export default function Dashboard() {
     if (selected) fetchSignals(selected)
   }, [selected])
 
-  const fetchStocks = async () => {
-    try {
-      // Only fetch watchlist stocks initially (fast), load all lazily
-      const { data: wl } = await supabase.from('watchlist').select('symbol')
-      const wlSymbols = wl?.map(r => r.symbol) || []
+  // Fetch symbols that have recent signals (last 30 days)
+  const getSignalSymbols = async (signalFilter?: string) => {
+    const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
 
-      if (!wlSymbols.length) { setLoading(false); return }
+    let insightQ = supabase.from('insights')
+      .select('symbol, signal_type')
+      .gte('detected_on', since)
+    if (signalFilter) insightQ = insightQ.eq('signal_type', signalFilter)
+    const { data: ins } = await insightQ
 
-      const rows = await fetchStockRows(wlSymbols)
-      setStocks(rows)
-      if (rows.length && !selected) setSelected(rows[0].symbol)
-    } catch (e) {
-      console.error(e)
-    } finally {
-      setLoading(false)
-    }
+    let sigQ = supabase.from('detected_signals')
+      .select('symbol, signal_type')
+      .gte('detected_on', since)
+    if (signalFilter) sigQ = sigQ.eq('signal_type', signalFilter)
+    const { data: sigs } = await sigQ
+
+    const symbols = new Set<string>()
+    for (const r of ins || []) symbols.add(r.symbol)
+    for (const r of sigs || []) symbols.add(r.symbol)
+    return Array.from(symbols)
   }
 
-  const [allLoaded, setAllLoaded] = useState(false)
-  const [allLoading, setAllLoading] = useState(false)
+  const fetchStocks = async () => {
+    try {
+      const { data: wl } = await supabase.from('watchlist').select('symbol')
+      const wlSymbols = wl?.map(r => r.symbol) || []
+      if (wlSymbols.length) {
+        const rows = await fetchStockRows(wlSymbols)
+        setStocks(rows)
+        if (rows.length && !selected) setSelected(rows[0].symbol)
+      }
+    } catch (e) { console.error(e) }
+    finally { setLoading(false) }
+  }
 
-  // Load all stocks when user switches to ALL/BUY/SELL
+  const [signalStocksLoaded, setSignalStocksLoaded] = useState(false)
+  const [signalLoading, setSignalLoading] = useState(false)
+
   useEffect(() => {
-    if (filter !== 'WATCHLIST' && !allLoaded && !allLoading) {
-      loadAllStocks()
+    if (filter !== 'WATCHLIST' && !signalStocksLoaded && !signalLoading) {
+      loadSignalStocks()
     }
   }, [filter])
 
-  const loadAllStocks = async () => {
-    setAllLoading(true)
+  const loadSignalStocks = async () => {
+    setSignalLoading(true)
     try {
-      // Get all unique symbols from latest candles (just symbols, not full data)
-      const { data: syms } = await supabase.from('daily_candles')
-        .select('symbol, ts')
-        .order('ts', { ascending: false })
-        .limit(1000)
-      const uniqueSyms = Array.from(new Set((syms || []).map(s => s.symbol)))
-        .filter(s => !stocks.find(st => st.symbol === s))
-
-      if (uniqueSyms.length) {
-        // Fetch in batches of 100
-        for (let i = 0; i < uniqueSyms.length; i += 100) {
-          const batch = uniqueSyms.slice(i, i + 100)
-          const rows = await fetchStockRows(batch)
-          setStocks(prev => [...prev, ...rows])
-        }
+      const syms = await getSignalSymbols()
+      const newSyms = syms.filter(s => !stocks.find(st => st.symbol === s))
+      if (newSyms.length) {
+        const rows = await fetchStockRows(newSyms)
+        setStocks(prev => [...prev, ...rows])
       }
-      setAllLoaded(true)
+      setSignalStocksLoaded(true)
     } catch (e) { console.error(e) }
-    finally { setAllLoading(false) }
+    finally { setSignalLoading(false) }
   }
 
   const fetchStockRows = async (symbols: string[]): Promise<StockRow[]> => {
@@ -200,8 +206,12 @@ export default function Dashboard() {
 
   // Filter + sort
   const filtered = stocks
-    .filter(s => filter === 'ALL' || filter === 'WATCHLIST' ? true : s.signal === filter)
-    .filter(s => filter === 'WATCHLIST' ? watchlist.has(s.symbol) : true)
+    .filter(s => {
+      if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
+      if (filter === 'BUY') return s.signal === 'BUY'
+      if (filter === 'SELL') return s.signal === 'SELL'
+      return s.signal !== null // ALL = stocks with any signal
+    })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
   const sortFn = (a: StockRow, b: StockRow) => {
@@ -267,7 +277,7 @@ export default function Dashboard() {
         <div className="flex-1 overflow-y-auto">
           <div className="px-3 py-1.5 text-[10px] font-medium text-gray-600 uppercase tracking-wider">
             {filter === 'WATCHLIST' ? '★ Watchlist' : filter} ({sorted.length})
-            {allLoading && <span className="ml-2 text-blue-400">loading all...</span>}
+            {signalLoading && <span className="ml-2 text-blue-400">loading...</span>}
           </div>
           {sorted.map(s => (
             <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
