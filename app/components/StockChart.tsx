@@ -71,9 +71,12 @@ export default function StockChart({ symbol }: { symbol: string }) {
     try {
       const { data: candles } = await supabase.from('daily_candles')
         .select('ts, open, high, low, close, volume')
-        .eq('symbol', symbol).order('ts', { ascending: true }).limit(365)
+        .eq('symbol', symbol).order('ts', { ascending: false }).limit(365)
 
       if (!candles?.length) { setLoading(false); return }
+
+      // Reverse to chronological order for charting
+      candles.reverse()
 
       candleSeries.setData(candles.map(c => ({
         time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close,
