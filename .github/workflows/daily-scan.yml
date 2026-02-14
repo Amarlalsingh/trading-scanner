@@ -30,10 +30,13 @@ jobs:
       - name: Sync EOD2 (fetch latest NSE data)
         run: cd eod2/src && python init.py
 
-      - name: Ingest to Supabase + Run Scanner
+      - name: Ingest to Supabase + Run Scanner + Notify
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
+          WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
         working-directory: backend-python
         run: python scripts/daily_run.py --skip-eod2-sync

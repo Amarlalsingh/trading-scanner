@@ -19,6 +19,8 @@ if ROOT not in sys.path:
 from dotenv import load_dotenv
 load_dotenv(os.path.join(ROOT, ".env"))
 
+from app.supabase_client import get_supabase_client
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("daily_run")
 
@@ -67,6 +69,30 @@ def main():
             failed += 1
 
     logger.info("Scanner done: %d ok, %d failed", ok, failed)
+
+    # Step 3: Send WhatsApp digest
+    try:
+        sb = get_supabase_client()
+        today = __import__('datetime').date.today().isoformat()
+        r = sb.table('signals').select('*').eq('detected_on', today).order('confidence', desc=True).limit(20).execute()
+        signals = r.data or []
+
+        # Fetch news for watchlist
+        wl = sb.table('watchlist').select('symbol').execute()
+        wl_symbols = [row['symbol'] for row in wl.data] if wl.data else []
+
+        news = {}
+        if wl_symbols:
+            from app.news import fetch_news_for_symbols
+            news = fetch_news_for_symbols(wl_symbols)
+
+        from app.notify import send_daily_digest
+        if send_daily_digest(signals, news):
+            logger.info("WhatsApp digest sent")
+        else:
+            logger.info("WhatsApp digest skipped (no data or not configured)")
+    except Exception:
+        logger.exception("WhatsApp notification failed")
 
 
 if __name__ == "__main__":
