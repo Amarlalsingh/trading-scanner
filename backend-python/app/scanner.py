@@ -16,28 +16,25 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str) -> Dict:
     if len(df) >= 14:
         rsi = ta.momentum.RSIIndicator(df['close'], window=14).rsi().iloc[-1]
         if not pd.isna(rsi):
-            conf['rsi'] = round(rsi, 1)
-            if signal_type == 'BUY':
-                conf['rsi_supportive'] = rsi < 45  # not overbought
-            else:
-                conf['rsi_supportive'] = rsi > 55  # not oversold
+            conf['rsi'] = round(float(rsi), 1)
+            conf['rsi_supportive'] = bool(rsi < 45) if signal_type == 'BUY' else bool(rsi > 55)
 
     # EMA alignment (price vs 20 EMA)
     if len(df) >= 20:
         ema20 = ta.trend.EMAIndicator(df['close'], window=20).ema_indicator().iloc[-1]
         if not pd.isna(ema20):
-            price = df['close'].iloc[-1]
-            conf['ema20'] = round(ema20, 2)
-            conf['ema_aligned'] = (price > ema20) if signal_type == 'BUY' else (price < ema20)
+            price = float(df['close'].iloc[-1])
+            conf['ema20'] = round(float(ema20), 2)
+            conf['ema_aligned'] = bool(price > ema20) if signal_type == 'BUY' else bool(price < ema20)
 
     # Volume confirmation (latest vs 20-day avg)
     if len(df) >= 20:
-        avg_vol = df['volume'].iloc[-20:].mean()
-        latest_vol = df['volume'].iloc[-1]
+        avg_vol = float(df['volume'].iloc[-20:].mean())
+        latest_vol = float(df['volume'].iloc[-1])
         if avg_vol > 0:
             ratio = round(latest_vol / avg_vol, 2)
             conf['volume_ratio'] = ratio
-            conf['volume_strong'] = ratio > 1.3
+            conf['volume_strong'] = bool(ratio > 1.3)
 
     return conf
 
