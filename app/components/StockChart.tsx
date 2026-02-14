@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { createChart, IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts'
 import { supabase } from '../lib/supabase'
 
@@ -11,6 +11,70 @@ const HORIZON_DAYS: Record<Horizon, number> = {
   '1W': 7, '1M': 30, '3M': 90, '1Y': 365, '5Y': 1825, 'ALL': 50000,
 }
 
+const DEFAULT_PERIODS = [10, 20, 50, 100, 200]
+// SMA: solid colors, EMA: lighter/shorter = lighter shade
+const SMA_COLORS: Record<number, string> = {
+  10: '#f59e0b', 20: '#3b82f6', 50: '#a855f7', 100: '#ec4899', 200: '#14b8a6',
+}
+const EMA_COLORS: Record<number, string> = {
+  10: '#fde68a', 20: '#93c5fd', 50: '#c084fc', 200: '#5eead4', 100: '#f9a8d4',
+}
+
+interface MAConfig {
+  enabled: boolean
+  periods: Record<number, { on: boolean; color: string }>
+}
+
+function defaultMAConfig(type: 'SMA' | 'EMA'): MAConfig {
+  const colors = type === 'SMA' ? SMA_COLORS : EMA_COLORS
+  const periods: Record<number, { on: boolean; color: string }> = {}
+  if (type === 'EMA') {
+    DEFAULT_PERIODS.forEach(p => { periods[p] = { on: [10, 20, 50, 200].includes(p), color: colors[p] } })
+    return { enabled: true, periods }
+  }
+  DEFAULT_PERIODS.forEach(p => { periods[p] = { on: p === 20, color: colors[p] } })
+  return { enabled: false, periods }
+}
+
+function loadMAConfig(type: 'SMA' | 'EMA'): MAConfig {
+  try {
+    const raw = localStorage.getItem(`ma_${type}`)
+    if (raw) return JSON.parse(raw)
+  } catch {}
+  return defaultMAConfig(type)
+}
+
+function saveMAConfig(type: 'SMA' | 'EMA', cfg: MAConfig) {
+  localStorage.setItem(`ma_${type}`, JSON.stringify(cfg))
+}
+
+function computeSMA(closes: number[], period: number): (number | null)[] {
+  const out: (number | null)[] = []
+  let sum = 0
+  for (let i = 0; i < closes.length; i++) {
+    sum += closes[i]
+    if (i >= period) sum -= closes[i - period]
+    out.push(i >= period - 1 ? Math.round((sum / period) * 100) / 100 : null)
+  }
+  return out
+}
+
+function computeEMA(closes: number[], period: number): (number | null)[] {
+  const out: (number | null)[] = []
+  const k = 2 / (period + 1)
+  let ema: number | null = null
+  for (let i = 0; i < closes.length; i++) {
+    if (i < period - 1) { out.push(null); continue }
+    if (ema === null) {
+      ema = closes.slice(0, period).reduce((a, b) => a + b, 0) / period
+    } else {
+      ema = closes[i] * k + ema * (1 - k)
+    }
+    out.push(Math.round(ema * 100) / 100)
+  }
+  return out
+}
+
 function aggregateCandles(candles: any[], interval: CandleInterval) {
   if (interval === '1D') return candles
   const buckets = new Map<string, any>()
@@ -18,9 +82,8 @@ function aggregateCandles(candles: any[], interval: CandleInterval) {
     let key: string
     if (interval === '1W') {
       const d = new Date(c.ts + 'T00:00:00')
-      const day = d.getDay()
       const mon = new Date(d)
-      mon.setDate(d.getDate() - ((day + 6) % 7))
+      mon.setDate(d.getDate() - ((d.getDay() + 6) % 7))
       key = mon.toISOString().slice(0, 10)
     } else {
       key = c.ts.slice(0, 7) + '-01'
@@ -39,7 +102,6 @@ function aggregateCandles(candles: any[], interval: CandleInterval) {
 }
 
 async function fetchAllCandles(symbol: string, maxRows: number) {
-  // Supabase caps at 1000 per request, so paginate
   const all: any[] = []
   const pageSize = 1000
   let fetched = 0
@@ -59,12 +121,132 @@ async function fetchAllCandles(symbol: string, maxRows: number) {
   return all
 }
 
+// ── MA Settings Popover ────────────────────────────────
+
+function MAToggle({ type, config, onChange }: {
+  type: 'SMA' | 'EMA'
+  config: MAConfig
+  onChange: (c: MAConfig) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const toggle = () => {
+    const next = { ...config, enabled: !config.enabled }
+    saveMAConfig(type, next)
+    onChange(next)
+  }
+
+  const togglePeriod = (p: number) => {
+    const next = { ...config, periods: { ...config.periods, [p]: { ...config.periods[p], on: !config.periods[p].on } } }
+    saveMAConfig(type, next)
+    onChange(next)
+  }
+
+  const setColor = (p: number, color: string) => {
+    const next = { ...config, periods: { ...config.periods, [p]: { ...config.periods[p], color } } }
+    saveMAConfig(type, next)
+    onChange(next)
+  }
+
+  return (
+    <div ref={ref} className="relative flex items-center">
+      {/* Eye toggle */}
+      <button onClick={toggle} title={`Toggle ${type}`}
+        className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${config.enabled ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          {config.enabled
+            ? <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
+            : <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></>}
+        </svg>
+        {type}
+      </button>
+
+      {/* Gear icon */}
+      <button onClick={() => setOpen(o => !o)} className="text-gray-600 hover:text-gray-400 p-0.5 transition">
+        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </button>
+
+      {/* Dropdown */}
+      {open && (
+        <div className="absolute top-full left-0 mt-1 bg-gray-900 border border-gray-700 rounded-lg p-2 z-50 shadow-xl min-w-[160px]">
+          <div className="text-[10px] text-gray-500 uppercase mb-1.5">{type} Periods</div>
+          {DEFAULT_PERIODS.map(p => (
+            <div key={p} className="flex items-center gap-2 py-1">
+              <button onClick={() => togglePeriod(p)}
+                className={`w-4 h-4 rounded border flex items-center justify-center text-[9px] ${config.periods[p]?.on ? 'bg-blue-600 border-blue-500 text-white' : 'border-gray-600'}`}>
+                {config.periods[p]?.on && '✓'}
+              </button>
+              <span className="text-xs text-gray-300 flex-1">{p}</span>
+              <input type="color" value={config.periods[p]?.color || (type === 'EMA' ? EMA_COLORS : SMA_COLORS)[p]}
+                onChange={e => setColor(p, e.target.value)}
+                className="w-5 h-4 rounded cursor-pointer border-0 bg-transparent" />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Main Chart ─────────────────────────────────────────
+
 export default function StockChart({ symbol }: { symbol: string }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
+  const candlesRef = useRef<any[]>([])
+  const maSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const [loading, setLoading] = useState(true)
   const [horizon, setHorizon] = useState<Horizon>('1Y')
   const [interval, setInterval] = useState<CandleInterval>('1D')
+  const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
+  const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
+
+  // Draw/redraw MA lines without recreating the whole chart
+  const drawMAs = useCallback(() => {
+    const chart = chartRef.current
+    const candles = candlesRef.current
+    if (!chart || !candles.length) return
+
+    // Remove old MA series
+    maSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+    maSeriesRef.current = []
+
+    const closes = candles.map((c: any) => c.close)
+    const times = candles.map((c: any) => c.ts)
+
+    const drawOne = (values: (number | null)[], color: string) => {
+      const series = chart.addLineSeries({ color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false })
+      const data = values.map((v, i) => v !== null ? { time: times[i], value: v } : null).filter(Boolean) as any[]
+      series.setData(data)
+      maSeriesRef.current.push(series)
+    }
+
+    if (smaConfig.enabled) {
+      for (const p of DEFAULT_PERIODS) {
+        const pc = smaConfig.periods[p]
+        if (pc?.on && candles.length >= p) drawOne(computeSMA(closes, p), pc.color)
+      }
+    }
+    if (emaConfig.enabled) {
+      for (const p of DEFAULT_PERIODS) {
+        const pc = emaConfig.periods[p]
+        if (pc?.on && candles.length >= p) drawOne(computeEMA(closes, p), pc.color)
+      }
+    }
+  }, [smaConfig, emaConfig])
+
+  // Redraw MAs when config changes (without refetching data)
+  useEffect(() => { drawMAs() }, [drawMAs])
 
   useEffect(() => {
     const container = containerRef.current
@@ -110,20 +292,10 @@ export default function StockChart({ symbol }: { symbol: string }) {
       if (!raw.length) { setLoading(false); return }
 
       const candles = aggregateCandles(raw, interval)
+      candlesRef.current = candles
 
       cs.setData(candles.map((c: any) => ({ time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close })))
       vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? '#22c55e18' : '#ef444418' })))
-
-      // 20-period SMA
-      if (candles.length >= 20) {
-        const sma = chart.addLineSeries({ color: '#f59e0b66', lineWidth: 1, priceLineVisible: false, lastValueVisible: false })
-        const d = []
-        for (let i = 19; i < candles.length; i++) {
-          const avg = candles.slice(i - 19, i + 1).reduce((s: number, c: any) => s + c.close, 0) / 20
-          d.push({ time: candles[i].ts, value: Math.round(avg * 100) / 100 })
-        }
-        sma.setData(d)
-      }
 
       // Signal markers
       const { data: insights } = await supabase.from('insights')
@@ -160,13 +332,16 @@ export default function StockChart({ symbol }: { symbol: string }) {
       }
 
       chart.timeScale().fitContent()
+
+      // Draw MAs after data is loaded
+      drawMAs()
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }
 
   return (
     <div className="relative w-full h-full flex flex-col">
-      <div className="flex items-center gap-4 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0">
+      <div className="flex items-center gap-3 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0 flex-wrap">
         <div className="flex gap-0.5 text-[11px]">
           {(['1W', '1M', '3M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
             <button key={h} onClick={() => setHorizon(h)}
@@ -183,6 +358,11 @@ export default function StockChart({ symbol }: { symbol: string }) {
               {i === '1D' ? 'Daily' : i === '1W' ? 'Weekly' : 'Monthly'}
             </button>
           ))}
+        </div>
+        <div className="w-px h-4 bg-gray-800" />
+        <div className="flex gap-1">
+          <MAToggle type="SMA" config={smaConfig} onChange={setSmaConfig} />
+          <MAToggle type="EMA" config={emaConfig} onChange={setEmaConfig} />
         </div>
       </div>
       <div className="flex-1 min-h-0 relative">
