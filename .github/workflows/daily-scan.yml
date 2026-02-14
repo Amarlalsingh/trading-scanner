@@ -2,8 +2,8 @@ name: Daily Sync & Scan
 
 on:
   schedule:
-    - cron: '30 13 * * 1-5'  # 13:30 UTC = 19:00 IST (primary, after market close)
-    - cron: '30 15 * * 1-5'  # 15:30 UTC = 21:00 IST (retry, in case 7PM run failed)
+    - cron: '0 10 * * 1-5'   # 10:00 UTC = 15:30 IST (right at market close)
+    - cron: '45 10 * * 1-5'  # 10:45 UTC = 16:15 IST (retry/fallback)
   workflow_dispatch:  # manual trigger anytime
 
 jobs:
