@@ -331,7 +331,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
           const pts = s.drawing?.filter((p: any) => p.date != null && p.price != null)
           if (pts?.length >= 2) {
             const l = chart.addLineSeries({ color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
-            l.setData(pts.map((p: any) => ({ time: p.date, value: p.price })))
+            l.setData(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
           }
         }
       }
