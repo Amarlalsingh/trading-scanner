@@ -84,25 +84,18 @@ export default function Dashboard() {
   }, [selected])
 
   // Fetch symbols that have recent signals (last 30 days)
-  const getSignalSymbols = async (signalFilter?: string) => {
+  const getSignalSymbols = async () => {
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
 
-    let insightQ = supabase.from('insights')
-      .select('symbol, signal_type')
-      .gte('detected_on', since)
-    if (signalFilter) insightQ = insightQ.eq('signal_type', signalFilter)
-    const { data: ins } = await insightQ
+    const [{ data: ins }, { data: sigs }] = await Promise.all([
+      supabase.from('insights').select('symbol, signal_type').gte('detected_on', since),
+      supabase.from('detected_signals').select('symbol, signal_type').gte('detected_on', since),
+    ])
 
-    let sigQ = supabase.from('detected_signals')
-      .select('symbol, signal_type')
-      .gte('detected_on', since)
-    if (signalFilter) sigQ = sigQ.eq('signal_type', signalFilter)
-    const { data: sigs } = await sigQ
-
-    const symbols = new Set<string>()
-    for (const r of ins || []) symbols.add(r.symbol)
-    for (const r of sigs || []) symbols.add(r.symbol)
-    return Array.from(symbols)
+    const symbols = new Map<string, string>() // symbol -> signal_type
+    for (const r of ins || []) if (!symbols.has(r.symbol)) symbols.set(r.symbol, r.signal_type)
+    for (const r of sigs || []) if (!symbols.has(r.symbol)) symbols.set(r.symbol, r.signal_type)
+    return symbols
   }
 
   const fetchStocks = async () => {
@@ -130,11 +123,15 @@ export default function Dashboard() {
   const loadSignalStocks = async () => {
     setSignalLoading(true)
     try {
-      const syms = await getSignalSymbols()
-      const newSyms = syms.filter(s => !stocks.find(st => st.symbol === s))
+      const signalMap = await getSignalSymbols()
+      const newSyms = [...signalMap.keys()].filter(s => !stocks.find(st => st.symbol === s))
       if (newSyms.length) {
         const rows = await fetchStockRows(newSyms)
-        setStocks(prev => [...prev, ...rows])
+        // Only keep rows that actually have a signal from the map
+        for (const row of rows) {
+          if (!row.signal) row.signal = signalMap.get(row.symbol) ?? null
+        }
+        setStocks(prev => [...prev, ...rows.filter(r => r.signal)])
       }
       setSignalStocksLoaded(true)
     } catch (e) { console.error(e) }
