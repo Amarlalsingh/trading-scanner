@@ -146,7 +146,7 @@ async def run_scanner(symbols: str = "", limit: int = 0):
         print(f"Background scan done: {ok} ok, {fail} failed")
 
     asyncio.create_task(_scan_bg(sym_list))
-    return {"message": f"Scanning {len(sym_list)} stocks in background", "note": "Check DB for results"}
+    return {"message": f"Scanning {len(sym_list)} stocks in background", "note": "Check Scanner for results"}
 
 if __name__ == "__main__":
     import uvicorn
