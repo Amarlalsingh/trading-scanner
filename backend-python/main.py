@@ -112,21 +112,41 @@ async def trigger_backfill(symbols: str = "", full: bool = False):
 # ── Admin: Run scanner ─────────────────────────────────
 
 @app.post("/api/run_scanner")
-async def run_scanner(symbols: str = ""):
+async def run_scanner(symbols: str = "", limit: int = 0):
+    import asyncio
     sym_list = [s.strip().upper() for s in symbols.split(",") if s.strip()]
     if not sym_list:
-        # Default: scan symbols that have candle data
-        r = sb().table("daily_candles").select("symbol").execute()
-        sym_list = list({row["symbol"] for row in r.data})
+        r = sb().table("screened_stocks").select("symbol").execute()
+        sym_list = [row["symbol"] for row in r.data]
+    if limit:
+        sym_list = sym_list[:limit]
+
     from app.scanner import run_insights_for_symbol
-    results = {}
-    for sym in sym_list:
-        try:
-            await run_insights_for_symbol(sym)
-            results[sym] = "ok"
-        except Exception as e:
-            results[sym] = str(e)
-    return {"message": f"Scanned {len(sym_list)} stocks", "results": results}
+
+    # If small batch, run synchronously
+    if len(sym_list) <= 20:
+        results = {}
+        for sym in sym_list:
+            try:
+                await run_insights_for_symbol(sym)
+                results[sym] = "ok"
+            except Exception as e:
+                results[sym] = str(e)
+        return {"message": f"Scanned {len(sym_list)} stocks", "results": results}
+
+    # Large batch: run in background, return immediately
+    async def _scan_bg(syms):
+        ok, fail = 0, 0
+        for sym in syms:
+            try:
+                await run_insights_for_symbol(sym)
+                ok += 1
+            except Exception:
+                fail += 1
+        print(f"Background scan done: {ok} ok, {fail} failed")
+
+    asyncio.create_task(_scan_bg(sym_list))
+    return {"message": f"Scanning {len(sym_list)} stocks in background", "note": "Check DB for results"}
 
 if __name__ == "__main__":
     import uvicorn
