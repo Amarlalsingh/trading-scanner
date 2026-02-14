@@ -1,2 +1,0 @@
-supabase==2.0.2
-yfinance==0.2.28

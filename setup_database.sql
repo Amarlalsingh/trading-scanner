@@ -49,16 +49,6 @@ create table insights (
 
 create index idx_insights_symbol_date on insights(symbol, detected_on desc);
 
--- Insight images
-create table insight_images (
-  id bigserial primary key,
-  insight_id bigint not null references insights(id) on delete cascade,
-  storage_path text not null,
-  img_url text not null,
-  meta jsonb,
-  created_at timestamptz default now()
-);
-
 -- Detected trade signals (main trade rows)
 create table detected_signals (
   id bigserial primary key,
@@ -78,17 +68,6 @@ create table detected_signals (
 
 create index idx_detected_signals_symbol_detected_on on detected_signals(symbol, detected_on desc);
 
--- Images linked to detected_signals (chart images)
-create table chart_images (
-  id bigserial primary key,
-  signal_id bigint not null references detected_signals(id) on delete cascade,
-  symbol text not null,
-  created_at timestamptz default now(),
-  storage_path text not null,
-  img_url text not null,
-  meta jsonb
-);
-
 -- Combined daily score per stock
 create table stock_daily_scores (
   id bigserial primary key,
@@ -99,25 +78,6 @@ create table stock_daily_scores (
   created_at timestamptz default now(),
   unique(symbol, date)
 );
-
--- Fundamental data table
-create table fundamentals (
-  symbol text primary key references screened_stocks(symbol),
-  company_name text,
-  market_cap bigint,
-  roe double precision,
-  pe_ratio double precision,
-  pb_ratio double precision,
-  eps double precision,
-  industry text,
-  sector text,
-  updated_at timestamptz default now(),
-  meta jsonb
-);
-
-create index idx_fundamentals_sector on fundamentals(sector);
-create index idx_fundamentals_industry on fundamentals(industry);
-create index idx_fundamentals_market_cap on fundamentals(market_cap desc);
 
 -- Insert default insight types
 insert into insight_types (code, name, category, description) values

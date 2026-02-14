@@ -68,7 +68,7 @@ async def get_quote(symbol: str):
 @app.get("/api/stocks")
 async def list_stocks(limit: int = 50):
     r = sb().table("screened_stocks") \
-        .select("symbol, exchange, meta, stock_daily_scores(combined_score, date), fundamentals(market_cap, pe_ratio, sector)") \
+        .select("symbol, exchange, meta, stock_daily_scores(combined_score, date)") \
         .limit(limit).execute()
     return r.data or []
 
