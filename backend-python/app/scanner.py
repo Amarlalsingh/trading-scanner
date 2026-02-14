@@ -1,173 +1,126 @@
+"""Unified scanner: detect patterns → enrich with indicator confirmations → store signals."""
 import pandas as pd
-import importlib
-import os
-from datetime import date, datetime
+import ta
+from datetime import date
 from typing import List, Dict, Optional
 
-from .supabase_client import (
-    get_supabase_client, 
-    get_candles_for_symbol, 
-    insert_insight,
-    insert_signal,
-    upsert_stock_score
-)
+from .supabase_client import get_supabase_client, get_candles_for_symbol
 from .insights_engine.patterns.chart_patterns import scan_patterns
 
-# Each module is run once; it returns the appropriate insight_type itself
-INSIGHT_MODULES = [
-    'insights_engine.indicators.rsi',
-    'insights_engine.indicators.ema_cross',
-    'insights_engine.patterns.breakout',
-]
 
-def get_insight_type_id(code: str) -> Optional[int]:
-    """Get insight type ID from code"""
-    supabase = get_supabase_client()
-    result = supabase.table('insight_types').select('id').eq('code', code).execute()
-    
-    if result.data:
-        return result.data[0]['id']
-    return None
+def compute_confirmations(df: pd.DataFrame, signal_type: str) -> Dict:
+    """Check RSI, EMA alignment, and volume for a given signal direction."""
+    conf = {}
 
-async def run_insights_for_symbol(symbol: str, target_date: Optional[str] = None):
-    """Run all insight modules for a symbol"""
+    # RSI
+    if len(df) >= 14:
+        rsi = ta.momentum.RSIIndicator(df['close'], window=14).rsi().iloc[-1]
+        if not pd.isna(rsi):
+            conf['rsi'] = round(rsi, 1)
+            if signal_type == 'BUY':
+                conf['rsi_supportive'] = rsi < 45  # not overbought
+            else:
+                conf['rsi_supportive'] = rsi > 55  # not oversold
+
+    # EMA alignment (price vs 20 EMA)
+    if len(df) >= 20:
+        ema20 = ta.trend.EMAIndicator(df['close'], window=20).ema_indicator().iloc[-1]
+        if not pd.isna(ema20):
+            price = df['close'].iloc[-1]
+            conf['ema20'] = round(ema20, 2)
+            conf['ema_aligned'] = (price > ema20) if signal_type == 'BUY' else (price < ema20)
+
+    # Volume confirmation (latest vs 20-day avg)
+    if len(df) >= 20:
+        avg_vol = df['volume'].iloc[-20:].mean()
+        latest_vol = df['volume'].iloc[-1]
+        if avg_vol > 0:
+            ratio = round(latest_vol / avg_vol, 2)
+            conf['volume_ratio'] = ratio
+            conf['volume_strong'] = ratio > 1.3
+
+    return conf
+
+
+def compute_confidence(pattern_quality: float, rr: float, confirmations: Dict) -> float:
+    """Confidence 0-1. Pattern quality is base, confirmations add bonuses."""
+    # Base: pattern quality (0-1) contributes 50%
+    score = pattern_quality * 0.5
+
+    # R:R contributes up to 20%
+    score += min(rr / 5.0, 0.2)
+
+    # Each confirmation adds up to 10%
+    if confirmations.get('rsi_supportive'):
+        score += 0.1
+    if confirmations.get('ema_aligned'):
+        score += 0.1
+    if confirmations.get('volume_strong'):
+        score += 0.1
+
+    return round(min(score, 1.0), 3)
+
+
+def upsert_signal(signal: Dict):
+    sb = get_supabase_client()
+    sb.table('signals').upsert(signal, on_conflict='symbol,pattern,detected_on').execute()
+
+
+async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None):
+    """Detect patterns, enrich with confirmations, store as signals."""
     if not target_date:
         target_date = date.today().isoformat()
-    
-    print(f"Running insights for {symbol} on {target_date}")
-    
-    # Get candle data
+
     candles = get_candles_for_symbol(symbol, days=100)
-    
     if not candles:
-        print(f"No candle data found for {symbol}")
         return
-    
-    # Convert to DataFrame
+
     df = pd.DataFrame(candles)
     df['ts'] = pd.to_datetime(df['ts'])
     df = df.sort_values('ts').reset_index(drop=True)
-    
-    insights_found = []
-    
-    # Run each insight module
-    for module_path in INSIGHT_MODULES:
-        try:
-            module = importlib.import_module(f"app.{module_path}")
-            
-            # Run the module
-            result = module.run(df, symbol, {})
-            
-            if result:
-                # Get insight type ID
-                insight_type_id = get_insight_type_id(result['insight_type'])
-                
-                if insight_type_id:
-                    insight_data = {
-                        'symbol': symbol,
-                        'insight_type_id': insight_type_id,
-                        'detected_on': target_date,
-                        'signal_type': result.get('signal_type'),
-                        'price': result.get('price'),
-                        'score': result.get('score'),
-                        'attributes': result.get('attributes', {})
-                    }
-                    
-                    # Insert insight
-                    insert_result = insert_insight(insight_data)
-                    insights_found.append(result)
-                    
-                    print(f"Found {result['insight_type']} for {symbol}: {result['signal_type']} at {result['price']}")
-                
-        except Exception as e:
-            print(f"Error running {module_path} for {symbol}: {e}")
-            continue
-    
-    # Compute combined score
-    if insights_found:
-        await compute_combined_score(symbol, target_date, insights_found)
 
-    # Run chart pattern detection (double top/bottom, triangles, cup & handle)
+    if len(df) < 20:
+        return
+
+    # Step 1: Detect patterns
     patterns = scan_patterns(df, symbol)
+
+    if not patterns:
+        return
+
+    # Step 2: Compute indicator confirmations once (same for all patterns of same direction)
+    buy_conf = compute_confirmations(df, 'BUY')
+    sell_conf = compute_confirmations(df, 'SELL')
+
+    # Step 3: Enrich each pattern and store
+    count = 0
     for pat in patterns:
+        conf = buy_conf if pat['signal_type'] == 'BUY' else sell_conf
+        quality = pat.get('extra', {}).get('quality', 0.5)
+        rr = pat.get('risk_reward', 0)
+
+        confidence = compute_confidence(quality, rr, conf)
+
+        signal = {
+            'symbol': symbol,
+            'pattern': pat['pattern'],
+            'signal_type': pat['signal_type'],
+            'detected_on': target_date,
+            'confidence': confidence,
+            'buy_price': pat.get('buy_price'),
+            'stop_loss': pat.get('stop_loss'),
+            'target_price': pat.get('target_price'),
+            'risk_reward': rr,
+            'confirmations': conf,
+            'drawing': pat.get('extra', {}).get('drawing_points'),
+        }
+
         try:
-            sig_data = {
-                'symbol': symbol,
-                'pattern': pat['pattern'],
-                'signal_type': pat['signal_type'],
-                'detected_on': target_date,
-                'buy_price': pat.get('buy_price'),
-                'stop_loss': pat.get('stop_loss'),
-                'target_price': pat.get('target_price'),
-                'risk_reward': pat.get('risk_reward'),
-                'extra': pat.get('extra', {}),
-            }
-            insert_signal(sig_data)
-            print(f"Pattern: {pat['pattern']} for {symbol} — {pat['signal_type']}")
+            upsert_signal(signal)
+            count += 1
+            print(f"  {symbol}: {pat['pattern']} {pat['signal_type']} conf={confidence:.2f} "
+                  f"R:R={rr} rsi={conf.get('rsi','-')} vol={conf.get('volume_ratio','-')}")
         except Exception as e:
-            print(f"Error saving pattern {pat['pattern']} for {symbol}: {e}")
+            print(f"  {symbol}: error saving {pat['pattern']}: {e}")
 
-    print(f"Completed {symbol}: {len(insights_found)} insights, {len(patterns)} patterns")
-
-async def compute_combined_score(symbol: str, target_date: str, insights: List[Dict]):
-    """Compute combined score for a symbol"""
-    
-    # Default weights by category
-    weights = {
-        'FORMULA': 1.0,
-        'PATTERN': 1.5,
-        'SENTIMENT': 1.2
-    }
-    
-    supabase = get_supabase_client()
-    
-    # Get insight types for weights
-    insight_types = supabase.table('insight_types').select('*').execute()
-    type_weights = {}
-    
-    for it in insight_types.data:
-        type_weights[it['code']] = weights.get(it['category'], 1.0)
-    
-    total_score = 0
-    total_weight = 0
-    details = {'insights': []}
-    
-    for insight in insights:
-        insight_type = insight['insight_type']
-        score = insight.get('score', 0)
-        weight = type_weights.get(insight_type, 1.0)
-        
-        # Adjust score based on signal type
-        if insight.get('signal_type') == 'SELL':
-            score = -score  # Negative for sell signals
-        
-        total_score += score * weight
-        total_weight += weight
-        
-        details['insights'].append({
-            'type': insight_type,
-            'score': score,
-            'weight': weight,
-            'signal_type': insight.get('signal_type')
-        })
-    
-    combined_score = total_score / total_weight if total_weight > 0 else 0
-    details['combined'] = combined_score
-    details['scale'] = '-1 to 1'
-    
-    # Upsert score
-    score_data = {
-        'symbol': symbol,
-        'date': target_date,
-        'combined_score': combined_score,
-        'details': details
-    }
-    
-    upsert_stock_score(score_data)
-    print(f"Combined score for {symbol}: {combined_score:.3f}")
-
-if __name__ == "__main__":
-    import asyncio
-    
-    # Test with a single symbol
-    asyncio.run(run_insights_for_symbol("RELIANCE"))
+    print(f"  {symbol}: {count} signals stored")

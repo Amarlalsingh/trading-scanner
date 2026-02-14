@@ -17,11 +17,9 @@ export default function Admin() {
   useEffect(() => { fetchStats(); fetchWatchlist() }, [])
 
   const fetchStats = async () => {
-    const [candles, scores, insights, signals, screened] = await Promise.all([
+    const [candles, signals, screened] = await Promise.all([
       supabase.from('daily_candles').select('symbol', { count: 'exact', head: true }),
-      supabase.from('stock_daily_scores').select('symbol', { count: 'exact', head: true }),
-      supabase.from('insights').select('symbol', { count: 'exact', head: true }),
-      supabase.from('detected_signals').select('symbol', { count: 'exact', head: true }),
+      supabase.from('signals').select('symbol', { count: 'exact', head: true }),
       supabase.from('screened_stocks').select('symbol', { count: 'exact', head: true }),
     ])
     // Get latest candle date
@@ -30,8 +28,6 @@ export default function Admin() {
 
     setStats({
       candle_rows: candles.count,
-      scores: scores.count,
-      insights: insights.count,
       signals: signals.count,
       screened: screened.count,
       last_sync: latest?.[0]?.ts || 'Never',
@@ -87,7 +83,7 @@ export default function Admin() {
                 <div className="font-mono">{stats.last_sync}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Stocks with Data</div>
+                <div className="text-gray-500 text-xs">Screened Stocks</div>
                 <div className="font-mono">{stats.screened?.toLocaleString()}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
@@ -95,16 +91,8 @@ export default function Admin() {
                 <div className="font-mono">{stats.candle_rows?.toLocaleString()}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Insights</div>
-                <div className="font-mono">{stats.insights}</div>
-              </div>
-              <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Patterns</div>
+                <div className="text-gray-500 text-xs">Signals</div>
                 <div className="font-mono">{stats.signals}</div>
-              </div>
-              <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Scores</div>
-                <div className="font-mono">{stats.scores}</div>
               </div>
             </div>
           </div>

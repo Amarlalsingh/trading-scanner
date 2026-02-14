@@ -1,4 +1,4 @@
--- Complete Trading Scanner Database Setup
+-- Trading Scanner Database Setup
 -- Copy and paste this entire file into Supabase SQL Editor
 
 -- Screened stocks (from Screener CSV)
@@ -23,69 +23,29 @@ create table daily_candles (
 
 create index idx_daily_candles_symbol_ts on daily_candles(symbol, ts desc);
 
--- Insight types (definition)
-create table insight_types (
+-- Signals (patterns + indicator confirmations)
+create table signals (
   id bigserial primary key,
-  code text unique not null,
-  name text not null,
-  category text not null check (category in ('FORMULA','PATTERN','SENTIMENT')),
-  description text,
-  meta jsonb
-);
-
--- Insights (outputs from logic modules)
-create table insights (
-  id bigserial primary key,
-  symbol text not null references screened_stocks(symbol),
-  insight_type_id bigint not null references insight_types(id),
-  detected_on date not null,
-  created_at timestamptz default now(),
-  signal_type text check (signal_type in ('BUY','SELL','NEUTRAL')),
-  price double precision,
-  score double precision,
-  attributes jsonb,
-  unique(symbol, insight_type_id, detected_on)
-);
-
-create index idx_insights_symbol_date on insights(symbol, detected_on desc);
-
--- Detected trade signals (main trade rows)
-create table detected_signals (
-  id bigserial primary key,
-  symbol text not null references screened_stocks(symbol) on delete restrict,
+  symbol text not null,
   pattern text not null,
-  signal_type text not null check (signal_type in ('BUY','SELL','NEUTRAL')),
+  signal_type text not null check (signal_type in ('BUY','SELL')),
   detected_on date not null,
+  confidence float not null default 0,
+  buy_price float,
+  stop_loss float,
+  target_price float,
+  risk_reward float,
+  confirmations jsonb default '{}',
+  drawing jsonb,
   created_at timestamptz default now(),
-  buy_price double precision,
-  stop_loss double precision,
-  target_price double precision,
-  risk_reward double precision,
-  support_levels double precision[],
-  resistance_levels double precision[],
-  extra jsonb
+  unique(symbol, pattern, detected_on)
 );
 
-create index idx_detected_signals_symbol_detected_on on detected_signals(symbol, detected_on desc);
+create index idx_signals_symbol_date on signals(symbol, detected_on desc);
+create index idx_signals_detected_on on signals(detected_on desc);
 
--- Combined daily score per stock
-create table stock_daily_scores (
-  id bigserial primary key,
-  symbol text not null references screened_stocks(symbol),
-  date date not null,
-  combined_score double precision,
-  details jsonb,
-  created_at timestamptz default now(),
-  unique(symbol, date)
+-- Watchlist
+create table watchlist (
+  symbol text primary key,
+  added_at timestamptz default now()
 );
-
--- Insert default insight types
-insert into insight_types (code, name, category, description) values
-('RSI_OVERSOLD', 'RSI Oversold', 'FORMULA', 'RSI below 30 indicating oversold condition'),
-('RSI_OVERBOUGHT', 'RSI Overbought', 'FORMULA', 'RSI above 70 indicating overbought condition'),
-('EMA_CROSS', 'EMA Crossover', 'FORMULA', 'Short EMA crossing above long EMA'),
-('MACD_BULLISH', 'MACD Bullish', 'FORMULA', 'MACD line crossing above signal line'),
-('BOLLINGER_SQUEEZE', 'Bollinger Squeeze', 'PATTERN', 'Low volatility squeeze pattern'),
-('BREAKOUT', 'Breakout Pattern', 'PATTERN', 'Price breaking above resistance'),
-('TWITTER_SENTIMENT', 'Twitter Sentiment', 'SENTIMENT', 'Aggregated Twitter sentiment analysis'),
-('NEWS_SENTIMENT', 'News Sentiment', 'SENTIMENT', 'News sentiment analysis');

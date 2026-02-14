@@ -10,11 +10,14 @@ import Link from 'next/link'
 interface Insight {
   id: number
   signal_type: string
-  price: number
-  score: number
+  pattern: string
+  confidence: number
+  buy_price: number | null
+  stop_loss: number | null
+  target_price: number | null
+  risk_reward: number | null
   detected_on: string
-  attributes: any
-  insight_types: { code: string; name: string; category: string }
+  confirmations: any
 }
 
 export default function StockDetail() {
@@ -31,8 +34,8 @@ export default function StockDetail() {
 
   const fetchInsights = async () => {
     const { data } = await supabase
-      .from('insights')
-      .select('*, insight_types(code, name, category)')
+      .from('signals')
+      .select('*')
       .eq('symbol', symbol)
       .order('detected_on', { ascending: false })
       .limit(20)
@@ -82,7 +85,7 @@ export default function StockDetail() {
 
       {/* Insights */}
       <div className="bg-surface rounded-lg border border-gray-800 p-4">
-        <h2 className="text-lg font-semibold mb-4">Signals & Insights</h2>
+        <h2 className="text-lg font-semibold mb-4">Signals</h2>
         {insights.length === 0 ? (
           <p className="text-gray-500 text-sm py-4">No signals detected for this stock</p>
         ) : (
@@ -90,24 +93,24 @@ export default function StockDetail() {
             {insights.map(ins => (
               <div key={ins.id} className="flex items-center gap-4 p-3 rounded-lg bg-surface-light border border-gray-800/50">
                 <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                  ins.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : ins.signal_type === 'SELL' ? 'bg-bear/20 text-bear' : 'bg-gray-700 text-gray-300'
+                  ins.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
                 }`}>
                   {ins.signal_type}
                 </span>
                 <div className="flex-1">
-                  <span className="text-sm font-medium">{ins.insight_types.name}</span>
-                  <span className="text-xs text-gray-500 ml-2">{ins.insight_types.category}</span>
+                  <span className="text-sm font-medium">{ins.pattern}</span>
                 </div>
-                <span className="font-mono text-sm">₹{ins.price?.toFixed(1)}</span>
-                <span className={`font-mono text-sm ${ins.score > 0 ? 'text-bull' : 'text-bear'}`}>
-                  {ins.score?.toFixed(3)}
+                {ins.buy_price && <span className="font-mono text-sm">₹{ins.buy_price.toFixed(1)}</span>}
+                {ins.risk_reward && <span className="text-xs text-gray-400">R:R {ins.risk_reward.toFixed(1)}</span>}
+                <span className={`font-mono text-sm ${ins.confidence > 0.5 ? 'text-bull' : 'text-gray-400'}`}>
+                  {(ins.confidence * 100).toFixed(0)}%
                 </span>
                 <span className="text-xs text-gray-500">{ins.detected_on}</span>
-                {ins.attributes && (
+                {ins.confirmations && Object.keys(ins.confirmations).length > 0 && (
                   <details className="text-xs">
                     <summary className="text-gray-500 cursor-pointer">details</summary>
                     <pre className="mt-1 text-gray-400 bg-gray-900 p-2 rounded text-[10px]">
-                      {JSON.stringify(ins.attributes, null, 2)}
+                      {JSON.stringify(ins.confirmations, null, 2)}
                     </pre>
                   </details>
                 )}

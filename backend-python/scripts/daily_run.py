@@ -55,12 +55,12 @@ def main():
     if args.limit:
         symbols = symbols[: args.limit]
 
-    from app.scanner import run_insights_for_symbol
+    from app.scanner import run_scanner_for_symbol
 
     ok, failed = 0, 0
     for symbol in symbols:
         try:
-            asyncio.run(run_insights_for_symbol(symbol))
+            asyncio.run(run_scanner_for_symbol(symbol))
             ok += 1
         except Exception:
             logger.exception("Scanner failed: %s", symbol)

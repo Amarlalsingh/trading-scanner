@@ -63,21 +63,21 @@ async def get_quote(symbol: str):
         "change": round(change, 2), "change_percent": round(pct, 2),
     }
 
-# ── Stocks list with scores ────────────────────────────
+# ── Stocks list ─────────────────────────────────────────
 
 @app.get("/api/stocks")
 async def list_stocks(limit: int = 50):
     r = sb().table("screened_stocks") \
-        .select("symbol, exchange, meta, stock_daily_scores(combined_score, date)") \
+        .select("symbol, exchange, meta") \
         .limit(limit).execute()
     return r.data or []
 
-# ── Insights for a symbol ──────────────────────────────
+# ── Signals for a symbol ───────────────────────────────
 
-@app.get("/api/insights/{symbol}")
-async def get_insights(symbol: str):
-    r = sb().table("insights") \
-        .select("*, insight_types(code, name, category)") \
+@app.get("/api/signals/{symbol}")
+async def get_signals(symbol: str):
+    r = sb().table("signals") \
+        .select("*") \
         .eq("symbol", symbol.upper()) \
         .order("detected_on", desc=True).limit(50).execute()
     return r.data or []
@@ -121,14 +121,14 @@ async def run_scanner(symbols: str = "", limit: int = 0):
     if limit:
         sym_list = sym_list[:limit]
 
-    from app.scanner import run_insights_for_symbol
+    from app.scanner import run_scanner_for_symbol
 
     # If small batch, run synchronously
     if len(sym_list) <= 20:
         results = {}
         for sym in sym_list:
             try:
-                await run_insights_for_symbol(sym)
+                await run_scanner_for_symbol(sym)
                 results[sym] = "ok"
             except Exception as e:
                 results[sym] = str(e)
@@ -139,7 +139,7 @@ async def run_scanner(symbols: str = "", limit: int = 0):
         ok, fail = 0, 0
         for sym in syms:
             try:
-                await run_insights_for_symbol(sym)
+                await run_scanner_for_symbol(sym)
                 ok += 1
             except Exception:
                 fail += 1

@@ -18,12 +18,14 @@ interface StockRow {
 interface SignalDetail {
   pattern: string
   signal_type: string
+  confidence: number | null
   buy_price: number | null
   stop_loss: number | null
   target_price: number | null
   risk_reward: number | null
   detected_on: string
-  extra: any
+  confirmations: any
+  drawing: any
 }
 
 function useWatchlist() {
@@ -87,14 +89,12 @@ export default function Dashboard() {
   const getSignalSymbols = async () => {
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
 
-    const [{ data: ins }, { data: sigs }] = await Promise.all([
-      supabase.from('insights').select('symbol, signal_type').gte('detected_on', since),
-      supabase.from('detected_signals').select('symbol, signal_type').gte('detected_on', since),
-    ])
+    const { data } = await supabase.from('signals')
+      .select('symbol, signal_type')
+      .gte('detected_on', since)
 
-    const symbols = new Map<string, string>() // symbol -> signal_type
-    for (const r of ins || []) if (!symbols.has(r.symbol)) symbols.set(r.symbol, r.signal_type)
-    for (const r of sigs || []) if (!symbols.has(r.symbol)) symbols.set(r.symbol, r.signal_type)
+    const symbols = new Map<string, string>()
+    for (const r of data || []) if (!symbols.has(r.symbol)) symbols.set(r.symbol, r.signal_type)
     return symbols
   }
 
@@ -155,36 +155,14 @@ export default function Dashboard() {
       bySymbol.set(c.symbol, arr)
     }
 
-    const { data: scores } = await supabase.from('stock_daily_scores')
-      .select('symbol, combined_score')
+    const { data: signals } = await supabase.from('signals')
+      .select('symbol, signal_type, pattern, confidence')
       .in('symbol', symbols)
-      .order('date', { ascending: false })
+      .order('detected_on', { ascending: false })
       .limit(symbols.length)
 
-    const scoreMap = new Map<string, number>()
-    for (const s of scores || []) {
-      if (!scoreMap.has(s.symbol)) scoreMap.set(s.symbol, s.combined_score)
-    }
-
-    const [{ data: insights }, { data: detectedSigs }] = await Promise.all([
-      supabase.from('insights')
-        .select('symbol, signal_type, insight_types(code)')
-        .in('symbol', symbols)
-        .order('detected_on', { ascending: false })
-        .limit(symbols.length),
-      supabase.from('detected_signals')
-        .select('symbol, signal_type, pattern')
-        .in('symbol', symbols)
-        .order('detected_on', { ascending: false })
-        .limit(symbols.length),
-    ])
-
-    const insightMap = new Map<string, any>()
-    for (const i of insights || []) {
-      if (!insightMap.has(i.symbol)) insightMap.set(i.symbol, i)
-    }
     const sigMap = new Map<string, any>()
-    for (const s of detectedSigs || []) {
+    for (const s of signals || []) {
       if (!sigMap.has(s.symbol)) sigMap.set(s.symbol, s)
     }
 
@@ -193,13 +171,12 @@ export default function Dashboard() {
       const latest = cndls[0]
       const prev = cndls[1]
       const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
-      const ins: any = insightMap.get(sym)
       const sig: any = sigMap.get(sym)
       rows.push({
         symbol: sym,
-        score: scoreMap.get(sym) ?? null,
-        signal: ins?.signal_type ?? sig?.signal_type ?? null,
-        insight_code: ins?.insight_types?.code ?? sig?.pattern ?? null,
+        score: sig?.confidence ?? null,
+        signal: sig?.signal_type ?? null,
+        insight_code: sig?.pattern ?? null,
         price: latest?.close ?? null,
         change_pct: change ? Math.round(change * 100) / 100 : null,
       })
@@ -208,7 +185,7 @@ export default function Dashboard() {
   }
 
   const fetchSignals = async (sym: string) => {
-    const { data } = await supabase.from('detected_signals')
+    const { data } = await supabase.from('signals')
       .select('*').eq('symbol', sym).order('detected_on', { ascending: false }).limit(5)
     setSignals(data || [])
   }
