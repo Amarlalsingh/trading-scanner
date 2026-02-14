@@ -1,14 +1,6 @@
 -- Trading Scanner Database Setup
 -- Copy and paste this entire file into Supabase SQL Editor
 
--- Screened stocks (from Screener CSV)
-create table screened_stocks (
-  symbol text primary key,
-  exchange text default 'NSE',
-  added_at timestamptz default now(),
-  meta jsonb
-);
-
 -- Daily candles (kept forever)
 create table daily_candles (
   symbol text not null,

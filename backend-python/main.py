@@ -1,7 +1,7 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-import os, csv, io
+import os
 
 load_dotenv()
 
@@ -21,7 +21,7 @@ def sb():
 
 @app.get("/")
 async def root():
-    return {"status": "running", "version": "2.0"}
+    return {"status": "running", "version": "3.0"}
 
 @app.get("/health")
 async def health():
@@ -37,7 +37,6 @@ async def get_ohlc(symbol: str, days: int = 365):
         .order("ts", desc=True).limit(days).execute()
     if not r.data:
         raise HTTPException(404, f"No data for {symbol}")
-    # Return oldest-first for charting, rename ts→time
     return [{"time": c["ts"], "open": c["open"], "high": c["high"],
              "low": c["low"], "close": c["close"], "volume": c["volume"]}
             for c in reversed(r.data)]
@@ -63,15 +62,6 @@ async def get_quote(symbol: str):
         "change": round(change, 2), "change_percent": round(pct, 2),
     }
 
-# ── Stocks list ─────────────────────────────────────────
-
-@app.get("/api/stocks")
-async def list_stocks(limit: int = 50):
-    r = sb().table("screened_stocks") \
-        .select("symbol, exchange, meta") \
-        .limit(limit).execute()
-    return r.data or []
-
 # ── Signals for a symbol ───────────────────────────────
 
 @app.get("/api/signals/{symbol}")
@@ -81,22 +71,6 @@ async def get_signals(symbol: str):
         .eq("symbol", symbol.upper()) \
         .order("detected_on", desc=True).limit(50).execute()
     return r.data or []
-
-# ── Admin: Upload screened stocks CSV ──────────────────
-
-@app.post("/api/upload-screened")
-async def upload_screened(file: UploadFile = File(...)):
-    content = (await file.read()).decode("utf-8")
-    reader = csv.DictReader(io.StringIO(content))
-    rows = []
-    for row in reader:
-        sym = (row.get("Symbol") or row.get("symbol") or "").strip().upper()
-        if sym:
-            rows.append({"symbol": sym, "exchange": "NSE"})
-    if not rows:
-        raise HTTPException(400, "No symbols found in CSV")
-    sb().table("screened_stocks").upsert(rows).execute()
-    return {"message": f"Upserted {len(rows)} stocks"}
 
 # ── Admin: Trigger sync (ingest EOD2 CSVs → Supabase) ─
 
@@ -116,7 +90,8 @@ async def run_scanner(symbols: str = "", limit: int = 0):
     import asyncio
     sym_list = [s.strip().upper() for s in symbols.split(",") if s.strip()]
     if not sym_list:
-        r = sb().table("screened_stocks").select("symbol").execute()
+        # Get distinct symbols that have candle data
+        r = sb().table("watchlist").select("symbol").execute()
         sym_list = [row["symbol"] for row in r.data]
     if limit:
         sym_list = sym_list[:limit]
@@ -146,7 +121,7 @@ async def run_scanner(symbols: str = "", limit: int = 0):
         print(f"Background scan done: {ok} ok, {fail} failed")
 
     asyncio.create_task(_scan_bg(sym_list))
-    return {"message": f"Scanning {len(sym_list)} stocks in background", "note": "Check Scanner for results"}
+    return {"message": f"Scanning {len(sym_list)} stocks in background", "note": "Check DB for results"}
 
 if __name__ == "__main__":
     import uvicorn

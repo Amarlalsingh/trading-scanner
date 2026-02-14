@@ -18,7 +18,7 @@ export default function Admin() {
 
   const fetchStats = async () => {
     const s: any = {}
-    try { const r = await supabase.from('screened_stocks').select('symbol', { count: 'exact', head: true }); s.screened = r.count } catch {}
+    try { const r = await supabase.from('watchlist').select('symbol', { count: 'exact', head: true }); s.watchlist = r.count } catch {}
     try { const r = await supabase.from('signals').select('symbol', { count: 'exact', head: true }); s.signals = r.count } catch {}
     try { const r = await supabase.from('daily_candles').select('ts').order('ts', { ascending: false }).limit(1); s.last_sync = r.data?.[0]?.ts || 'Never' } catch { s.last_sync = 'Error' }
     setStats(s)
@@ -73,8 +73,8 @@ export default function Admin() {
                 <div className="font-mono">{stats.last_sync ?? '—'}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Screened Stocks</div>
-                <div className="font-mono">{stats.screened?.toLocaleString() ?? '—'}</div>
+                <div className="text-gray-500 text-xs">Watchlist</div>
+                <div className="font-mono">{stats.watchlist?.toLocaleString() ?? '—'}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
                 <div className="text-gray-500 text-xs">Signals</div>
