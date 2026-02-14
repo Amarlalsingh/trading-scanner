@@ -23,7 +23,6 @@ export default function Admin() {
     try { const r = await supabase.from('daily_candles').select('ts').order('ts', { ascending: false }).limit(1); s.last_sync = r.data?.[0]?.ts || 'Never' } catch { s.last_sync = 'Error' }
     setStats(s)
   }
-  }
 
   const fetchWatchlist = async () => {
     const { data } = await supabase.from('watchlist').select('symbol').order('added_at', { ascending: false })
