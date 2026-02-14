@@ -1,88 +1,122 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { createChart, IChartApi, ISeriesApi } from 'lightweight-charts'
+import { createChart, IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts'
+import { supabase } from '../lib/supabase'
 
-interface StockChartProps {
-  symbol: string
+interface Props { symbol: string }
+
+interface Insight {
+  detected_on: string
+  signal_type: string
+  price: number
+  score: number
+  attributes: any
+  insight_types: { code: string; name: string }
 }
 
-export default function StockChart({ symbol }: StockChartProps) {
-  const chartContainerRef = useRef<HTMLDivElement>(null)
+export default function StockChart({ symbol }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
-  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (!chartContainerRef.current) return
-
-    // Create chart
-    const chart = createChart(chartContainerRef.current, {
-      width: chartContainerRef.current.clientWidth,
-      height: 400,
-      layout: {
-        background: { color: '#ffffff' },
-        textColor: '#333',
-      },
-      grid: {
-        vertLines: { color: '#f0f0f0' },
-        horzLines: { color: '#f0f0f0' },
-      },
-      timeScale: {
-        borderColor: '#cccccc',
-      },
-      rightPriceScale: {
-        borderColor: '#cccccc',
-      },
+    if (!containerRef.current) return
+    const chart = createChart(containerRef.current, {
+      width: containerRef.current.clientWidth,
+      height: 500,
+      layout: { background: { color: '#111827' }, textColor: '#9ca3af' },
+      grid: { vertLines: { color: '#1f293722' }, horzLines: { color: '#1f293744' } },
+      crosshair: { mode: 0 },
+      rightPriceScale: { borderColor: '#374151' },
+      timeScale: { borderColor: '#374151', timeVisible: false },
     })
-
-    const candlestickSeries = chart.addCandlestickSeries({
-      upColor: '#10b981',
-      downColor: '#ef4444',
-      borderDownColor: '#ef4444',
-      borderUpColor: '#10b981',
-      wickDownColor: '#ef4444',
-      wickUpColor: '#10b981',
-    })
-
     chartRef.current = chart
-    seriesRef.current = candlestickSeries
 
-    // Fetch and set data
-    fetchChartData()
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#22c55e', downColor: '#ef4444',
+      borderUpColor: '#22c55e', borderDownColor: '#ef4444',
+      wickUpColor: '#22c55e88', wickDownColor: '#ef444488',
+    })
 
-    // Handle resize
-    const handleResize = () => {
-      if (chartContainerRef.current && chart) {
-        chart.applyOptions({
-          width: chartContainerRef.current.clientWidth,
-        })
-      }
+    const volumeSeries = chart.addHistogramSeries({
+      priceFormat: { type: 'volume' },
+      priceScaleId: 'volume',
+    })
+    chart.priceScale('volume').applyOptions({
+      scaleMargins: { top: 0.85, bottom: 0 },
+    })
+
+    loadData(chart, candleSeries, volumeSeries)
+
+    const onResize = () => {
+      if (containerRef.current) chart.applyOptions({ width: containerRef.current.clientWidth })
     }
-
-    window.addEventListener('resize', handleResize)
-
-    return () => {
-      window.removeEventListener('resize', handleResize)
-      chart.remove()
-    }
+    window.addEventListener('resize', onResize)
+    return () => { window.removeEventListener('resize', onResize); chart.remove() }
   }, [symbol])
 
-  const fetchChartData = async () => {
+  const loadData = async (
+    chart: IChartApi,
+    candleSeries: ISeriesApi<'Candlestick'>,
+    volumeSeries: ISeriesApi<'Histogram'>
+  ) => {
     try {
-      setLoading(true)
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-      const response = await fetch(`${apiUrl}/api/ohlc?symbol=${symbol}`)
-      
-      if (!response.ok) throw new Error('Failed to fetch chart data')
-      
-      const data = await response.json()
-      
-      if (seriesRef.current && data.length > 0) {
-        seriesRef.current.setData(data)
+      // Fetch OHLCV
+      const { data: candles } = await supabase
+        .from('daily_candles')
+        .select('ts, open, high, low, close, volume')
+        .eq('symbol', symbol)
+        .order('ts', { ascending: true })
+        .limit(365)
+
+      if (!candles?.length) { setLoading(false); return }
+
+      candleSeries.setData(candles.map(c => ({
+        time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close,
+      })))
+
+      volumeSeries.setData(candles.map(c => ({
+        time: c.ts, value: c.volume,
+        color: c.close >= c.open ? '#22c55e33' : '#ef444433',
+      })))
+
+      // Fetch insights for markers
+      const { data: insights } = await supabase
+        .from('insights')
+        .select('detected_on, signal_type, price, score, attributes, insight_types(code, name)')
+        .eq('symbol', symbol)
+        .order('detected_on', { ascending: true })
+
+      if (insights?.length) {
+        const markers = insights.map((ins: any) => ({
+          time: ins.detected_on,
+          position: ins.signal_type === 'BUY' ? 'belowBar' as const : 'aboveBar' as const,
+          color: ins.signal_type === 'BUY' ? '#22c55e' : '#ef4444',
+          shape: ins.signal_type === 'BUY' ? 'arrowUp' as const : 'arrowDown' as const,
+          text: `${ins.insight_types.code} ${ins.score?.toFixed(2) || ''}`,
+        }))
+        candleSeries.setMarkers(markers)
       }
-    } catch (error) {
-      console.error('Error fetching chart data:', error)
+
+      // Add 20-SMA line
+      if (candles.length >= 20) {
+        const sma20Series = chart.addLineSeries({
+          color: '#f59e0b88', lineWidth: 1, lineStyle: LineStyle.Solid,
+          priceLineVisible: false, lastValueVisible: false,
+        })
+        const smaData = []
+        for (let i = 19; i < candles.length; i++) {
+          const slice = candles.slice(i - 19, i + 1)
+          const avg = slice.reduce((s, c) => s + c.close, 0) / 20
+          smaData.push({ time: candles[i].ts, value: Math.round(avg * 100) / 100 })
+        }
+        sma20Series.setData(smaData)
+      }
+
+      chart.timeScale().fitContent()
+    } catch (e) {
+      console.error('Chart load error:', e)
     } finally {
       setLoading(false)
     }
@@ -91,11 +125,11 @@ export default function StockChart({ symbol }: StockChartProps) {
   return (
     <div className="relative">
       {loading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10">
-          <div className="text-gray-500">Loading chart...</div>
+        <div className="absolute inset-0 flex items-center justify-center bg-surface/80 z-10">
+          <span className="text-gray-500">Loading chart...</span>
         </div>
       )}
-      <div ref={chartContainerRef} className="chart-container" />
+      <div ref={containerRef} className="chart-container rounded-lg overflow-hidden" />
     </div>
   )
 }

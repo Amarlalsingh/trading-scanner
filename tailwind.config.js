@@ -1,15 +1,15 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
-    './pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './components/**/*.{js,ts,jsx,tsx,mdx}',
     './app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {
     extend: {
       colors: {
-        'bull': '#10b981',
-        'bear': '#ef4444',
+        bull: '#22c55e',
+        bear: '#ef4444',
+        surface: '#111827',
+        'surface-light': '#1f2937',
       }
     },
   },
