@@ -8,10 +8,13 @@ Rules:
 
 DataFrame expected columns: ts, open, high, low, close, volume
 """
+import os
 import pandas as pd
 import numpy as np
 from typing import List, Dict, Optional
 from datetime import date
+
+MIN_RR = float(os.environ.get('MIN_RISK_REWARD', '1.0'))
 
 
 def _to_date(ts) -> str:
@@ -87,7 +90,7 @@ def detect_head_and_shoulders(df: pd.DataFrame) -> Optional[Dict]:
         target = round(neckline - (hp - neckline), 2)
         entry = round(current, 2)
         rr = _rr_ratio(entry, sl, target)
-        if rr < 1.5: continue
+        if rr < MIN_RR: continue
 
         clarity = min((hp - max(lp, rp)) / hp * 20, 1.0)
         vol_ok = _vol_confirmed(seg, rs)
@@ -137,7 +140,7 @@ def detect_inverse_head_and_shoulders(df: pd.DataFrame) -> Optional[Dict]:
         target = round(neckline + (neckline - hp), 2)
         entry = round(current, 2)
         rr = _rr_ratio(entry, sl, target)
-        if rr < 1.5: continue
+        if rr < MIN_RR: continue
 
         clarity = min((min(lp, rp) - hp) / min(lp, rp) * 20, 1.0)
 
@@ -194,7 +197,7 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
         sl = round(flag_low * 0.99, 2)
         target = round(current + pole_range, 2)  # measured move
         rr = _rr_ratio(current, sl, target)
-        if rr < 1.5: continue
+        if rr < MIN_RR: continue
 
         vol_ok = flag['volume'].mean() < pole['volume'].mean()  # volume should decrease in flag
 
@@ -245,7 +248,7 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
         sl = round(flag_high * 1.01, 2)
         target = round(current - pole_range, 2)
         rr = _rr_ratio(current, sl, target)
-        if rr < 1.5: continue
+        if rr < MIN_RR: continue
 
         vol_ok = flag['volume'].mean() < pole['volume'].mean()
 
@@ -306,7 +309,7 @@ def detect_vcp(df: pd.DataFrame) -> Optional[Dict]:
     sl = round(seg['low'].iloc[-10:].min() * 0.99, 2)
     target = round(base_high * 1.1, 2)  # 10% above base high
     rr = _rr_ratio(current, sl, target)
-    if rr < 1.5: return None
+    if rr < MIN_RR: return None
 
     # Drawing: connect the highs and lows of each contraction
     points = [
@@ -358,7 +361,7 @@ def detect_double_top(df: pd.DataFrame) -> Optional[Dict]:
         sl = round(max(p1, p2) * 1.01, 2)
         target = round(neckline - (max(p1, p2) - neckline), 2)
         rr = _rr_ratio(current, sl, target)
-        if rr < 1.5: continue
+        if rr < MIN_RR: continue
 
         vol_ok = _vol_confirmed(seg, h2)
         clarity = min(abs(p1 - p2) / max(p1, p2) * 50, 1.0)  # closer tops = clearer
@@ -404,7 +407,7 @@ def detect_double_bottom(df: pd.DataFrame) -> Optional[Dict]:
         sl = round(min(p1, p2) * 0.99, 2)
         target = round(neckline + (neckline - min(p1, p2)), 2)
         rr = _rr_ratio(current, sl, target)
-        if rr < 1.5: continue
+        if rr < MIN_RR: continue
 
         return {
             'pattern': 'Double Bottom', 'signal_type': 'BUY',
@@ -466,7 +469,7 @@ def detect_triangle(df: pd.DataFrame) -> Optional[Dict]:
         target = round(support - height, 2)
 
     rr = _rr_ratio(current, sl, target)
-    if rr < 1.5: return None
+    if rr < MIN_RR: return None
 
     points = []
     for i in ph[-3:]:
@@ -518,7 +521,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         sl = round(handle['low'].min() * 0.99, 2)
         target = round(breakout + depth, 2)
         rr = _rr_ratio(current, sl, target)
-        if rr < 1.5: continue
+        if rr < MIN_RR: continue
 
         return {
             'pattern': 'Cup & Handle', 'signal_type': 'BUY',
@@ -553,12 +556,12 @@ ALL_DETECTORS = [
 
 
 def scan_patterns(df: pd.DataFrame, symbol: str) -> List[Dict]:
-    """Run all detectors. Returns only patterns with R:R >= 1.5 and quality > 0."""
+    """Run all detectors. Returns only patterns with R:R >= MIN_RR and quality > 0."""
     results = []
     for detector in ALL_DETECTORS:
         try:
             result = detector(df)
-            if result and result.get('risk_reward', 0) >= 1.5:
+            if result and result.get('risk_reward', 0) >= MIN_RR:
                 result['symbol'] = symbol
                 result['detected_on'] = _to_date(df['ts'].iloc[-1])
                 results.append(result)

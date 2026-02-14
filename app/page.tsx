@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from './lib/supabase'
 import StockChart from './components/StockChart'
 import { ArrowUpIcon, ArrowDownIcon, StarIcon } from '@heroicons/react/24/solid'
@@ -49,7 +49,21 @@ export default function Dashboard() {
   const [filter, setFilter] = useState<'ALL' | 'BUY' | 'SELL'>('ALL')
   const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
   const [search, setSearch] = useState('')
+  const [panelOpen, setPanelOpen] = useState(true)
+  const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
+  const dragging = useRef(false)
   const watchlist = useWatchlist()
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!dragging.current) return
+      setSidebarW(Math.min(Math.max(e.clientX, 200), 500))
+    }
+    const onUp = () => { dragging.current = false; document.body.style.cursor = '' }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
+  }, [])
 
   useEffect(() => { fetchStocks() }, [])
 
@@ -122,9 +136,25 @@ export default function Dashboard() {
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading scanner...</div>
 
   return (
-    <div className="flex h-[calc(100vh-60px)] overflow-hidden">
+    <div className="flex h-[calc(100vh-60px)] overflow-hidden relative">
+      {/* Mobile toggle */}
+      <button
+        onClick={() => setPanelOpen(p => !p)}
+        className="md:hidden fixed bottom-4 left-4 z-50 bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
+      >
+        {panelOpen ? '✕' : '☰'}
+      </button>
+
       {/* Left panel — stock list */}
-      <div className="w-72 flex-shrink-0 border-r border-gray-800 flex flex-col bg-gray-900/50">
+      <div
+        style={{ width: sidebarW }}
+        className={`${panelOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] left-0 z-40 flex-shrink-0 border-r border-gray-800 flex flex-col bg-gray-900`}
+      >
+        {/* Resize handle */}
+        <div
+          onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
+          className="hidden md:block absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 z-50"
+        />
         {/* Filters */}
         <div className="p-3 border-b border-gray-800 space-y-2">
           <input
@@ -163,7 +193,7 @@ export default function Dashboard() {
               </div>
               {watchlistStocks.map(s => (
                 <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
-                  onSelect={setSelected} watched={true} onToggleWatch={watchlist.toggle} />
+                  onSelect={(sym) => { setSelected(sym); setPanelOpen(false) }} watched={true} onToggleWatch={watchlist.toggle} />
               ))}
             </>
           )}
@@ -172,7 +202,7 @@ export default function Dashboard() {
           </div>
           {generalStocks.map(s => (
             <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
-              onSelect={setSelected} watched={false} onToggleWatch={watchlist.toggle} />
+              onSelect={(sym) => { setSelected(sym); setPanelOpen(false) }} watched={false} onToggleWatch={watchlist.toggle} />
           ))}
           {filtered.length === 0 && (
             <div className="text-center py-8 text-gray-600 text-sm">No stocks match filters</div>
@@ -181,7 +211,7 @@ export default function Dashboard() {
       </div>
 
       {/* Right panel — chart + details */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col overflow-hidden md:ml-0">
         {selected ? (
           <>
             {/* Header */}
