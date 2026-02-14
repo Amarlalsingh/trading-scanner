@@ -28,17 +28,29 @@ interface SignalDetail {
 
 function useWatchlist() {
   const [list, setList] = useState<string[]>([])
+  const [loaded, setLoaded] = useState(false)
+
   useEffect(() => {
-    setList(JSON.parse(localStorage.getItem('watchlist') || '[]'))
-  }, [])
-  const toggle = useCallback((sym: string) => {
-    setList(prev => {
-      const next = prev.includes(sym) ? prev.filter(s => s !== sym) : [...prev, sym]
-      localStorage.setItem('watchlist', JSON.stringify(next))
-      return next
+    supabase.from('watchlist').select('symbol').then(({ data }) => {
+      setList(data?.map(r => r.symbol) || [])
+      setLoaded(true)
     })
   }, [])
-  return { list, toggle, has: (s: string) => list.includes(s) }
+
+  const toggle = useCallback(async (sym: string) => {
+    setList(prev => {
+      const has = prev.includes(sym)
+      if (has) {
+        supabase.from('watchlist').delete().eq('symbol', sym).then()
+        return prev.filter(s => s !== sym)
+      } else {
+        supabase.from('watchlist').upsert({ symbol: sym }).then()
+        return [...prev, sym]
+      }
+    })
+  }, [])
+
+  return { list, toggle, has: (s: string) => list.includes(s), loaded }
 }
 
 export default function Dashboard() {
@@ -46,7 +58,7 @@ export default function Dashboard() {
   const [selected, setSelected] = useState<string | null>(null)
   const [signals, setSignals] = useState<SignalDetail[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'ALL' | 'BUY' | 'SELL'>('ALL')
+  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
   const [search, setSearch] = useState('')
   const [panelOpen, setPanelOpen] = useState(true)
@@ -118,7 +130,8 @@ export default function Dashboard() {
 
   // Filter + sort
   const filtered = stocks
-    .filter(s => filter === 'ALL' || s.signal === filter)
+    .filter(s => filter === 'ALL' || filter === 'WATCHLIST' ? true : s.signal === filter)
+    .filter(s => filter === 'WATCHLIST' ? watchlist.has(s.symbol) : true)
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
   const sortFn = (a: StockRow, b: StockRow) => {
@@ -128,8 +141,7 @@ export default function Dashboard() {
     return Number(bv) - Number(av)
   }
 
-  const watchlistStocks = filtered.filter(s => watchlist.has(s.symbol)).sort(sortFn)
-  const generalStocks = filtered.filter(s => !watchlist.has(s.symbol)).sort(sortFn)
+  const sorted = filtered.sort(sortFn)
 
   const selectedStock = stocks.find(s => s.symbol === selected)
 
@@ -162,17 +174,14 @@ export default function Dashboard() {
             placeholder="Search symbol..."
             className="w-full bg-gray-800 border border-gray-700 rounded px-2.5 py-1.5 text-sm placeholder-gray-500 focus:outline-none focus:border-gray-500"
           />
-          <div className="flex gap-1">
-            {(['ALL', 'BUY', 'SELL'] as const).map(f => (
-              <button key={f} onClick={() => setFilter(f)}
-                className={`flex-1 text-xs py-1 rounded font-medium transition ${
-                  filter === f
-                    ? f === 'BUY' ? 'bg-bull/20 text-bull' : f === 'SELL' ? 'bg-bear/20 text-bear' : 'bg-gray-700 text-white'
-                    : 'text-gray-500 hover:text-gray-300'
-                }`}>
-                {f}
-              </button>
-            ))}
+          <div className="flex gap-2">
+            <select value={filter} onChange={e => setFilter(e.target.value as any)}
+              className="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-300 focus:outline-none focus:border-gray-500">
+              <option value="WATCHLIST">★ Watchlist</option>
+              <option value="ALL">All</option>
+              <option value="BUY">Buy</option>
+              <option value="SELL">Sell</option>
+            </select>
           </div>
           <div className="flex gap-1">
             {([['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
@@ -186,26 +195,17 @@ export default function Dashboard() {
 
         {/* Stock list */}
         <div className="flex-1 overflow-y-auto">
-          {watchlistStocks.length > 0 && (
-            <>
-              <div className="px-3 py-1.5 text-[10px] font-medium text-yellow-500/70 uppercase tracking-wider bg-yellow-500/5">
-                ★ Watchlist
-              </div>
-              {watchlistStocks.map(s => (
-                <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
-                  onSelect={(sym) => { setSelected(sym); setPanelOpen(false) }} watched={true} onToggleWatch={watchlist.toggle} />
-              ))}
-            </>
-          )}
           <div className="px-3 py-1.5 text-[10px] font-medium text-gray-600 uppercase tracking-wider">
-            All Stocks ({generalStocks.length})
+            {filter === 'WATCHLIST' ? '★ Watchlist' : filter} ({sorted.length})
           </div>
-          {generalStocks.map(s => (
+          {sorted.map(s => (
             <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
-              onSelect={(sym) => { setSelected(sym); setPanelOpen(false) }} watched={false} onToggleWatch={watchlist.toggle} />
+              onSelect={(sym) => { setSelected(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle} />
           ))}
-          {filtered.length === 0 && (
-            <div className="text-center py-8 text-gray-600 text-sm">No stocks match filters</div>
+          {sorted.length === 0 && (
+            <div className="text-center py-8 text-gray-600 text-sm">
+              {filter === 'WATCHLIST' ? 'No stocks in watchlist — star some stocks first' : 'No stocks match filters'}
+            </div>
           )}
         </div>
       </div>
