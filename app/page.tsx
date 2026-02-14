@@ -85,34 +85,66 @@ export default function Dashboard() {
 
   const fetchStocks = async () => {
     try {
-      const { data: candles } = await supabase.from('daily_candles').select('symbol')
-      const symbols = Array.from(new Set(candles?.map(c => c.symbol) || []))
-      if (!symbols.length) { setLoading(false); return }
+      // Batch fetch: get latest 2 candles per symbol using a single RPC or paginated query
+      // We fetch all latest candles, then compute change client-side
+      const allCandles: any[] = []
+      let page = 0
+      const pageSize = 1000
+      while (true) {
+        const { data } = await supabase.from('daily_candles')
+          .select('symbol, ts, close')
+          .order('ts', { ascending: false })
+          .range(page * pageSize, (page + 1) * pageSize - 1)
+        if (!data?.length) break
+        allCandles.push(...data)
+        page++
+        // We need ~2 rows per symbol. With 3000 stocks, ~6000 rows. Stop after enough.
+        if (allCandles.length > 8000) break
+      }
+
+      // Group by symbol, keep latest 2
+      const bySymbol = new Map<string, any[]>()
+      for (const c of allCandles) {
+        const arr = bySymbol.get(c.symbol) || []
+        if (arr.length < 2) arr.push(c)
+        bySymbol.set(c.symbol, arr)
+      }
+
+      // Batch fetch scores and insights
+      const { data: allScores } = await supabase.from('stock_daily_scores')
+        .select('symbol, combined_score, date')
+        .order('date', { ascending: false })
+        .limit(5000)
+      const scoreMap = new Map<string, number>()
+      for (const s of allScores || []) {
+        if (!scoreMap.has(s.symbol)) scoreMap.set(s.symbol, s.combined_score)
+      }
+
+      const { data: allInsights } = await supabase.from('insights')
+        .select('symbol, signal_type, insight_types(code)')
+        .order('detected_on', { ascending: false })
+        .limit(5000)
+      const insightMap = new Map<string, any>()
+      for (const i of allInsights || []) {
+        if (!insightMap.has(i.symbol)) insightMap.set(i.symbol, i)
+      }
 
       const rows: StockRow[] = []
-      for (const sym of symbols) {
-        const { data: prices } = await supabase.from('daily_candles')
-          .select('close').eq('symbol', sym).order('ts', { ascending: false }).limit(2)
-        const { data: scores } = await supabase.from('stock_daily_scores')
-          .select('combined_score').eq('symbol', sym).order('date', { ascending: false }).limit(1)
-        const { data: insights } = await supabase.from('insights')
-          .select('signal_type, insight_types(code)').eq('symbol', sym)
-          .order('detected_on', { ascending: false }).limit(1)
-
-        const latest = prices?.[0]
-        const prev = prices?.[1]
+      bySymbol.forEach((candles, sym) => {
+        const latest = candles[0]
+        const prev = candles[1]
         const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
-        const ins: any = insights?.[0]
+        const ins: any = insightMap.get(sym)
 
         rows.push({
           symbol: sym,
-          score: scores?.[0]?.combined_score ?? null,
+          score: scoreMap.get(sym) ?? null,
           signal: ins?.signal_type ?? null,
           insight_code: ins?.insight_types?.code ?? null,
           price: latest?.close ?? null,
           change_pct: change ? Math.round(change * 100) / 100 : null,
         })
-      }
+      })
       setStocks(rows)
       if (rows.length && !selected) setSelected(rows[0].symbol)
     } catch (e) {
