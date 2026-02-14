@@ -324,15 +324,19 @@ export default function StockChart({ symbol }: { symbol: string }) {
       if (chartRef.current !== chart) return
       if (sigs?.length) {
         const tail = candles.slice(-60)
+        const validDates = new Set(candles.map((c: any) => c.ts))
         for (const s of sigs) {
-          if (s.buy_price != null) addHL(chart, tail, s.buy_price, '#3b82f6')
-          if (s.target_price != null) addHL(chart, tail, s.target_price, '#22c55e')
-          if (s.stop_loss != null) addHL(chart, tail, s.stop_loss, '#ef4444')
-          const pts = s.drawing?.filter((p: any) => p.date != null && p.price != null)
-          if (pts?.length >= 2) {
-            const l = chart.addLineSeries({ color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
-            l.setData(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
-          }
+          try {
+            if (s.buy_price != null) addHL(chart, tail, s.buy_price, '#3b82f6')
+            if (s.target_price != null) addHL(chart, tail, s.target_price, '#22c55e')
+            if (s.stop_loss != null) addHL(chart, tail, s.stop_loss, '#ef4444')
+            const pts = s.drawing
+              ?.filter((p: any) => p.date != null && p.price != null && validDates.has(p.date.slice(0, 10)))
+            if (pts?.length >= 2) {
+              const l = chart.addLineSeries({ color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
+              l.setData(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
+            }
+          } catch {}
         }
       }
 
