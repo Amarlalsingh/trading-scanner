@@ -276,7 +276,9 @@ export default function StockChart({ symbol }: { symbol: string }) {
       loadData(chart, cs, vs)
 
       const ro = new ResizeObserver(() => {
-        chart.applyOptions({ width: container.clientWidth, height: Math.max(container.clientHeight, 400) })
+        if (chartRef.current === chart) {
+          chart.applyOptions({ width: container.clientWidth, height: Math.max(container.clientHeight, 400) })
+        }
       })
       ro.observe(container)
       return () => ro.disconnect()
@@ -290,6 +292,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
     try {
       const raw = await fetchAllCandles(symbol, HORIZON_DAYS[horizon])
       if (!raw.length) { setLoading(false); return }
+      if (chartRef.current !== chart) return // chart was disposed during fetch
 
       const candles = aggregateCandles(raw, interval)
       candlesRef.current = candles
@@ -301,6 +304,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
       const { data: insights } = await supabase.from('insights')
         .select('detected_on, signal_type, insight_types(code)')
         .eq('symbol', symbol).order('detected_on', { ascending: true })
+      if (chartRef.current !== chart) return
       if (insights?.length) {
         const dates = new Set(candles.map((c: any) => c.ts))
         const m = insights.filter((i: any) => dates.has(i.detected_on)).map((i: any) => ({
@@ -317,13 +321,14 @@ export default function StockChart({ symbol }: { symbol: string }) {
       const { data: sigs } = await supabase.from('detected_signals')
         .select('extra, signal_type, buy_price, stop_loss, target_price')
         .eq('symbol', symbol).order('detected_on', { ascending: false }).limit(3)
+      if (chartRef.current !== chart) return
       if (sigs?.length) {
         const tail = candles.slice(-60)
         for (const s of sigs) {
-          if (s.buy_price) addHL(chart, tail, s.buy_price, '#3b82f6')
-          if (s.target_price) addHL(chart, tail, s.target_price, '#22c55e')
-          if (s.stop_loss) addHL(chart, tail, s.stop_loss, '#ef4444')
-          const pts = s.extra?.drawing_points
+          if (s.buy_price != null) addHL(chart, tail, s.buy_price, '#3b82f6')
+          if (s.target_price != null) addHL(chart, tail, s.target_price, '#22c55e')
+          if (s.stop_loss != null) addHL(chart, tail, s.stop_loss, '#ef4444')
+          const pts = s.extra?.drawing_points?.filter((p: any) => p.date != null && p.price != null)
           if (pts?.length >= 2) {
             const l = chart.addLineSeries({ color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
             l.setData(pts.map((p: any) => ({ time: p.date, value: p.price })))

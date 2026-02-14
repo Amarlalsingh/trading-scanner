@@ -24,12 +24,11 @@ logger = logging.getLogger("daily_run")
 
 
 def get_all_symbols():
-    """Get symbols from EOD2 daily folder."""
-    from app.ingest import EOD2_DAILY_DIR
-    eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
-    if not os.path.isdir(eod2_dir):
-        return []
-    return [os.path.splitext(f)[0] for f in sorted(os.listdir(eod2_dir)) if f.endswith(".csv")]
+    """Get symbols from watchlist in Supabase (not all EOD2 files)."""
+    from app.supabase_client import get_supabase_client
+    sb = get_supabase_client()
+    r = sb.table('watchlist').select('symbol').execute()
+    return [row['symbol'] for row in r.data] if r.data else []
 
 
 def main():

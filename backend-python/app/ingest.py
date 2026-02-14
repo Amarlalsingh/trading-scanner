@@ -77,13 +77,18 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, l
         return
 
     if symbols:
-        files = [(s, os.path.join(eod2_dir, f"{s}.csv")) for s in symbols]
-        files = [(s, p) for s, p in files if os.path.isfile(p)]
+        files = []
+        for s in symbols:
+            path = os.path.join(eod2_dir, f"{s}.csv")
+            if not os.path.isfile(path):
+                path = os.path.join(eod2_dir, f"{s.lower()}.csv")
+            if os.path.isfile(path):
+                files.append((s.upper(), path))
     else:
         files = []
         for f in sorted(os.listdir(eod2_dir)):
             if f.lower().endswith(".csv"):
-                files.append((os.path.splitext(f)[0], os.path.join(eod2_dir, f)))
+                files.append((os.path.splitext(f)[0].upper(), os.path.join(eod2_dir, f)))
 
     if limit:
         files = files[:limit]

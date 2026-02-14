@@ -169,15 +169,26 @@ export default function Dashboard() {
       if (!scoreMap.has(s.symbol)) scoreMap.set(s.symbol, s.combined_score)
     }
 
-    const { data: insights } = await supabase.from('insights')
-      .select('symbol, signal_type, insight_types(code)')
-      .in('symbol', symbols)
-      .order('detected_on', { ascending: false })
-      .limit(symbols.length)
+    const [{ data: insights }, { data: detectedSigs }] = await Promise.all([
+      supabase.from('insights')
+        .select('symbol, signal_type, insight_types(code)')
+        .in('symbol', symbols)
+        .order('detected_on', { ascending: false })
+        .limit(symbols.length),
+      supabase.from('detected_signals')
+        .select('symbol, signal_type, pattern')
+        .in('symbol', symbols)
+        .order('detected_on', { ascending: false })
+        .limit(symbols.length),
+    ])
 
     const insightMap = new Map<string, any>()
     for (const i of insights || []) {
       if (!insightMap.has(i.symbol)) insightMap.set(i.symbol, i)
+    }
+    const sigMap = new Map<string, any>()
+    for (const s of detectedSigs || []) {
+      if (!sigMap.has(s.symbol)) sigMap.set(s.symbol, s)
     }
 
     const rows: StockRow[] = []
@@ -186,11 +197,12 @@ export default function Dashboard() {
       const prev = cndls[1]
       const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
       const ins: any = insightMap.get(sym)
+      const sig: any = sigMap.get(sym)
       rows.push({
         symbol: sym,
         score: scoreMap.get(sym) ?? null,
-        signal: ins?.signal_type ?? null,
-        insight_code: ins?.insight_types?.code ?? null,
+        signal: ins?.signal_type ?? sig?.signal_type ?? null,
+        insight_code: ins?.insight_types?.code ?? sig?.pattern ?? null,
         price: latest?.close ?? null,
         change_pct: change ? Math.round(change * 100) / 100 : null,
       })
