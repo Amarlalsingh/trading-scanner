@@ -124,7 +124,7 @@ export default function Dashboard() {
     setSignalLoading(true)
     try {
       const signalMap = await getSignalSymbols()
-      const newSyms = [...signalMap.keys()].filter(s => !stocks.find(st => st.symbol === s))
+      const newSyms = Array.from(signalMap.keys()).filter(s => !stocks.find(st => st.symbol === s))
       if (newSyms.length) {
         const rows = await fetchStockRows(newSyms)
         // Only keep rows that actually have a signal from the map
