@@ -332,6 +332,8 @@ export default function StockChart({ symbol }: { symbol: string }) {
             if (s.stop_loss != null) addHL(chart, tail, s.stop_loss, '#ef4444')
             const pts = s.drawing
               ?.filter((p: any) => p.date != null && p.price != null && validDates.has(p.date.slice(0, 10)))
+              .sort((a: any, b: any) => a.date.localeCompare(b.date))
+              .filter((p: any, i: number, arr: any[]) => !i || p.date.slice(0, 10) !== arr[i - 1].date.slice(0, 10))
             if (pts?.length >= 2) {
               const l = chart.addLineSeries({ color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
               l.setData(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
@@ -383,6 +385,10 @@ export default function StockChart({ symbol }: { symbol: string }) {
 }
 
 function addHL(chart: IChartApi, candles: any[], price: number, color: string) {
-  const l = chart.addLineSeries({ color, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false })
-  l.setData(candles.map((c: any) => ({ time: c.ts, value: price })))
+  try {
+    const data = candles.map((c: any) => ({ time: c.ts, value: price })).filter((d: any) => d.time)
+    if (!data.length) return
+    const l = chart.addLineSeries({ color, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
+    l.setData(data)
+  } catch {}
 }
