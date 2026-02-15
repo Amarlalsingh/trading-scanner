@@ -322,10 +322,20 @@ export default function Dashboard() {
                         sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
                       }`}>{sig.signal_type}</span>
                       <span className="text-gray-400">{sig.pattern}</span>
+                      {sig.drawing?.status && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
+                          sig.drawing.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
+                          'bg-gray-700 text-gray-400'
+                        }`}>{sig.drawing.status.replace('_', ' ')}</span>
+                      )}
                       {sig.buy_price && <span className="text-gray-300">Entry ₹{sig.buy_price}</span>}
                       {sig.target_price && <span className="text-bull">Target ₹{sig.target_price}</span>}
                       {sig.stop_loss && <span className="text-bear">SL ₹{sig.stop_loss}</span>}
                       {sig.risk_reward && <span className="text-gray-500">R:R {sig.risk_reward.toFixed(1)}</span>}
+                      {sig.drawing?.distance_pct != null && (
+                        <span className="text-gray-500 text-xs">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}% from line</span>
+                      )}
                       <span className="text-gray-600 text-xs">{sig.detected_on}</span>
                     </div>
                   ))}

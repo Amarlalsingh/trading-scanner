@@ -99,6 +99,13 @@ export default function StockDetail() {
                 </span>
                 <div className="flex-1">
                   <span className="text-sm font-medium">{ins.pattern}</span>
+                  {(ins as any).drawing?.status && (
+                    <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      (ins as any).drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
+                      (ins as any).drawing.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
+                      'bg-gray-700 text-gray-400'
+                    }`}>{(ins as any).drawing.status.replace('_', ' ')}</span>
+                  )}
                 </div>
                 {ins.buy_price && <span className="font-mono text-sm">₹{ins.buy_price.toFixed(1)}</span>}
                 {ins.risk_reward && <span className="text-xs text-gray-400">R:R {ins.risk_reward.toFixed(1)}</span>}
