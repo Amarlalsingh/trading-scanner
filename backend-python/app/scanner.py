@@ -91,12 +91,17 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     df = df.sort_values('ts').reset_index(drop=True)
 
     # Detect and adjust stock splits: >40% single-day price drop
+    COMMON_RATIOS = [1.5, 5/3, 2, 3, 4, 5, 10]  # 3:2, 5:3, 2:1, 3:1, 4:1, 5:1, 10:1
     pct_change = df['close'].pct_change()
     splits = df.index[pct_change < -0.40]
     for split_idx in splits:
-        ratio = df['close'].iloc[split_idx - 1] / df['close'].iloc[split_idx]
-        if ratio < 1.5:
+        raw_ratio = df['close'].iloc[split_idx - 1] / df['close'].iloc[split_idx]
+        if raw_ratio < 1.4:
             continue  # already adjusted or not a real split
+        # Snap to nearest common split ratio
+        ratio = min(COMMON_RATIOS, key=lambda r: abs(r - raw_ratio))
+        if abs(ratio - raw_ratio) / ratio > 0.15:
+            ratio = round(raw_ratio, 1)  # unusual ratio, use raw
         split_date = str(df['ts'].iloc[split_idx].date())
         logger.info(f"{symbol}: split detected on {split_date}, ratio={ratio:.1f}x — adjusting historical data")
 
