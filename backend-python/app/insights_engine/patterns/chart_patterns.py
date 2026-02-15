@@ -757,6 +757,116 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         }
     return None
 
+# ─── DESCENDING TRENDLINE BREAKOUT ─────────────────────
+
+def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
+    """Descending trendline resistance: 3+ pivot highs forming a downward line.
+    
+    When price approaches or breaks above this line, it's a strong BUY signal.
+    More touches = stronger resistance = more significant breakout.
+    """
+    if len(df) < 60: return None
+    seg = df.reset_index(drop=True)
+    current = float(seg['close'].iloc[-1])
+
+    # Find pivot highs (6-bar confirmation)
+    ph = []
+    for i in range(6, len(seg) - 6):
+        if seg['high'].iloc[i] == seg['high'].iloc[i-6:i+7].max():
+            ph.append(i)
+    if len(ph) < 3: return None
+
+    best = None
+
+    # Try all pairs of pivot highs as trendline anchors
+    for i in range(len(ph)):
+        for j in range(i + 1, len(ph)):
+            idx0, idx1 = ph[i], ph[j]
+            h0 = float(seg['high'].iloc[idx0])
+            h1 = float(seg['high'].iloc[idx1])
+
+            # Must be descending
+            if h1 >= h0: continue
+            # Minimum span: 40 candles
+            if idx1 - idx0 < 40: continue
+
+            slope = (h1 - h0) / (idx1 - idx0)
+
+            # Count touches (within 2% of the line)
+            touch_indices = []
+            for k in ph:
+                tl_at_k = h0 + slope * (k - idx0)
+                actual = float(seg['high'].iloc[k])
+                if tl_at_k > 0 and abs(actual - tl_at_k) / tl_at_k < 0.03:
+                    touch_indices.append(k)
+
+            if len(touch_indices) < 3: continue
+
+            # All candles should be below the trendline (it's resistance)
+            violations = 0
+            for k in range(idx0, len(seg)):
+                tl_at_k = h0 + slope * (k - idx0)
+                if float(seg['close'].iloc[k]) > tl_at_k * 1.02:
+                    violations += 1
+            if violations > len(seg) * 0.05: continue  # allow 5% violations
+
+            # Current distance to trendline
+            tl_now = h0 + slope * (len(seg) - 1 - idx0)
+            if tl_now <= 0: continue
+            distance_pct = (current - tl_now) / tl_now * 100
+
+            # Status
+            if distance_pct > 0:
+                status = 'BREAKOUT'
+            elif distance_pct > -3:
+                status = 'NEAR_BREAKOUT'
+            else:
+                continue  # too far from trendline, skip
+
+            # Score: more touches = better
+            quality = min(len(touch_indices) / 5, 1.0)
+
+            # SL below recent swing low, target = measured move
+            recent_low = float(seg['low'].iloc[-30:].min())
+            sl = round(max(recent_low * 0.99, current * 0.92), 2)
+            # Target: distance from trendline to recent low, projected above
+            target = round(min(tl_now + (tl_now - recent_low), current * 1.20), 2)
+            rr = _rr_ratio(current, sl, target)
+            if rr < MIN_RR: continue
+
+            if best is None or len(touch_indices) > best['touches']:
+                # Drawing points: the touch points + extended to today
+                drawing = []
+                for k in touch_indices:
+                    tl_at_k = h0 + slope * (k - idx0)
+                    drawing.append({'date': _to_date(seg['ts'].iloc[k]), 'price': round(tl_at_k, 2)})
+                # Extend to current date
+                drawing.append({'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)})
+
+                best = {
+                    'touches': len(touch_indices),
+                    'result': {
+                        'pattern': 'Descending Trendline',
+                        'signal_type': 'BUY',
+                        'buy_price': round(current, 2),
+                        'stop_loss': sl,
+                        'target_price': target,
+                        'risk_reward': rr,
+                        'extra': {
+                            'drawing_points': drawing,
+                            'breakout_line': drawing,  # the trendline IS the breakout line
+                            'breakout_date': _to_date(seg['ts'].iloc[-1]) if status == 'BREAKOUT' else None,
+                            'status': status,
+                            'distance_to_trendline_pct': round(distance_pct, 1),
+                            'trendline_now': round(tl_now, 2),
+                            'touches': len(touch_indices),
+                            'quality': _quality_score(rr, True, quality),
+                        }
+                    }
+                }
+
+    return best['result'] if best else None
+
 # ─── DETECTOR LISTS ─────────────────────────────────────
 
 # Daily: short-term patterns
@@ -766,6 +876,7 @@ DAILY_DETECTORS = [
     detect_vcp,
     detect_triangle,
     detect_cup_and_handle,  # also works on daily for shorter cups
+    detect_descending_trendline,
 ]
 
 # Weekly: long-term patterns (H&S, double top/bottom, cup & handle)
@@ -820,3 +931,5 @@ def scan_patterns_weekly(wdf: pd.DataFrame, symbol: str) -> List[Dict]:
             continue
     results.sort(key=lambda r: r.get('extra', {}).get('quality', 0), reverse=True)
     return results
+
+
