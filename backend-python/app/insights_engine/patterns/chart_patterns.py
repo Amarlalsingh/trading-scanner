@@ -647,8 +647,10 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         cup_points = _fit_parabola(cx0, left_rim, cx1, cup_low, cx2, right_rim, 20, cup_start_ts, seg)
 
         if len(handle) >= 3:
-            h_low = float(handle['close'].min())
-            h_low_rel = int(handle['close'].idxmin()) - handle.index[0]
+            # Use percentile low for handle parabola (ignore anomalous wicks)
+            h_low = float(handle['close'].quantile(0.05))
+            # Find the date closest to the handle low
+            h_low_rel = int((handle['close'] - h_low).abs().idxmin()) - handle.index[0]
             h_low_ts = handle['ts'].iloc[h_low_rel]
             h_start_ts = handle['ts'].iloc[0]
             h_end_ts = handle['ts'].iloc[-1]
@@ -656,12 +658,30 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, current, 10, h_start_ts, seg)
             cup_points.extend(handle_pts)
 
+        # Breakout line: connect left rim → right rim → find where price crossed above
+        breakout_level = max(left_rim, right_rim)
+        breakout_date = None
+        for i in range(right_rim_pos + 1, len(seg)):
+            if float(seg['close'].iloc[i]) > breakout_level:
+                breakout_date = _to_date(seg['ts'].iloc[i])
+                break
+
+        # Breakout line points (horizontal at breakout level)
+        breakout_line = [
+            {'date': _to_date(cup_start_ts), 'price': round(left_rim, 2)},
+            {'date': _to_date(cup_end_ts), 'price': round(right_rim, 2)},
+        ]
+        if breakout_date:
+            breakout_line.append({'date': breakout_date, 'price': round(breakout_level, 2)})
+
         return {
             'pattern': 'Cup & Handle', 'signal_type': 'BUY',
             'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
             'extra': {
                 'drawing_points': cup_points,
-                'breakout_level': round(breakout, 2),
+                'breakout_line': breakout_line,
+                'breakout_date': breakout_date,
+                'breakout_level': round(breakout_level, 2),
                 'cup_days': cup_len,
                 'handle_days': handle_len,
                 'depth_pct': round(depth / left_rim * 100, 1),

@@ -325,18 +325,31 @@ export default function StockChart({ symbol }: { symbol: string }) {
       if (sigs?.length) {
         const tail = candles.slice(-60)
         const allDates = new Set(candles.map((c: any) => c.ts))
+
+        const cleanPts = (raw: any[]) => raw
+          ?.filter((p: any) => p.date != null && p.price != null && allDates.has(p.date.slice(0, 10)))
+          .sort((a: any, b: any) => a.date.localeCompare(b.date))
+          .filter((p: any, i: number, arr: any[]) => !i || p.date.slice(0, 10) !== arr[i - 1].date.slice(0, 10))
+
         for (const s of sigs) {
           try {
             if (s.buy_price != null) addHL(chart, tail, s.buy_price, '#3b82f6')
             if (s.target_price != null) addHL(chart, tail, s.target_price, '#22c55e')
             if (s.stop_loss != null) addHL(chart, tail, s.stop_loss, '#ef4444')
-            const pts = s.drawing
-              ?.filter((p: any) => p.date != null && p.price != null && allDates.has(p.date.slice(0, 10)))
-              .sort((a: any, b: any) => a.date.localeCompare(b.date))
-              .filter((p: any, i: number, arr: any[]) => !i || p.date.slice(0, 10) !== arr[i - 1].date.slice(0, 10))
+
+            // Drawing: support both old array format and new {points, breakout_line} format
+            const rawPts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points
+            const pts = cleanPts(rawPts || [])
             if (pts?.length >= 2) {
               const l = chart.addLineSeries({ color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
               l.setData(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
+            }
+
+            // Breakout line (dashed, white)
+            const blPts = cleanPts(s.drawing?.breakout_line || [])
+            if (blPts?.length >= 2) {
+              const bl = chart.addLineSeries({ color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
+              bl.setData(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
             }
           } catch {}
         }

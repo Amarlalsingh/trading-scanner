@@ -133,7 +133,11 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
             'target_price': pat.get('target_price'),
             'risk_reward': rr,
             'confirmations': conf,
-            'drawing': pat.get('extra', {}).get('drawing_points'),
+            'drawing': {
+                'points': pat.get('extra', {}).get('drawing_points'),
+                'breakout_line': pat.get('extra', {}).get('breakout_line'),
+                'breakout_date': pat.get('extra', {}).get('breakout_date'),
+            },
         }
 
         try:
