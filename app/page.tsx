@@ -211,6 +211,20 @@ export default function Dashboard() {
 
   const sorted = filtered.sort(sortFn)
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!selected || !sorted.length) return
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+      e.preventDefault()
+      const idx = sorted.findIndex(s => s.symbol === selected)
+      if (idx === -1) return
+      const next = e.key === 'ArrowDown' ? Math.min(idx + 1, sorted.length - 1) : Math.max(idx - 1, 0)
+      setSelected(sorted[next].symbol)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected, sorted])
+
   const selectedStock = stocks.find(s => s.symbol === selected)
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading scanner...</div>
