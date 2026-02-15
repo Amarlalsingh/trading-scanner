@@ -402,7 +402,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
           stock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
           stock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
           'bg-gray-700/50 text-gray-500'
-        }`}>{stock.status === 'NEAR_BREAKOUT' ? 'NEAR' : stock.status === 'BREAKOUT' ? '🔥' : '◌'}</span>
+        }`}>{stock.status === 'NEAR_BREAKOUT' ? 'NEAR BREAKOUT' : stock.status === 'BREAKOUT' ? 'BREAKOUT' : 'FORMING'}</span>
       )}
     </div>
   )
