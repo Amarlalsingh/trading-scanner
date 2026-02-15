@@ -87,6 +87,13 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     df['ts'] = pd.to_datetime(df['ts'])
     df = df.sort_values('ts').reset_index(drop=True)
 
+    # Detect stock splits: >40% single-day price drop, trim to post-split data
+    pct_change = df['close'].pct_change()
+    splits = df.index[pct_change < -0.40]
+    if len(splits):
+        last_split = splits[-1]
+        df = df.iloc[last_split:].reset_index(drop=True)
+
     if len(df) < 20:
         return
 
