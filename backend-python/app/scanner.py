@@ -110,19 +110,31 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
             df.loc[:split_idx - 1, col] = (df.loc[:split_idx - 1, col] / ratio).astype(float)
         df.loc[:split_idx - 1, 'volume'] = (df.loc[:split_idx - 1, 'volume'] * ratio).astype(int)
 
-        # Adjust in Supabase (update pre-split rows)
+        # Adjust in Supabase — ALL rows before split date, paginated by year
         try:
             sb = get_supabase_client()
-            pre_split = df.iloc[:split_idx]
-            rows = [{
-                'symbol': symbol,
-                'ts': str(r['ts'].date()),
-                'open': round(float(r['open']), 2),
-                'high': round(float(r['high']), 2),
-                'low': round(float(r['low']), 2),
-                'close': round(float(r['close']), 2),
-                'volume': int(r['volume']),
-            } for _, r in pre_split.iterrows()]
+            split_ts = str(df['ts'].iloc[split_idx].date())
+            split_year = df['ts'].iloc[split_idx].year
+            total_adjusted = 0
+            for year in range(2000, split_year + 1):
+                start = f'{year}-01-01'
+                end = f'{year + 1}-01-01' if year < split_year else split_ts
+                batch = sb.table('daily_candles').select('ts, open, high, low, close, volume') \
+                    .eq('symbol', symbol).gte('ts', start).lt('ts', end) \
+                    .order('ts').limit(1000).execute()
+                if not batch.data:
+                    continue
+                rows = [{
+                    'symbol': symbol, 'ts': r['ts'],
+                    'open': round(r['open'] / ratio, 2),
+                    'high': round(r['high'] / ratio, 2),
+                    'low': round(r['low'] / ratio, 2),
+                    'close': round(r['close'] / ratio, 2),
+                    'volume': int(r['volume'] * ratio),
+                } for r in batch.data]
+                sb.table('daily_candles').upsert(rows).execute()
+                total_adjusted += len(rows)
+            logger.info(f"{symbol}: adjusted {total_adjusted} pre-split rows in DB")
             for i in range(0, len(rows), 500):
                 sb.table('daily_candles').upsert(rows[i:i+500]).execute()
             logger.info(f"{symbol}: adjusted {len(rows)} pre-split rows in DB")
