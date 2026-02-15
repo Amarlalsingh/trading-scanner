@@ -565,18 +565,18 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         cup_seg = seg.iloc[:len(seg) - handle_len]
         if len(cup_seg) < 25: break
 
-        # Right rim: highest close near handle start
-        rim_zone = max(5, len(cup_seg) // 10)
-        right_rim_pos = int(cup_seg['close'].iloc[-rim_zone:].idxmax())
+        # Right rim: highest CLOSE in last third of cup_seg
+        rim_zone = max(10, len(cup_seg) // 3)
+        rim_slice = cup_seg['close'].iloc[-rim_zone:]
+        right_rim_pos = int(rim_slice.idxmax())
         right_rim = float(seg['close'].iloc[right_rim_pos])
 
-        # Left rim: highest close that's >= right rim, searching backwards from right rim
-        # This finds the matching peak before the dip
+        # Left rim: highest HIGH before the cup, searching backwards
         left_rim_pos = None
         for i in range(right_rim_pos - 15, max(-1, right_rim_pos - 250), -1):
             if i < 0: break
-            if float(seg['close'].iloc[i]) >= right_rim * 0.95:
-                if left_rim_pos is None or float(seg['close'].iloc[i]) > float(seg['close'].iloc[left_rim_pos]):
+            if float(seg['high'].iloc[i]) >= float(seg['high'].iloc[right_rim_pos]) * 0.95:
+                if left_rim_pos is None or float(seg['high'].iloc[i]) > float(seg['high'].iloc[left_rim_pos]):
                     left_rim_pos = i
         if left_rim_pos is None: continue
         left_rim = float(seg['close'].iloc[left_rim_pos])
