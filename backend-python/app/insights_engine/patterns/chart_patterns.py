@@ -658,20 +658,29 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, current, 10, h_start_ts, seg)
             cup_points.extend(handle_pts)
 
-        # Breakout line: sloping trendline from left rim → right rim, extended forward
-        breakout_level = max(left_rim, right_rim)
-        days_cup = (cup_end_ts - cup_start_ts).days
-        slope = (right_rim - left_rim) / days_cup if days_cup > 0 else 0
+        # Breakout trendline using HIGHS (resistance is at the highs, not closes)
+        # Search ±2 candles around each rim for the highest high
+        lr_start, lr_end = max(0, left_rim_pos - 2), min(len(seg), left_rim_pos + 3)
+        rr_start, rr_end = max(0, right_rim_pos - 2), min(len(seg), right_rim_pos + 3)
+        left_high_pos = int(seg['high'].iloc[lr_start:lr_end].idxmax())
+        right_high_pos = int(seg['high'].iloc[rr_start:rr_end].idxmax())
+        left_high = float(seg['high'].iloc[left_high_pos])
+        right_high = float(seg['high'].iloc[right_high_pos])
+        left_high_ts = seg['ts'].iloc[left_high_pos]
+        right_high_ts = seg['ts'].iloc[right_high_pos]
 
-        # Find breakout: first close above the extended trendline after the handle dip
-        # Require 3 consecutive closes above to filter false breakouts
+        days_tl = (right_high_ts - left_high_ts).days
+        tl_slope = (right_high - left_high) / days_tl if days_tl > 0 else 0
+
+        # Find breakout: 3 consecutive closes above the sloping high-based trendline
         breakout_date = None
+        breakout_level = max(left_high, right_high)
         handle_low_reached = False
         consec = 0
-        for i in range(right_rim_pos + 1, len(seg)):
+        for i in range(right_high_pos + 1, len(seg)):
             close_i = float(seg['close'].iloc[i])
-            days_from_left = (seg['ts'].iloc[i] - cup_start_ts).days
-            tl_price = left_rim + slope * days_from_left
+            days_from_left = (seg['ts'].iloc[i] - left_high_ts).days
+            tl_price = left_high + tl_slope * days_from_left
             if close_i < tl_price:
                 handle_low_reached = True
                 consec = 0
@@ -682,14 +691,14 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                     breakout_level = round(tl_price, 2)
                     break
 
-        # Breakout line: 3 points along the sloping trendline
+        # Breakout line points
         breakout_line = [
-            {'date': _to_date(cup_start_ts), 'price': round(left_rim, 2)},
-            {'date': _to_date(cup_end_ts), 'price': round(right_rim, 2)},
+            {'date': _to_date(left_high_ts), 'price': round(left_high, 2)},
+            {'date': _to_date(right_high_ts), 'price': round(right_high, 2)},
         ]
         if breakout_date:
-            days_bo = (pd.Timestamp(breakout_date) - cup_start_ts).days
-            bl_price = left_rim + slope * days_bo
+            days_bo = (pd.Timestamp(breakout_date) - left_high_ts).days
+            bl_price = left_high + tl_slope * days_bo
             breakout_line.append({'date': breakout_date, 'price': round(bl_price, 2)})
 
         return {
