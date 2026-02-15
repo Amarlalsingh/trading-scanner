@@ -623,53 +623,45 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
 
             cup_clarity = min(1.0, (min(left_avg, right_avg) - mid_avg) / depth) if depth > 0 else 0
 
-            # Build smooth parabolic cup curve + handle outline
-            # Fit a U-shape through left rim, cup low, right rim
+            # Build smooth parabolic cup curve + handle curve
             cup_start_ts = seg['ts'].iloc[cup_start]
             cup_low_ts = seg['ts'].iloc[cup_low_pos]
             cup_end_ts = cup_seg['ts'].iloc[-1]
 
-            # Convert to numeric x-axis (days from cup start)
-            x0, x1, x2 = 0, (cup_low_ts - cup_start_ts).days, (cup_end_ts - cup_start_ts).days
-            y0, y1, y2 = left_rim, cup_low, right_rim
-
-            # Fit parabola y = ax^2 + bx + c through 3 points
-            if x2 > 0 and x1 > 0 and x1 != x2:
+            def _fit_parabola(x0, y0, x1, y1, x2, y2, n_points, ts_start, df_ref):
+                """Fit parabola through 3 points, sample n_points along it."""
                 denom = (x0 - x1) * (x0 - x2) * (x1 - x2)
-                if denom != 0:
-                    a = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / denom
-                    b = (x2**2 * (y0 - y1) + x1**2 * (y2 - y0) + x0**2 * (y1 - y2)) / denom
-                    c = y0
-                else:
-                    a, b, c = 0, 0, y0
+                if denom == 0 or x2 == 0:
+                    return []
+                a = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / denom
+                b = (x2**2 * (y0 - y1) + x1**2 * (y2 - y0) + x0**2 * (y1 - y2)) / denom
+                c_val = y0
+                pts = []
+                for i in range(n_points + 1):
+                    x = x2 * i / n_points
+                    y = a * x**2 + b * x + c_val
+                    target_dt = ts_start + pd.Timedelta(days=x)
+                    nearest = (df_ref['ts'] - target_dt).abs().idxmin()
+                    pts.append({'date': _to_date(df_ref['ts'].iloc[nearest]), 'price': round(float(y), 2)})
+                return pts
 
-                # Sample 20 points along the parabola
-                cup_points = []
-                total_days = x2
-                for i in range(21):
-                    x = total_days * i / 20
-                    y = a * x**2 + b * x + c
-                    # Find nearest candle date
-                    target_date = cup_start_ts + pd.Timedelta(days=x)
-                    nearest_idx = (seg['ts'] - target_date).abs().idxmin()
-                    cup_points.append({
-                        'date': _to_date(seg['ts'].iloc[nearest_idx]),
-                        'price': round(float(y), 2)
-                    })
+            # Cup parabola: left rim → bottom → right rim
+            cx0, cx1, cx2 = 0, (cup_low_ts - cup_start_ts).days, (cup_end_ts - cup_start_ts).days
+            cup_points = _fit_parabola(cx0, left_rim, cx1, cup_low, cx2, right_rim, 20, cup_start_ts, seg)
+
+            # Handle parabola: right rim → handle low → current
+            if len(handle) >= 3:
+                h_low = handle['close'].min()
+                h_low_ts = handle['ts'].iloc[handle['close'].idxmin() - handle.index[0]] if handle['close'].idxmin() >= handle.index[0] else handle['ts'].iloc[len(handle) // 2]
+                h_start_ts = handle['ts'].iloc[0]
+                h_end_ts = handle['ts'].iloc[-1]
+                hx0 = 0
+                hx1 = (h_low_ts - h_start_ts).days
+                hx2 = (h_end_ts - h_start_ts).days
+                handle_points = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, current, 10, h_start_ts, seg)
+                cup_points.extend(handle_points)
             else:
-                cup_points = [
-                    {'date': _to_date(cup_start_ts), 'price': round(float(left_rim), 2)},
-                    {'date': _to_date(cup_low_ts), 'price': round(float(cup_low), 2)},
-                    {'date': _to_date(cup_end_ts), 'price': round(float(right_rim), 2)},
-                ]
-
-            # Add handle points
-            h_step = max(len(handle) // 6, 1)
-            for idx in range(0, len(handle), h_step):
-                row = handle.iloc[idx]
-                cup_points.append({'date': _to_date(row['ts']), 'price': round(float(row['close']), 2)})
-            if cup_points[-1]['date'] != _to_date(handle.iloc[-1]['ts']):
-                cup_points.append({'date': _to_date(handle.iloc[-1]['ts']), 'price': round(float(handle.iloc[-1]['close']), 2)})
+                cup_points.append({'date': _to_date(handle['ts'].iloc[-1]), 'price': round(float(current), 2)})
 
             return {
                 'pattern': 'Cup & Handle', 'signal_type': 'BUY',

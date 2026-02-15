@@ -94,10 +94,13 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     patterns = scan_patterns(df, symbol)
 
     # Step 2: Detect patterns on weekly (long-term: cup & handle, H&S, double top/bottom)
+    daily_pattern_names = {p['pattern'] for p in patterns}
     if len(df) >= 60:
         wdf = to_weekly(df)
         if len(wdf) >= 15:
             weekly_patterns = scan_patterns_weekly(wdf, symbol)
+            # Skip weekly duplicates of daily patterns
+            weekly_patterns = [p for p in weekly_patterns if p['pattern'] not in daily_pattern_names]
             # Tag weekly patterns
             for p in weekly_patterns:
                 p['pattern'] = f"{p['pattern']} (W)"
