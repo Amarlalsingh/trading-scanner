@@ -646,20 +646,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         cx2 = (cup_end_ts - cup_start_ts).days
         cup_points = _fit_parabola(cx0, left_rim, cx1, cup_low, cx2, right_rim, 20, cup_start_ts, seg)
 
-        if len(handle) >= 3:
-            # Use percentile low for handle parabola (ignore anomalous wicks)
-            h_low = float(handle['close'].quantile(0.05))
-            # Find the date closest to the handle low
-            h_low_rel = int((handle['close'] - h_low).abs().idxmin()) - handle.index[0]
-            h_low_ts = handle['ts'].iloc[h_low_rel]
-            h_start_ts = handle['ts'].iloc[0]
-            h_end_ts = handle['ts'].iloc[-1]
-            hx0, hx1, hx2 = 0, (h_low_ts - h_start_ts).days, (h_end_ts - h_start_ts).days
-            handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, current, 10, h_start_ts, seg)
-            cup_points.extend(handle_pts)
-
-        # Breakout trendline using HIGHS (resistance is at the highs, not closes)
-        # Search ±2 candles around each rim for the highest high
+        # Breakout trendline using HIGHS
         lr_start, lr_end = max(0, left_rim_pos - 2), min(len(seg), left_rim_pos + 3)
         rr_start, rr_end = max(0, right_rim_pos - 2), min(len(seg), right_rim_pos + 3)
         left_high_pos = int(seg['high'].iloc[lr_start:lr_end].idxmax())
@@ -672,7 +659,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         days_tl = (right_high_ts - left_high_ts).days
         tl_slope = (right_high - left_high) / days_tl if days_tl > 0 else 0
 
-        # Find breakout: close above the sloping high-based trendline after handle dip
+        # Find breakout
         breakout_date = None
         breakout_level = max(left_high, right_high)
         handle_low_reached = False
@@ -687,7 +674,24 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                 breakout_level = round(tl_price, 2)
                 break
 
-        # Check if current price is near the trendline (pre-breakout)
+        # Handle parabola — ends at breakout date if confirmed
+        if len(handle) >= 3:
+            h_low = float(handle['close'].quantile(0.05))
+            h_low_rel = int((handle['close'] - h_low).abs().idxmin()) - handle.index[0]
+            h_low_ts = handle['ts'].iloc[h_low_rel]
+            h_start_ts = handle['ts'].iloc[0]
+            if breakout_date:
+                h_end_ts = pd.Timestamp(breakout_date)
+                h_end_price = float(breakout_level)
+            else:
+                h_end_ts = seg['ts'].iloc[-1]
+                h_end_price = current
+            hx0, hx1 = 0, (h_low_ts - h_start_ts).days
+            hx2 = max((h_end_ts - h_start_ts).days, 1)
+            handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, h_end_price, 10, h_start_ts, seg)
+            cup_points.extend(handle_pts)
+
+        # Status
         days_now = (seg['ts'].iloc[-1] - left_high_ts).days
         tl_now = left_high + tl_slope * days_now
         distance_pct = (current - tl_now) / tl_now * 100
