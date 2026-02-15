@@ -672,34 +672,38 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         days_tl = (right_high_ts - left_high_ts).days
         tl_slope = (right_high - left_high) / days_tl if days_tl > 0 else 0
 
-        # Find breakout: 3 consecutive closes above the sloping high-based trendline
+        # Find breakout: close above the sloping high-based trendline after handle dip
         breakout_date = None
         breakout_level = max(left_high, right_high)
         handle_low_reached = False
-        consec = 0
         for i in range(right_high_pos + 1, len(seg)):
             close_i = float(seg['close'].iloc[i])
             days_from_left = (seg['ts'].iloc[i] - left_high_ts).days
             tl_price = left_high + tl_slope * days_from_left
             if close_i < tl_price:
                 handle_low_reached = True
-                consec = 0
             elif handle_low_reached:
-                consec += 1
-                if consec >= 3:
-                    breakout_date = _to_date(seg['ts'].iloc[i])
-                    breakout_level = round(tl_price, 2)
-                    break
+                breakout_date = _to_date(seg['ts'].iloc[i])
+                breakout_level = round(tl_price, 2)
+                break
 
-        # Breakout line points
+        # Check if current price is near the trendline (pre-breakout)
+        days_now = (seg['ts'].iloc[-1] - left_high_ts).days
+        tl_now = left_high + tl_slope * days_now
+        distance_pct = (current - tl_now) / tl_now * 100
+        if breakout_date:
+            status = 'BREAKOUT'
+        elif distance_pct > -3:
+            status = 'NEAR_BREAKOUT'
+        else:
+            status = 'FORMING'
+
+        # Extend breakout line to current date regardless of status
         breakout_line = [
             {'date': _to_date(left_high_ts), 'price': round(left_high, 2)},
             {'date': _to_date(right_high_ts), 'price': round(right_high, 2)},
+            {'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)},
         ]
-        if breakout_date:
-            days_bo = (pd.Timestamp(breakout_date) - left_high_ts).days
-            bl_price = left_high + tl_slope * days_bo
-            breakout_line.append({'date': breakout_date, 'price': round(bl_price, 2)})
 
         return {
             'pattern': 'Cup & Handle', 'signal_type': 'BUY',
@@ -709,6 +713,9 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                 'breakout_line': breakout_line,
                 'breakout_date': breakout_date,
                 'breakout_level': round(breakout_level, 2),
+                'status': status,
+                'distance_to_trendline_pct': round(distance_pct, 1),
+                'trendline_now': round(tl_now, 2),
                 'cup_days': cup_len,
                 'handle_days': handle_len,
                 'depth_pct': round(depth / left_rim * 100, 1),

@@ -137,6 +137,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
                 'points': pat.get('extra', {}).get('drawing_points'),
                 'breakout_line': pat.get('extra', {}).get('breakout_line'),
                 'breakout_date': pat.get('extra', {}).get('breakout_date'),
+                'status': pat.get('extra', {}).get('status'),
+                'distance_pct': pat.get('extra', {}).get('distance_to_trendline_pct'),
             },
         }
 
@@ -144,7 +146,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
             upsert_signal(signal)
             count += 1
             print(f"  {symbol}: {pat['pattern']} {pat['signal_type']} conf={confidence:.2f} "
-                  f"R:R={rr} rsi={conf.get('rsi','-')} vol={conf.get('volume_ratio','-')}")
+                  f"R:R={rr} rsi={conf.get('rsi','-')} vol={conf.get('volume_ratio','-')} "
+                  f"status={pat.get('extra',{}).get('status','-')}")
         except Exception as e:
             print(f"  {symbol}: error saving {pat['pattern']}: {e}")
 
