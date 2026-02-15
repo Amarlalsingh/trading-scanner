@@ -210,6 +210,8 @@ export default function StockChart({ symbol }: { symbol: string }) {
   const [interval, setInterval] = useState<CandleInterval>('1D')
   const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
+  const [showPatterns, setShowPatterns] = useState(true)
+  const patternSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
   // Draw/redraw MA lines without recreating the whole chart
   const drawMAs = useCallback(() => {
@@ -325,31 +327,36 @@ export default function StockChart({ symbol }: { symbol: string }) {
       if (sigs?.length) {
         const tail = candles.slice(-60)
         const allDates = new Set(candles.map((c: any) => c.ts))
+        patternSeriesRef.current = []
 
         const cleanPts = (raw: any[]) => raw
           ?.filter((p: any) => p.date != null && p.price != null && allDates.has(p.date.slice(0, 10)))
           .sort((a: any, b: any) => a.date.localeCompare(b.date))
           .filter((p: any, i: number, arr: any[]) => !i || p.date.slice(0, 10) !== arr[i - 1].date.slice(0, 10))
 
+        const addPatternLine = (data: any[], opts: any) => {
+          const l = chart.addLineSeries({ ...opts, priceLineVisible: false, lastValueVisible: false, visible: showPatterns })
+          l.setData(data)
+          patternSeriesRef.current.push(l)
+        }
+
         for (const s of sigs) {
           try {
-            if (s.buy_price != null) addHL(chart, tail, s.buy_price, '#3b82f6')
-            if (s.target_price != null) addHL(chart, tail, s.target_price, '#22c55e')
-            if (s.stop_loss != null) addHL(chart, tail, s.stop_loss, '#ef4444')
+            if (s.buy_price != null) { const l = addHL(chart, tail, s.buy_price, '#3b82f6'); if (l) patternSeriesRef.current.push(l) }
+            if (s.target_price != null) { const l = addHL(chart, tail, s.target_price, '#22c55e'); if (l) patternSeriesRef.current.push(l) }
+            if (s.stop_loss != null) { const l = addHL(chart, tail, s.stop_loss, '#ef4444'); if (l) patternSeriesRef.current.push(l) }
 
-            // Drawing: support both old array format and new {points, breakout_line} format
             const rawPts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points
             const pts = cleanPts(rawPts || [])
             if (pts?.length >= 2) {
-              const l = chart.addLineSeries({ color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
-              l.setData(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
+              addPatternLine(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
+                { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 })
             }
 
-            // Breakout line (dashed, white)
             const blPts = cleanPts(s.drawing?.breakout_line || [])
             if (blPts?.length >= 2) {
-              const bl = chart.addLineSeries({ color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
-              bl.setData(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
+              addPatternLine(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
+                { color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dashed, crosshairMarkerVisible: false })
             }
           } catch {}
         }
@@ -388,6 +395,22 @@ export default function StockChart({ symbol }: { symbol: string }) {
           <MAToggle type="SMA" config={smaConfig} onChange={setSmaConfig} />
           <MAToggle type="EMA" config={emaConfig} onChange={setEmaConfig} />
         </div>
+        <div className="w-px h-4 bg-gray-800" />
+        <button onClick={() => {
+          setShowPatterns(v => {
+            const next = !v
+            patternSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
+            return next
+          })
+        }} title="Toggle Patterns"
+          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            {showPatterns
+              ? <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
+              : <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></>}
+          </svg>
+          Patterns
+        </button>
       </div>
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
@@ -397,11 +420,12 @@ export default function StockChart({ symbol }: { symbol: string }) {
   )
 }
 
-function addHL(chart: IChartApi, candles: any[], price: number, color: string) {
+function addHL(chart: IChartApi, candles: any[], price: number, color: string): ISeriesApi<'Line'> | null {
   try {
     const data = candles.map((c: any) => ({ time: c.ts, value: price })).filter((d: any) => d.time)
-    if (!data.length) return
+    if (!data.length) return null
     const l = chart.addLineSeries({ color, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
     l.setData(data)
-  } catch {}
+    return l
+  } catch { return null }
 }

@@ -682,7 +682,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
 
         # Handle parabola — ends at breakout date if confirmed
         if len(handle) >= 3:
-            h_low = float(handle['close'].quantile(0.05))
+            h_low = float(handle['close'].quantile(0.25))
             h_low_rel = int((handle['close'] - h_low).abs().idxmin()) - handle.index[0]
             h_low_ts = handle['ts'].iloc[h_low_rel]
             h_start_ts = handle['ts'].iloc[0]
