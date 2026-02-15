@@ -427,7 +427,7 @@ def detect_vcp(df: pd.DataFrame) -> Optional[Dict]:
         if _was_breached(seg, d, d_idx, 'below'): continue
         if current >= c: continue  # pre-breakout
 
-        sl = round(d * 0.99, 2)
+        sl = max(round(d * 0.99, 2), round(current * 0.92, 2))
         target = round(a * 1.05, 2)  # target above resistance
         rr = _rr_ratio(current, sl, target)
         if rr < MIN_RR: continue
@@ -481,7 +481,7 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
         if flag_drift > 0.02: continue
 
         current = seg['close'].iloc[-1]
-        sl = round(flag['low'].min() * 0.99, 2)
+        sl = max(round(flag['low'].min() * 0.99, 2), round(current * 0.92, 2))
         target = round(current + pole_range, 2)
         rr = _rr_ratio(current, sl, target)
         if rr < MIN_RR: continue
@@ -528,7 +528,7 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
         if flag_drift < -0.02: continue
 
         current = seg['close'].iloc[-1]
-        sl = round(flag['high'].max() * 1.01, 2)
+        sl = min(round(flag['high'].max() * 1.01, 2), round(current * 1.08, 2))
         target = round(current - pole_range, 2)
         rr = _rr_ratio(current, sl, target)
         if rr < MIN_RR: continue
@@ -614,8 +614,10 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         rim_vol = float(cup.iloc[-max(3, cup_len // 10):]['volume'].mean())
         vol_ok = handle_vol < rim_vol
 
-        sl = round(float(handle['low'].min()) * 0.99, 2)
-        target = round(breakout + depth, 2)
+        sl = round(float(handle['close'].quantile(0.05)) * 0.99, 2)
+        # Cap SL at max 8% below entry
+        sl = max(sl, round(current * 0.92, 2))
+        target = round(min(breakout + depth, current * 1.30), 2)  # cap target at 30% above entry
         rr = _rr_ratio(current, sl, target)
         if rr < MIN_RR: continue
 
