@@ -601,9 +601,10 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             right_avg = cup['close'].iloc[2 * third:].mean()
             if mid_avg >= min(left_avg, right_avg): continue
 
-            # Handle constraints
+            # Handle constraints — use 5th/95th percentile to ignore 1-2 day wicks
             if handle_len > cup_len // 2: continue
-            if handle_depth > depth * 0.35: continue
+            handle_range = handle['close'].quantile(0.95) - handle['close'].quantile(0.05)
+            if handle_range > depth * 0.50: continue
 
             breakout = max(left_rim, right_rim)
 
