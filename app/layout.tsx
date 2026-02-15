@@ -17,6 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="/" className="text-base font-bold tracking-tight">📈 Trading Scanner</a>
           <div className="flex gap-5 text-sm text-gray-400">
             <a href="/" className="hover:text-white transition">Scanner</a>
+            <a href="/results" className="hover:text-white transition">Results</a>
             <a href="/admin" className="hover:text-white transition">Admin</a>
           </div>
         </nav>

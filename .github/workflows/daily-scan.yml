@@ -2,13 +2,35 @@ name: Daily Sync & Scan
 
 on:
   schedule:
+    - cron: '15 3 * * 1-5'   # 03:15 UTC = 08:45 IST — morning results refresh
     - cron: '0 10 * * 1-5'   # 10:00 UTC = 15:30 IST
     - cron: '15 10 * * 1-5'  # 10:15 UTC = 15:45 IST
     - cron: '45 10 * * 1-5'  # 10:45 UTC = 16:15 IST
   workflow_dispatch:  # manual trigger anytime
 
 jobs:
+  morning-results:
+    if: github.event.schedule == '15 3 * * 1-5' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      - name: Install dependencies
+        run: pip install -r backend-python/requirements.txt
+      - name: Refresh result calendar + notify
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
+          WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
+        working-directory: backend-python
+        run: python scripts/refresh_results.py
+
   sync:
+    if: github.event.schedule != '15 3 * * 1-5' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

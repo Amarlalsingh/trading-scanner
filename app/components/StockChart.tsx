@@ -335,16 +335,17 @@ export default function StockChart({ symbol }: { symbol: string }) {
           .filter((p: any, i: number, arr: any[]) => !i || p.date.slice(0, 10) !== arr[i - 1].date.slice(0, 10))
 
         const addPatternLine = (data: any[], opts: any) => {
-          const l = chart.addLineSeries({ ...opts, priceLineVisible: false, lastValueVisible: false, visible: showPatterns })
+          const l = chart.addLineSeries({ ...opts, priceLineVisible: false, lastValueVisible: false, visible: showPatterns,
+            autoscaleInfoProvider: () => null })
           l.setData(data)
           patternSeriesRef.current.push(l)
         }
 
         for (const s of sigs) {
           try {
-            if (s.buy_price != null) { const l = addHL(chart, tail, s.buy_price, '#3b82f6'); if (l) patternSeriesRef.current.push(l) }
-            if (s.target_price != null) { const l = addHL(chart, tail, s.target_price, '#22c55e'); if (l) patternSeriesRef.current.push(l) }
-            if (s.stop_loss != null) { const l = addHL(chart, tail, s.stop_loss, '#ef4444'); if (l) patternSeriesRef.current.push(l) }
+            if (s.buy_price != null) { const l = addHL(chart, tail, s.buy_price, '#3b82f6'); if (l) { l.applyOptions({ autoscaleInfoProvider: () => null } as any); patternSeriesRef.current.push(l) } }
+            if (s.target_price != null) { const l = addHL(chart, tail, s.target_price, '#22c55e'); if (l) { l.applyOptions({ autoscaleInfoProvider: () => null } as any); patternSeriesRef.current.push(l) } }
+            if (s.stop_loss != null) { const l = addHL(chart, tail, s.stop_loss, '#ef4444'); if (l) { l.applyOptions({ autoscaleInfoProvider: () => null } as any); patternSeriesRef.current.push(l) } }
 
             const rawPts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points
             const pts = cleanPts(rawPts || [])

@@ -72,6 +72,41 @@ async def get_signals(symbol: str):
         .order("detected_on", desc=True).limit(50).execute()
     return r.data or []
 
+# ── Results calendar ───────────────────────────────────
+
+@app.get("/api/results")
+async def get_results():
+    """Get cached result calendar for watchlist stocks."""
+    r = sb().table("result_calendar").select("*").order("meeting_date").execute()
+    return r.data or []
+
+@app.post("/api/results/refresh")
+async def refresh_results():
+    """Fetch latest result calendar from BSE and cache it."""
+    wl = sb().table("watchlist").select("symbol").execute()
+    symbols = [row["symbol"] for row in wl.data] if wl.data else []
+    if not symbols:
+        return {"message": "No watchlist stocks"}
+    from app.news import fetch_news_for_symbols
+    news = fetch_news_for_symbols(symbols)
+    results = news.get("results", [])
+    if results:
+        rows = [{"symbol": r["symbol"], "company": r.get("company", ""), "meeting_date": r["meeting_date"]} for r in results]
+        sb().table("result_calendar").upsert(rows).execute()
+    return {"message": f"Cached {len(results)} results", "results": results}
+
+# ── News ───────────────────────────────────────────────
+
+@app.get("/api/news")
+async def get_news(days_back: int = 0):
+    """Fetch BSE news, result calendar, and actions for watchlist stocks."""
+    r = sb().table("watchlist").select("symbol").execute()
+    symbols = [row["symbol"] for row in r.data]
+    if not symbols:
+        return {"results": [], "announcements": [], "actions": []}
+    from app.news import fetch_news_for_symbols
+    return fetch_news_for_symbols(symbols, days_back=days_back)
+
 # ── Admin: Trigger sync (ingest EOD2 CSVs → Supabase) ─
 
 @app.post("/api/trigger_backfill")
