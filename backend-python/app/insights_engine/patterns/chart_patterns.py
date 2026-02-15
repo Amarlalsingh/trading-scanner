@@ -802,13 +802,17 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             if len(touch_indices) < 3: continue
 
-            # All candles should be below the trendline (it's resistance)
-            violations = 0
-            for k in range(idx0, len(seg)):
+            # Zero tolerance: no close above trendline from earliest touch to near end
+            valid = True
+            check_start = min(touch_indices)
+            check_end = len(seg) - 5
+            for k in range(check_start, check_end):
                 tl_at_k = h0 + slope * (k - idx0)
-                if float(seg['close'].iloc[k]) > tl_at_k * 1.02:
-                    violations += 1
-            if violations > len(seg) * 0.05: continue  # allow 5% violations
+                if tl_at_k <= 0: break
+                if float(seg['close'].iloc[k]) > tl_at_k * 1.01:
+                    valid = False
+                    break
+            if not valid: continue
 
             # Current distance to trendline
             tl_now = h0 + slope * (len(seg) - 1 - idx0)
@@ -826,11 +830,11 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             # Score: more touches = better
             quality = min(len(touch_indices) / 5, 1.0)
 
-            # SL below recent swing low, target = measured move
-            recent_low = float(seg['low'].iloc[-30:].min())
-            sl = round(max(recent_low * 0.99, current * 0.92), 2)
-            # Target: distance from trendline to recent low, projected above
-            target = round(min(tl_now + (tl_now - recent_low), current * 1.20), 2)
+            # SL just below the trendline (if price falls back below, pattern failed)
+            sl = round(max(tl_now * 0.97, current * 0.92), 2)
+            # Target: height of the pattern (first touch to trendline now) projected above
+            pattern_height = float(seg['high'].iloc[touch_indices[0]]) - tl_now
+            target = round(min(current + pattern_height * 0.5, current * 1.30), 2)
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
