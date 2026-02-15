@@ -13,6 +13,7 @@ interface StockRow {
   insight_code: string | null
   price: number | null
   change_pct: number | null
+  status: string | null
 }
 
 interface SignalDetail {
@@ -151,7 +152,7 @@ export default function Dashboard() {
     }
 
     const { data: signals } = await supabase.from('signals')
-      .select('symbol, signal_type, pattern, confidence')
+      .select('symbol, signal_type, pattern, confidence, drawing')
       .in('symbol', symbols)
       .order('detected_on', { ascending: false })
       .limit(symbols.length)
@@ -174,6 +175,7 @@ export default function Dashboard() {
         insight_code: sig?.pattern ?? null,
         price: latest?.close ?? null,
         change_pct: change ? Math.round(change * 100) / 100 : null,
+        status: sig?.drawing?.status ?? null,
       })
     })
     return rows
@@ -195,11 +197,16 @@ export default function Dashboard() {
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
+  const STATUS_ORDER: Record<string, number> = { 'BREAKOUT': 3, 'NEAR_BREAKOUT': 2, 'FORMING': 1 }
+
   const sortFn = (a: StockRow, b: StockRow) => {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
-    const av = a[sortBy] ?? -999
-    const bv = b[sortBy] ?? -999
-    return Number(bv) - Number(av)
+    if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
+    // Default: status first, then score
+    const sa = STATUS_ORDER[a.status || ''] || 0
+    const sb = STATUS_ORDER[b.status || ''] || 0
+    if (sa !== sb) return sb - sa
+    return (b.score ?? -999) - (a.score ?? -999)
   }
 
   const sorted = filtered.sort(sortFn)
@@ -245,7 +252,7 @@ export default function Dashboard() {
             </select>
           </div>
           <div className="flex gap-1">
-            {([['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
+            {([['score', 'Status'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
               <button key={k} onClick={() => setSortBy(k as any)}
                 className={`flex-1 text-[10px] py-0.5 rounded transition ${sortBy === k ? 'bg-gray-700 text-white' : 'text-gray-600 hover:text-gray-400'}`}>
                 {label}
@@ -298,10 +305,12 @@ export default function Dashboard() {
                       selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
                     }`}>{selectedStock.signal}</span>
                   )}
-                  {selectedStock.score !== null && (
-                    <span className={`font-mono text-sm ${selectedStock.score > 0 ? 'text-bull' : selectedStock.score < 0 ? 'text-bear' : 'text-gray-400'}`}>
-                      Score: {selectedStock.score > 0 ? '+' : ''}{selectedStock.score.toFixed(3)}
-                    </span>
+                  {selectedStock.score !== null && selectedStock.status && (
+                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                      selectedStock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
+                      selectedStock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
+                      'bg-gray-700 text-gray-400'
+                    }`}>{selectedStock.status.replace('_', ' ')}</span>
                   )}
                 </>
               )}
@@ -388,10 +397,12 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         </div>
       </div>
 
-      {stock.score !== null && (
-        <span className={`text-xs font-mono flex-shrink-0 ${stock.score > 0 ? 'text-bull/80' : stock.score < 0 ? 'text-bear/80' : 'text-gray-600'}`}>
-          {stock.score > 0 ? '+' : ''}{stock.score.toFixed(2)}
-        </span>
+      {stock.status && (
+        <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold flex-shrink-0 ${
+          stock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
+          stock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
+          'bg-gray-700/50 text-gray-500'
+        }`}>{stock.status === 'NEAR_BREAKOUT' ? 'NEAR' : stock.status === 'BREAKOUT' ? '🔥' : '◌'}</span>
       )}
     </div>
   )
