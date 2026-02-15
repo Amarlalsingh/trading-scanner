@@ -690,8 +690,19 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                 h_end_price = current
             hx0, hx1 = 0, (h_low_ts - h_start_ts).days
             hx2 = max((h_end_ts - h_start_ts).days, 1)
-            handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, h_end_price, 10, h_start_ts, seg)
+            # Scale handle points to match handle length (fewer points for short handles)
+            n_handle_pts = max(3, min(10, hx2 // 5))
+            handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, h_end_price, n_handle_pts, h_start_ts, seg)
+            # Skip first handle point (same as cup end) to avoid flat line
+            if handle_pts:
+                handle_pts = handle_pts[1:]
             cup_points.extend(handle_pts)
+
+        # Deduplicate by date (keep last value for each date)
+        seen = {}
+        for p in cup_points:
+            seen[p['date'][:10]] = p
+        cup_points = sorted(seen.values(), key=lambda p: p['date'])
 
         # Status
         days_now = (seg['ts'].iloc[-1] - left_high_ts).days
