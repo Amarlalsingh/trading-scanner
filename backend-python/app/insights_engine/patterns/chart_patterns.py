@@ -555,128 +555,120 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
 # ─── CUP & HANDLE ──────────────────────────────────────
 
 def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
-    """Cup & Handle — supports long-term patterns (30-250 candles).
-
-    Scans backwards from the end of data to find a U-shaped cup followed by a handle.
-    Rules:
-    - Cup: U-shaped, depth 7-50% of left rim, rims roughly equal
-    - Cup bottom rounded: middle third avg lower than outer thirds
-    - Handle: duration <= 1/2 of cup, depth <= 1/3 of cup depth
-    - Handle volume should decline vs cup right rim volume
-    """
+    """Cup & Handle — find right rim, cup low, left rim. Single loop over handle lengths."""
     if len(df) < 35: return None
     seg = df.reset_index(drop=True)
-    current = seg['close'].iloc[-1]
+    current = float(seg['close'].iloc[-1])
 
-    # Try different handle lengths — start from longest (more significant patterns first)
     for handle_len in range(min(80, len(seg) // 3), 2, -1):
         handle = seg.iloc[len(seg) - handle_len:]
         cup_seg = seg.iloc[:len(seg) - handle_len]
         if len(cup_seg) < 25: break
 
-        right_rim = cup_seg['close'].iloc[-max(3, len(cup_seg) // 10):].max()
-        handle_depth = handle['high'].max() - handle['low'].min()
+        # Right rim: highest close near handle start
+        rim_zone = max(5, len(cup_seg) // 10)
+        right_rim_pos = int(cup_seg['close'].iloc[-rim_zone:].idxmax())
+        right_rim = float(seg['close'].iloc[right_rim_pos])
 
-        # Scan cup lengths from the right rim backwards
-        for cup_len in range(25, min(250, len(cup_seg))):
-            cup_start = len(cup_seg) - cup_len
-            if cup_start < 0: break
-            cup = cup_seg.iloc[cup_start:]
+        # Left rim: highest close that's >= right rim, searching backwards from right rim
+        # This finds the matching peak before the dip
+        left_rim_pos = None
+        for i in range(right_rim_pos - 15, max(-1, right_rim_pos - 250), -1):
+            if i < 0: break
+            if float(seg['close'].iloc[i]) >= right_rim * 0.95:
+                if left_rim_pos is None or float(seg['close'].iloc[i]) > float(seg['close'].iloc[left_rim_pos]):
+                    left_rim_pos = i
+        if left_rim_pos is None: continue
+        left_rim = float(seg['close'].iloc[left_rim_pos])
 
-            left_rim = cup['close'].iloc[:max(3, len(cup) // 10)].max()
-            cup_low = cup['low'].min()
-            cup_low_pos = cup['low'].idxmin()
+        # Cup low: lowest low between left rim and right rim
+        cup_low_pos = int(seg['low'].iloc[left_rim_pos:right_rim_pos].idxmin())
+        cup_low = float(seg['low'].iloc[cup_low_pos])
+        if cup_low_pos <= left_rim_pos or cup_low_pos >= right_rim_pos: continue
 
-            depth = max(left_rim, right_rim) - cup_low
-            if depth < left_rim * 0.07 or depth > left_rim * 0.50: continue
+        cup = seg.iloc[left_rim_pos:right_rim_pos + 1]
+        cup_len = len(cup)
+        if cup_len < 20: continue
 
-            # Rims roughly equal
-            avg_range = _avg_bar_range(seg, cup_start, len(cup_seg) - 1)
-            if abs(left_rim - right_rim) > avg_range * 3: continue
+        depth = max(left_rim, right_rim) - cup_low
+        if depth < left_rim * 0.07 or depth > left_rim * 0.50: continue
 
-            # U-shape: middle third lower than outer thirds
-            third = max(len(cup) // 3, 1)
-            left_avg = cup['close'].iloc[:third].mean()
-            mid_avg = cup['close'].iloc[third:2 * third].mean()
-            right_avg = cup['close'].iloc[2 * third:].mean()
-            if mid_avg >= min(left_avg, right_avg): continue
+        avg_range = _avg_bar_range(seg, left_rim_pos, right_rim_pos)
+        if abs(left_rim - right_rim) > avg_range * 3: continue
 
-            # Handle constraints — use 5th/95th percentile to ignore 1-2 day wicks
-            if handle_len > cup_len // 2: continue
-            handle_range = handle['close'].quantile(0.95) - handle['close'].quantile(0.05)
-            if handle_range > depth * 0.50: continue
+        # U-shape check
+        third = max(cup_len // 3, 1)
+        left_avg = cup['close'].iloc[:third].mean()
+        mid_avg = cup['close'].iloc[third:2 * third].mean()
+        right_avg = cup['close'].iloc[2 * third:].mean()
+        if mid_avg >= min(left_avg, right_avg): continue
 
-            breakout = max(left_rim, right_rim)
+        if handle_len > cup_len // 2: continue
+        handle_range = float(handle['close'].quantile(0.95) - handle['close'].quantile(0.05))
+        if handle_range > depth * 0.50: continue
 
-            # Handle shouldn't rally sharply beyond the rim
-            if handle['close'].iloc[-1] > breakout * 1.10: continue
+        breakout = max(left_rim, right_rim)
+        if current > breakout * 1.10: continue
 
-            # Volume
-            handle_vol = handle['volume'].mean()
-            rim_vol = cup.iloc[-max(3, len(cup) // 10):]['volume'].mean()
-            vol_ok = handle_vol < rim_vol
+        handle_vol = float(handle['volume'].mean())
+        rim_vol = float(cup.iloc[-max(3, cup_len // 10):]['volume'].mean())
+        vol_ok = handle_vol < rim_vol
 
-            sl = round(handle['low'].min() * 0.99, 2)
-            target = round(breakout + depth, 2)
-            rr = _rr_ratio(current, sl, target)
-            if rr < MIN_RR: continue
+        sl = round(float(handle['low'].min()) * 0.99, 2)
+        target = round(breakout + depth, 2)
+        rr = _rr_ratio(current, sl, target)
+        if rr < MIN_RR: continue
 
-            cup_clarity = min(1.0, (min(left_avg, right_avg) - mid_avg) / depth) if depth > 0 else 0
+        cup_clarity = min(1.0, (min(left_avg, right_avg) - mid_avg) / depth) if depth > 0 else 0
 
-            # Build smooth parabolic cup curve + handle curve
-            cup_start_ts = seg['ts'].iloc[cup_start]
-            cup_low_ts = seg['ts'].iloc[cup_low_pos]
-            cup_end_ts = cup_seg['ts'].iloc[-1]
+        # Smooth parabolas for drawing
+        cup_start_ts = seg['ts'].iloc[left_rim_pos]
+        cup_low_ts = seg['ts'].iloc[cup_low_pos]
+        cup_end_ts = seg['ts'].iloc[right_rim_pos]
 
-            def _fit_parabola(x0, y0, x1, y1, x2, y2, n_points, ts_start, df_ref):
-                """Fit parabola through 3 points, sample n_points along it."""
-                denom = (x0 - x1) * (x0 - x2) * (x1 - x2)
-                if denom == 0 or x2 == 0:
-                    return []
-                a = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / denom
-                b = (x2**2 * (y0 - y1) + x1**2 * (y2 - y0) + x0**2 * (y1 - y2)) / denom
-                c_val = y0
-                pts = []
-                for i in range(n_points + 1):
-                    x = x2 * i / n_points
-                    y = a * x**2 + b * x + c_val
-                    target_dt = ts_start + pd.Timedelta(days=x)
-                    nearest = (df_ref['ts'] - target_dt).abs().idxmin()
-                    pts.append({'date': _to_date(df_ref['ts'].iloc[nearest]), 'price': round(float(y), 2)})
-                return pts
+        def _fit_parabola(px0, py0, px1, py1, px2, py2, n_pts, ts_start, df_ref):
+            denom = (px0 - px1) * (px0 - px2) * (px1 - px2)
+            if denom == 0 or px2 == 0: return []
+            a = (px2 * (py1 - py0) + px1 * (py0 - py2) + px0 * (py2 - py1)) / denom
+            b = (px2**2 * (py0 - py1) + px1**2 * (py2 - py0) + px0**2 * (py1 - py2)) / denom
+            c = py0
+            pts = []
+            for i in range(n_pts + 1):
+                x = px2 * i / n_pts
+                y = a * x**2 + b * x + c
+                td = ts_start + pd.Timedelta(days=x)
+                ni = (df_ref['ts'] - td).abs().idxmin()
+                pts.append({'date': _to_date(df_ref['ts'].iloc[ni]), 'price': round(float(y), 2)})
+            return pts
 
-            # Cup parabola: left rim → bottom → right rim
-            cx0, cx1, cx2 = 0, (cup_low_ts - cup_start_ts).days, (cup_end_ts - cup_start_ts).days
-            cup_points = _fit_parabola(cx0, left_rim, cx1, cup_low, cx2, right_rim, 20, cup_start_ts, seg)
+        cx0 = 0
+        cx1 = (cup_low_ts - cup_start_ts).days
+        cx2 = (cup_end_ts - cup_start_ts).days
+        cup_points = _fit_parabola(cx0, left_rim, cx1, cup_low, cx2, right_rim, 20, cup_start_ts, seg)
 
-            # Handle parabola: right rim → handle low → current
-            if len(handle) >= 3:
-                h_low = handle['close'].min()
-                h_low_ts = handle['ts'].iloc[handle['close'].idxmin() - handle.index[0]] if handle['close'].idxmin() >= handle.index[0] else handle['ts'].iloc[len(handle) // 2]
-                h_start_ts = handle['ts'].iloc[0]
-                h_end_ts = handle['ts'].iloc[-1]
-                hx0 = 0
-                hx1 = (h_low_ts - h_start_ts).days
-                hx2 = (h_end_ts - h_start_ts).days
-                handle_points = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, current, 10, h_start_ts, seg)
-                cup_points.extend(handle_points)
-            else:
-                cup_points.append({'date': _to_date(handle['ts'].iloc[-1]), 'price': round(float(current), 2)})
+        if len(handle) >= 3:
+            h_low = float(handle['close'].min())
+            h_low_rel = int(handle['close'].idxmin()) - handle.index[0]
+            h_low_ts = handle['ts'].iloc[h_low_rel]
+            h_start_ts = handle['ts'].iloc[0]
+            h_end_ts = handle['ts'].iloc[-1]
+            hx0, hx1, hx2 = 0, (h_low_ts - h_start_ts).days, (h_end_ts - h_start_ts).days
+            handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, current, 10, h_start_ts, seg)
+            cup_points.extend(handle_pts)
 
-            return {
-                'pattern': 'Cup & Handle', 'signal_type': 'BUY',
-                'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
-                'extra': {
-                    'drawing_points': cup_points,
-                    'breakout_level': round(breakout, 2),
-                    'cup_days': cup_len,
-                    'handle_days': handle_len,
-                    'depth_pct': round(depth / left_rim * 100, 1),
-                    'quality': _quality_score(rr, vol_ok, cup_clarity),
-                }
+        return {
+            'pattern': 'Cup & Handle', 'signal_type': 'BUY',
+            'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
+            'extra': {
+                'drawing_points': cup_points,
+                'breakout_level': round(breakout, 2),
+                'cup_days': cup_len,
+                'handle_days': handle_len,
+                'depth_pct': round(depth / left_rim * 100, 1),
+                'quality': _quality_score(rr, vol_ok, cup_clarity),
             }
+        }
     return None
-
 
 # ─── DETECTOR LISTS ─────────────────────────────────────
 
