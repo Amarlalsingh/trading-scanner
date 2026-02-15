@@ -643,10 +643,14 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                 pts.append({'date': _to_date(df_ref['ts'].iloc[ni]), 'price': round(float(y), 2)})
             return pts
 
+        # Use highs for parabola rim points (visually sits on top of candles)
+        left_rim_high = float(seg['high'].iloc[left_rim_pos])
+        right_rim_high = float(seg['high'].iloc[right_rim_pos])
+
         cx0 = 0
         cx1 = (cup_low_ts - cup_start_ts).days
         cx2 = (cup_end_ts - cup_start_ts).days
-        cup_points = _fit_parabola(cx0, left_rim, cx1, cup_low, cx2, right_rim, 20, cup_start_ts, seg)
+        cup_points = _fit_parabola(cx0, left_rim_high, cx1, cup_low, cx2, right_rim_high, 20, cup_start_ts, seg)
 
         # Breakout trendline using HIGHS
         lr_start, lr_end = max(0, left_rim_pos - 2), min(len(seg), left_rim_pos + 3)
@@ -692,7 +696,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             hx2 = max((h_end_ts - h_start_ts).days, 1)
             # Scale handle points to match handle length (fewer points for short handles)
             n_handle_pts = max(3, min(10, hx2 // 5))
-            handle_pts = _fit_parabola(hx0, right_rim, hx1, h_low, hx2, h_end_price, n_handle_pts, h_start_ts, seg)
+            handle_pts = _fit_parabola(hx0, right_rim_high, hx1, h_low, hx2, h_end_price, n_handle_pts, h_start_ts, seg)
             # Skip first handle point (same as cup end) to avoid flat line
             if handle_pts:
                 handle_pts = handle_pts[1:]
