@@ -632,8 +632,14 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             # Ensure last cup point is included
             if cup_points[-1]['date'] != _to_date(cup.iloc[-1]['ts']):
                 cup_points.append({'date': _to_date(cup.iloc[-1]['ts']), 'price': round(float(cup.iloc[-1]['close']), 2)})
-            # Add handle endpoint
-            cup_points.append({'date': _to_date(handle['ts'].iloc[-1]), 'price': round(current, 2)})
+            # Add handle points (~6 points along the handle)
+            h_step = max(len(handle) // 6, 1)
+            for idx in range(0, len(handle), h_step):
+                row = handle.iloc[idx]
+                cup_points.append({'date': _to_date(row['ts']), 'price': round(float(row['close']), 2)})
+            # Ensure handle endpoint
+            if cup_points[-1]['date'] != _to_date(handle.iloc[-1]['ts']):
+                cup_points.append({'date': _to_date(handle.iloc[-1]['ts']), 'price': round(float(handle.iloc[-1]['close']), 2)})
 
             return {
                 'pattern': 'Cup & Handle', 'signal_type': 'BUY',
