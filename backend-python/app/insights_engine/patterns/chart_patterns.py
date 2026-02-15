@@ -623,16 +623,23 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
 
             cup_clarity = min(1.0, (min(left_avg, right_avg) - mid_avg) / depth) if depth > 0 else 0
 
+            # Build smooth cup outline using periodic close prices
+            cup_points = []
+            step = max(len(cup) // 12, 1)  # ~12 points along the cup
+            for idx in range(0, len(cup), step):
+                row = cup.iloc[idx]
+                cup_points.append({'date': _to_date(row['ts']), 'price': round(float(row['close']), 2)})
+            # Ensure last cup point is included
+            if cup_points[-1]['date'] != _to_date(cup.iloc[-1]['ts']):
+                cup_points.append({'date': _to_date(cup.iloc[-1]['ts']), 'price': round(float(cup.iloc[-1]['close']), 2)})
+            # Add handle endpoint
+            cup_points.append({'date': _to_date(handle['ts'].iloc[-1]), 'price': round(current, 2)})
+
             return {
                 'pattern': 'Cup & Handle', 'signal_type': 'BUY',
                 'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
                 'extra': {
-                    'drawing_points': [
-                        {'date': _to_date(seg['ts'].iloc[cup_start]), 'price': round(left_rim, 2)},
-                        {'date': _to_date(seg['ts'].iloc[cup_low_pos]), 'price': round(cup_low, 2)},
-                        {'date': _to_date(cup_seg['ts'].iloc[-1]), 'price': round(right_rim, 2)},
-                        {'date': _to_date(handle['ts'].iloc[-1]), 'price': round(current, 2)},
-                    ],
+                    'drawing_points': cup_points,
                     'breakout_level': round(breakout, 2),
                     'cup_days': cup_len,
                     'handle_days': handle_len,
