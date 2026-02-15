@@ -1,8 +1,11 @@
 """Unified scanner: detect patterns → enrich with indicator confirmations → store signals."""
+import logging
 import pandas as pd
 import ta
 from datetime import date
 from typing import List, Dict, Optional
+
+logger = logging.getLogger("scanner")
 
 from .supabase_client import get_supabase_client, get_candles_for_symbol
 from .insights_engine.patterns.chart_patterns import scan_patterns, scan_patterns_weekly
@@ -92,9 +95,34 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     splits = df.index[pct_change < -0.40]
     for split_idx in splits:
         ratio = df['close'].iloc[split_idx - 1] / df['close'].iloc[split_idx]
+        if ratio < 1.5:
+            continue  # already adjusted or not a real split
+        split_date = str(df['ts'].iloc[split_idx].date())
+        logger.info(f"{symbol}: split detected on {split_date}, ratio={ratio:.1f}x — adjusting historical data")
+
+        # Adjust in-memory
         for col in ['open', 'high', 'low', 'close']:
             df.loc[:split_idx - 1, col] = (df.loc[:split_idx - 1, col] / ratio).astype(float)
         df.loc[:split_idx - 1, 'volume'] = (df.loc[:split_idx - 1, 'volume'] * ratio).astype(int)
+
+        # Adjust in Supabase (update pre-split rows)
+        try:
+            sb = get_supabase_client()
+            pre_split = df.iloc[:split_idx]
+            rows = [{
+                'symbol': symbol,
+                'ts': str(r['ts'].date()),
+                'open': round(float(r['open']), 2),
+                'high': round(float(r['high']), 2),
+                'low': round(float(r['low']), 2),
+                'close': round(float(r['close']), 2),
+                'volume': int(r['volume']),
+            } for _, r in pre_split.iterrows()]
+            for i in range(0, len(rows), 500):
+                sb.table('daily_candles').upsert(rows[i:i+500]).execute()
+            logger.info(f"{symbol}: adjusted {len(rows)} pre-split rows in DB")
+        except Exception as e:
+            logger.warning(f"{symbol}: failed to adjust DB: {e}")
 
     if len(df) < 20:
         return
