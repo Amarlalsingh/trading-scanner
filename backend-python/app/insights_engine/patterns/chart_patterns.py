@@ -678,8 +678,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             elif handle_low_reached:
                 consec += 1
                 if consec >= 3:
-                    # Breakout confirmed — use the first day of the 3
-                    breakout_date = _to_date(seg['ts'].iloc[i - 2])
+                    breakout_date = _to_date(seg['ts'].iloc[i])
                     breakout_level = round(tl_price, 2)
                     break
 
