@@ -5,7 +5,18 @@ from datetime import date
 from typing import List, Dict, Optional
 
 from .supabase_client import get_supabase_client, get_candles_for_symbol
-from .insights_engine.patterns.chart_patterns import scan_patterns
+from .insights_engine.patterns.chart_patterns import scan_patterns, scan_patterns_weekly
+
+
+def to_weekly(df: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate daily candles to weekly."""
+    df = df.copy()
+    df['week'] = df['ts'].dt.to_period('W').apply(lambda p: p.start_time)
+    weekly = df.groupby('week').agg({
+        'ts': 'last', 'open': 'first', 'high': 'max',
+        'low': 'min', 'close': 'last', 'volume': 'sum'
+    }).reset_index(drop=True)
+    return weekly.sort_values('ts').reset_index(drop=True)
 
 
 def compute_confirmations(df: pd.DataFrame, signal_type: str) -> Dict:
@@ -68,7 +79,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     if not target_date:
         target_date = date.today().isoformat()
 
-    candles = get_candles_for_symbol(symbol, days=100)
+    candles = get_candles_for_symbol(symbol, days=300)
     if not candles:
         return
 
@@ -79,8 +90,18 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     if len(df) < 20:
         return
 
-    # Step 1: Detect patterns
+    # Step 1: Detect patterns on daily (short-term: flags, VCP, triangles)
     patterns = scan_patterns(df, symbol)
+
+    # Step 2: Detect patterns on weekly (long-term: cup & handle, H&S, double top/bottom)
+    if len(df) >= 60:
+        wdf = to_weekly(df)
+        if len(wdf) >= 15:
+            weekly_patterns = scan_patterns_weekly(wdf, symbol)
+            # Tag weekly patterns
+            for p in weekly_patterns:
+                p['pattern'] = f"{p['pattern']} (W)"
+            patterns.extend(weekly_patterns)
 
     if not patterns:
         return

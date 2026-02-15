@@ -555,55 +555,112 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
 # ─── CUP & HANDLE ──────────────────────────────────────
 
 def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
-    if len(df) < 40: return None
-    seg = df.iloc[-60:].reset_index(drop=True) if len(df) > 60 else df.reset_index(drop=True)
+    """Cup & Handle — supports long-term patterns (30-250 candles).
 
-    for cup_len in range(25, min(50, len(seg) - 5)):
-        cup = seg.iloc[:cup_len]
-        left_rim = cup['close'].iloc[:5].max()
-        right_rim = cup['close'].iloc[-5:].max()
-        cup_low = cup['low'].min()
-        cup_low_idx = cup['low'].idxmin()
+    Scans backwards from the end of data to find a U-shaped cup followed by a handle.
+    Rules:
+    - Cup: U-shaped, depth 7-50% of left rim, rims roughly equal
+    - Cup bottom rounded: middle third avg lower than outer thirds
+    - Handle: duration <= 1/2 of cup, depth <= 1/3 of cup depth
+    - Handle volume should decline vs cup right rim volume
+    """
+    if len(df) < 35: return None
+    seg = df.reset_index(drop=True)
+    current = seg['close'].iloc[-1]
 
-        depth = max(left_rim, right_rim) - cup_low
-        if depth < left_rim * 0.07: continue
-        avg_range = _avg_bar_range(seg, 0, cup_len - 1)
-        if not _is_straight_line(left_rim, right_rim, avg_range * 2): continue
+    # Try different handle lengths — start from longest (more significant patterns first)
+    for handle_len in range(min(80, len(seg) // 3), 2, -1):
+        handle = seg.iloc[len(seg) - handle_len:]
+        cup_seg = seg.iloc[:len(seg) - handle_len]
+        if len(cup_seg) < 25: break
 
-        handle = seg.iloc[cup_len:]
-        if len(handle) < 3: continue
+        right_rim = cup_seg['close'].iloc[-max(3, len(cup_seg) // 10):].max()
         handle_depth = handle['high'].max() - handle['low'].min()
-        if handle_depth > depth * 0.35: continue
 
-        handle_vol = handle['volume'].mean()
-        rim_vol = cup.iloc[-5:]['volume'].mean()
-        vol_ok = handle_vol < rim_vol
+        # Scan cup lengths from the right rim backwards
+        for cup_len in range(25, min(250, len(cup_seg))):
+            cup_start = len(cup_seg) - cup_len
+            if cup_start < 0: break
+            cup = cup_seg.iloc[cup_start:]
 
-        current = seg['close'].iloc[-1]
-        breakout = max(left_rim, right_rim)
-        sl = round(handle['low'].min() * 0.99, 2)
-        target = round(breakout + depth, 2)
-        rr = _rr_ratio(current, sl, target)
-        if rr < MIN_RR: continue
+            left_rim = cup['close'].iloc[:max(3, len(cup) // 10)].max()
+            cup_low = cup['low'].min()
+            cup_low_pos = cup['low'].idxmin()
 
-        return {
-            'pattern': 'Cup & Handle', 'signal_type': 'BUY',
-            'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
-            'extra': {
-                'drawing_points': [
-                    {'date': _to_date(seg['ts'].iloc[0]), 'price': round(left_rim, 2)},
-                    {'date': _to_date(seg['ts'].iloc[cup_low_idx]), 'price': round(cup_low, 2)},
-                    {'date': _to_date(seg['ts'].iloc[cup_len - 1]), 'price': round(right_rim, 2)},
-                    {'date': _to_date(handle['ts'].iloc[-1]), 'price': round(current, 2)},
-                ],
-                'breakout_level': round(breakout, 2),
-                'quality': _quality_score(rr, vol_ok, min(depth / left_rim * 5, 1.0)),
+            depth = max(left_rim, right_rim) - cup_low
+            if depth < left_rim * 0.07 or depth > left_rim * 0.50: continue
+
+            # Rims roughly equal
+            avg_range = _avg_bar_range(seg, cup_start, len(cup_seg) - 1)
+            if abs(left_rim - right_rim) > avg_range * 3: continue
+
+            # U-shape: middle third lower than outer thirds
+            third = max(len(cup) // 3, 1)
+            left_avg = cup['close'].iloc[:third].mean()
+            mid_avg = cup['close'].iloc[third:2 * third].mean()
+            right_avg = cup['close'].iloc[2 * third:].mean()
+            if mid_avg >= min(left_avg, right_avg): continue
+
+            # Handle constraints
+            if handle_len > cup_len // 2: continue
+            if handle_depth > depth * 0.35: continue
+
+            breakout = max(left_rim, right_rim)
+
+            # Handle shouldn't rally sharply beyond the rim
+            if handle['close'].iloc[-1] > breakout * 1.10: continue
+
+            # Volume
+            handle_vol = handle['volume'].mean()
+            rim_vol = cup.iloc[-max(3, len(cup) // 10):]['volume'].mean()
+            vol_ok = handle_vol < rim_vol
+
+            sl = round(handle['low'].min() * 0.99, 2)
+            target = round(breakout + depth, 2)
+            rr = _rr_ratio(current, sl, target)
+            if rr < MIN_RR: continue
+
+            cup_clarity = min(1.0, (min(left_avg, right_avg) - mid_avg) / depth) if depth > 0 else 0
+
+            return {
+                'pattern': 'Cup & Handle', 'signal_type': 'BUY',
+                'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
+                'extra': {
+                    'drawing_points': [
+                        {'date': _to_date(seg['ts'].iloc[cup_start]), 'price': round(left_rim, 2)},
+                        {'date': _to_date(seg['ts'].iloc[cup_low_pos]), 'price': round(cup_low, 2)},
+                        {'date': _to_date(cup_seg['ts'].iloc[-1]), 'price': round(right_rim, 2)},
+                        {'date': _to_date(handle['ts'].iloc[-1]), 'price': round(current, 2)},
+                    ],
+                    'breakout_level': round(breakout, 2),
+                    'cup_days': cup_len,
+                    'handle_days': handle_len,
+                    'depth_pct': round(depth / left_rim * 100, 1),
+                    'quality': _quality_score(rr, vol_ok, cup_clarity),
+                }
             }
-        }
     return None
 
 
-# ─── ALL DETECTORS ──────────────────────────────────────
+# ─── DETECTOR LISTS ─────────────────────────────────────
+
+# Daily: short-term patterns
+DAILY_DETECTORS = [
+    detect_bull_flag,
+    detect_bear_flag,
+    detect_vcp,
+    detect_triangle,
+    detect_cup_and_handle,  # also works on daily for shorter cups
+]
+
+# Weekly: long-term patterns (H&S, double top/bottom, cup & handle)
+WEEKLY_DETECTORS = [
+    detect_head_and_shoulders,
+    detect_inverse_head_and_shoulders,
+    detect_double_top,
+    detect_double_bottom,
+    detect_cup_and_handle,
+]
 
 ALL_DETECTORS = [
     detect_head_and_shoulders,
@@ -619,14 +676,30 @@ ALL_DETECTORS = [
 
 
 def scan_patterns(df: pd.DataFrame, symbol: str) -> List[Dict]:
-    """Run all detectors. Returns only patterns with R:R >= MIN_RR."""
+    """Run daily detectors. Returns only patterns with R:R >= MIN_RR."""
     results = []
-    for detector in ALL_DETECTORS:
+    for detector in DAILY_DETECTORS:
         try:
             result = detector(df)
             if result and result.get('risk_reward', 0) >= MIN_RR:
                 result['symbol'] = symbol
                 result['detected_on'] = _to_date(df['ts'].iloc[-1])
+                results.append(result)
+        except Exception:
+            continue
+    results.sort(key=lambda r: r.get('extra', {}).get('quality', 0), reverse=True)
+    return results
+
+
+def scan_patterns_weekly(wdf: pd.DataFrame, symbol: str) -> List[Dict]:
+    """Run weekly detectors on weekly-aggregated data."""
+    results = []
+    for detector in WEEKLY_DETECTORS:
+        try:
+            result = detector(wdf)
+            if result and result.get('risk_reward', 0) >= MIN_RR:
+                result['symbol'] = symbol
+                result['detected_on'] = _to_date(wdf['ts'].iloc[-1])
                 results.append(result)
         except Exception:
             continue
