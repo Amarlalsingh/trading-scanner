@@ -697,8 +697,20 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         days_now = (seg['ts'].iloc[-1] - left_high_ts).days
         tl_now = left_high + tl_slope * days_now
         distance_pct = (current - tl_now) / tl_now * 100
+
+        # Validate: current price must be within 15% of the lower rim
+        # If price is way below rims, it's a breakdown not a valid pattern
+        min_rim = min(left_rim, right_rim)
+        if current < min_rim * 0.85:
+            continue  # skip — price broke down, not a valid cup & handle
+
         if breakout_date:
-            status = 'BREAKOUT'
+            # Verify breakout is still valid (price didn't fall back below rims)
+            if current < min_rim * 0.95:
+                status = 'FORMING'  # false breakout, fell back
+                breakout_date = None
+            else:
+                status = 'BREAKOUT'
         elif distance_pct > -3:
             status = 'NEAR_BREAKOUT'
         else:
