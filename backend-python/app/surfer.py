@@ -43,10 +43,20 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if ema_val <= ema_20_ago:
             continue  # flat or falling EMA — not surfing
 
-        # 2. Price above EMA for 65%+ of lookback
+        # 2. Price above EMA for 75%+ of lookback
         above_count = int((recent['close'] > recent_ema).sum())
         above_pct = above_count / lookback * 100
-        if above_pct < 65:
+        if above_pct < 75:
+            continue
+
+        # 3. Max 2 crossings below EMA (true surfers don't keep crossing)
+        crossings_below = 0
+        for i in range(1, lookback):
+            prev_above = float(recent['close'].iloc[i-1]) > float(recent_ema.iloc[i-1])
+            curr_below = float(recent['close'].iloc[i]) < float(recent_ema.iloc[i])
+            if prev_above and curr_below:
+                crossings_below += 1
+        if crossings_below > 2:
             continue
 
         # 3. Count bounces: low within 1.5% of EMA, closed above, next candle up
