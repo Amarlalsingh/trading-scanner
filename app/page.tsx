@@ -242,7 +242,7 @@ export default function Dashboard() {
       {/* Left panel — stock list */}
       <div
         style={{ width: sidebarW }}
-        className={`${panelOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] left-0 z-40 flex-shrink-0 border-r border-gray-800 flex flex-col bg-gray-900`}
+        className={`${panelOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] left-0 z-40 flex-shrink-0 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900`}
       >
         {/* Resize handle */}
         <div
@@ -250,7 +250,7 @@ export default function Dashboard() {
           className="hidden md:block absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 z-50"
         />
         {/* Filters */}
-        <div className="p-3 border-b border-gray-800 space-y-2">
+        <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-2">
           <input
             value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Search symbol..."
@@ -268,7 +268,7 @@ export default function Dashboard() {
           <div className="flex gap-1">
             {([['score', 'Status'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
               <button key={k} onClick={() => setSortBy(k as any)}
-                className={`flex-1 text-[10px] py-0.5 rounded transition ${sortBy === k ? 'bg-gray-700 text-white' : 'text-gray-600 hover:text-gray-400'}`}>
+                className={`flex-1 text-[10px] py-0.5 rounded transition ${sortBy === k ? 'bg-gray-700 text-white' : 'text-gray-400 dark:text-gray-600 hover:text-gray-400'}`}>
                 {label}
               </button>
             ))}
@@ -277,7 +277,7 @@ export default function Dashboard() {
 
         {/* Stock list */}
         <div className="flex-1 overflow-y-auto">
-          <div className="px-3 py-1.5 text-[10px] font-medium text-gray-600 uppercase tracking-wider">
+          <div className="px-3 py-1.5 text-[10px] font-medium text-gray-400 dark:text-gray-600 uppercase tracking-wider">
             {filter === 'WATCHLIST' ? '★ Watchlist' : filter} ({sorted.length})
             {signalLoading && <span className="ml-2 text-blue-400">loading...</span>}
           </div>
@@ -286,7 +286,7 @@ export default function Dashboard() {
               onSelect={(sym) => { setSelected(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle} />
           ))}
           {sorted.length === 0 && (
-            <div className="text-center py-8 text-gray-600 text-sm">
+            <div className="text-center py-8 text-gray-400 dark:text-gray-600 text-sm">
               {filter === 'WATCHLIST' ? 'No stocks in watchlist — star some stocks first' : 'No stocks match filters'}
             </div>
           )}
@@ -298,7 +298,7 @@ export default function Dashboard() {
         {selected ? (
           <>
             {/* Header */}
-            <div className="flex items-center gap-4 px-4 py-3 border-b border-gray-800 bg-gray-900/50">
+            <div className="flex items-center gap-4 px-4 py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50">
               <button onClick={() => watchlist.toggle(selected)} className="text-yellow-500/60 hover:text-yellow-500 transition">
                 {watchlist.has(selected) ? <StarIcon className="w-5 h-5 text-yellow-500" /> : <StarOutline className="w-5 h-5" />}
               </button>
@@ -337,7 +337,7 @@ export default function Dashboard() {
 
             {/* Signal details */}
             {signals.length > 0 && (
-              <div className="border-t border-gray-800 px-4 py-3 bg-gray-900/50">
+              <div className="border-t border-gray-200 dark:border-gray-800 px-4 py-3 bg-white dark:bg-gray-900/50">
                 <div className="flex gap-6 text-sm overflow-x-auto">
                   {signals.map((sig, i) => (
                     <div key={i} className="flex-shrink-0 flex items-center gap-3">
@@ -359,7 +359,7 @@ export default function Dashboard() {
                       {sig.drawing?.distance_pct != null && (
                         <span className="text-gray-500 text-xs">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}% from line</span>
                       )}
-                      <span className="text-gray-600 text-xs">{sig.detected_on}</span>
+                      <span className="text-gray-400 dark:text-gray-600 text-xs">{sig.detected_on}</span>
                     </div>
                   ))}
                 </div>
@@ -367,7 +367,7 @@ export default function Dashboard() {
             )}
           </>
         ) : (
-          <div className="flex-1 flex items-center justify-center text-gray-600">
+          <div className="flex-1 flex items-center justify-center text-gray-400 dark:text-gray-600">
             Select a stock from the list
           </div>
         )}
@@ -384,7 +384,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
     <div
       onClick={() => onSelect(stock.symbol)}
       className={`flex items-center gap-2 px-3 py-2.5 cursor-pointer border-l-2 transition ${
-        selected ? 'bg-gray-800/80 border-blue-500' : 'border-transparent hover:bg-gray-800/40'
+        selected ? 'bg-gray-100 dark:bg-gray-800/80 border-blue-500' : 'border-transparent hover:bg-gray-100 dark:bg-gray-800/40'
       }`}
     >
       <button onClick={e => { e.stopPropagation(); onToggleWatch(stock.symbol) }}
