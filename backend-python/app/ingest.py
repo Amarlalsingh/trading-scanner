@@ -36,7 +36,7 @@ def _read_eod2_csv(path: str) -> pd.DataFrame:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    return df[["date", "open", "high", "low", "close", "volume"]].dropna(subset=["date"])
+    return df[["date", "open", "high", "low", "close", "volume"]].dropna(subset=["date", "close"]).replace([float('inf'), float('-inf')], pd.NA).dropna()
 
 
 def _get_all_last_dates() -> dict:
@@ -91,6 +91,9 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, l
         logger.error("Clone eod2 first: git clone --recurse-submodules https://github.com/BennyThadikaran/eod2.git")
         return
 
+    # Skip index/ETF files with special chars or known prefixes
+    SKIP_PREFIXES = ('NIFTY', 'NIF100', 'NIF50', 'NEXT50', 'NEXT30')
+
     if symbols:
         files = []
         for s in symbols:
@@ -103,7 +106,10 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, l
         files = []
         for f in sorted(os.listdir(eod2_dir)):
             if f.lower().endswith(".csv"):
-                files.append((os.path.splitext(f)[0].upper(), os.path.join(eod2_dir, f)))
+                sym = os.path.splitext(f)[0].upper()
+                if any(sym.startswith(p) for p in SKIP_PREFIXES) or ' ' in sym or '(' in sym:
+                    continue
+                files.append((sym, os.path.join(eod2_dir, f)))
 
     if limit:
         files = files[:limit]
