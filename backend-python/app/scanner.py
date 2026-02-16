@@ -175,7 +175,13 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
                 p['pattern'] = f"{p['pattern']} (W)"
             patterns.extend(weekly_patterns)
 
-    # Step 2: Detect surfer stocks (EMA riding)
+    # Step 2: 52W breakout detection
+    from .momentum import detect_52w_breakout
+    breakout = detect_52w_breakout(df, symbol)
+    if breakout:
+        patterns.append(breakout)
+
+    # Step 3: Detect surfer stocks (EMA riding)
     from .surfer import detect_surfers
     surfers = detect_surfers(df, symbol)
     # Clean old surfer signals for this stock
