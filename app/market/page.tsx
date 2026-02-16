@@ -13,6 +13,7 @@ export default function Market() {
   const [surfers, setSurfers] = useState<Surfer[]>([])
   const [tab, setTab] = useState<'sectors' | 'strength' | 'surfers'>('sectors')
   const [loading, setLoading] = useState(true)
+  const [surfersLoading, setSurfersLoading] = useState(false)
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://trading-scanner-api.onrender.com'
 
@@ -20,9 +21,16 @@ export default function Market() {
     Promise.all([
       fetch(`${apiUrl}/api/sectors`).then(r => r.json()).catch(() => []),
       fetch(`${apiUrl}/api/strength`).then(r => r.json()).catch(() => []),
-      fetch(`${apiUrl}/api/surfers`).then(r => r.json()).catch(() => []),
-    ]).then(([s, st, su]) => { setSectors(s); setStocks(st); setSurfers(su) }).finally(() => setLoading(false))
+    ]).then(([s, st]) => { setSectors(s); setStocks(st) }).finally(() => setLoading(false))
   }, [])
+
+  // Load surfers only when tab is selected
+  useEffect(() => {
+    if (tab === 'surfers' && surfers.length === 0 && !surfersLoading) {
+      setSurfersLoading(true)
+      fetch(`${apiUrl}/api/surfers`).then(r => r.json()).then(setSurfers).catch(() => {}).finally(() => setSurfersLoading(false))
+    }
+  }, [tab])
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
 
@@ -91,7 +99,9 @@ export default function Market() {
       ) : tab === 'surfers' ? (
         <div className="space-y-2">
           <p className="text-xs text-gray-500 mb-3">Stocks riding above key EMAs. Entry = bounce confirmed off EMA. Near EMA = potential entry tomorrow.</p>
-          {surfers.length === 0 ? (
+          {surfersLoading ? (
+            <p className="text-center py-8 text-gray-500">Loading surfers...</p>
+          ) : surfers.length === 0 ? (
             <p className="text-center py-8 text-gray-500">No surfer stocks found</p>
           ) : surfers.map((s, i) => (
             <div key={i} className="flex items-center gap-3 p-3 bg-surface rounded-lg border border-gray-200 dark:border-gray-800">
