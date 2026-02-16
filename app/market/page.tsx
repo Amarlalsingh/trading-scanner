@@ -1,0 +1,91 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import Link from 'next/link'
+
+interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number }
+interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number } }
+
+export default function Market() {
+  const [sectors, setSectors] = useState<Sector[]>([])
+  const [stocks, setStocks] = useState<StockRS[]>([])
+  const [tab, setTab] = useState<'sectors' | 'strength'>('sectors')
+  const [loading, setLoading] = useState(true)
+
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://trading-scanner-api.onrender.com'
+
+  useEffect(() => {
+    Promise.all([
+      fetch(`${apiUrl}/api/sectors`).then(r => r.json()).catch(() => []),
+      fetch(`${apiUrl}/api/strength`).then(r => r.json()).catch(() => []),
+    ]).then(([s, st]) => { setSectors(s); setStocks(st) }).finally(() => setLoading(false))
+  }, [])
+
+  if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
+
+  return (
+    <div className="max-w-3xl mx-auto p-4">
+      <div className="flex items-center gap-4 mb-6">
+        <Link href="/" className="text-gray-500 hover:text-white text-sm">← Scanner</Link>
+        <h1 className="text-2xl font-bold">📊 Market</h1>
+        <div className="flex-1" />
+        <div className="flex gap-1 text-sm">
+          {(['sectors', 'strength'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className={`px-3 py-1 rounded transition ${tab === t ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
+              {t === 'sectors' ? '🏭 Sectors' : '💪 Strength'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'sectors' ? (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-500 mb-3">Sectoral indices ranked by average weekly performance. Green = outperforming.</p>
+          {sectors.map((s, i) => (
+            <div key={i} className="flex items-center gap-3 p-3 bg-surface rounded-lg border border-gray-800">
+              <span className="text-sm font-semibold min-w-[180px]">{s.sector}</span>
+              <span className="font-mono text-sm min-w-[70px] text-right">{s.close.toLocaleString('en-IN')}</span>
+              <span className={`font-mono text-xs min-w-[50px] text-right ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
+                {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
+              </span>
+              <div className="flex gap-1 flex-1">
+                {s.weekly_changes.map((w, j) => (
+                  <span key={j} className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${w >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>
+                    {w >= 0 ? '+' : ''}{w}%
+                  </span>
+                ))}
+              </div>
+              <span className={`font-mono text-xs font-bold ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
+                avg {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
+              </span>
+              {s.pe && <span className="text-[10px] text-gray-500">PE {s.pe}</span>}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-500 mb-3">Watchlist stocks ranked by relative strength vs Nifty 50. Higher RS = outperforming the market.</p>
+          {stocks.map((s, i) => (
+            <div key={i} className="flex items-center gap-3 p-3 bg-surface rounded-lg border border-gray-800">
+              <span className="text-sm font-semibold min-w-[100px]">
+                <Link href={`/stock/${s.symbol}`} className="hover:text-blue-400 transition">{s.symbol}</Link>
+              </span>
+              <span className="font-mono text-sm min-w-[70px] text-right">₹{s.price.toLocaleString('en-IN')}</span>
+              <div className="flex gap-2 flex-1">
+                {Object.entries(s.changes).map(([period, pct]) => (
+                  <span key={period} className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${(pct as number) >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>
+                    {period}: {(pct as number) >= 0 ? '+' : ''}{pct}%
+                  </span>
+                ))}
+              </div>
+              <span className={`font-mono text-sm font-bold min-w-[60px] text-right ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>
+                RS {s.rs >= 0 ? '+' : ''}{s.rs}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

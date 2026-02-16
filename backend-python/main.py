@@ -72,6 +72,22 @@ async def get_signals(symbol: str):
         .order("detected_on", desc=True).limit(50).execute()
     return r.data or []
 
+# ── Market data ────────────────────────────────────────
+
+@app.get("/api/sectors")
+async def get_sectors():
+    """Sector strength: week-over-week performance for all NSE sectoral indices."""
+    from app.market_data import get_sector_performance
+    return get_sector_performance()
+
+@app.get("/api/strength")
+async def get_strength():
+    """Relative strength: stocks outperforming Nifty 50."""
+    wl = sb().table("watchlist").select("symbol").execute()
+    symbols = [row["symbol"] for row in wl.data] if wl.data else []
+    from app.market_data import get_relative_strength
+    return get_relative_strength(symbols)
+
 # ── Results calendar ───────────────────────────────────
 
 @app.get("/api/results")

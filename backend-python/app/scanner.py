@@ -22,8 +22,8 @@ def to_weekly(df: pd.DataFrame) -> pd.DataFrame:
     return weekly.sort_values('ts').reset_index(drop=True)
 
 
-def compute_confirmations(df: pd.DataFrame, signal_type: str) -> Dict:
-    """Check RSI, EMA alignment, and volume for a given signal direction."""
+def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') -> Dict:
+    """Check RSI, EMA alignment, volume, and delivery for a given signal direction."""
     conf = {}
 
     # RSI
@@ -50,6 +50,18 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str) -> Dict:
             conf['volume_ratio'] = ratio
             conf['volume_strong'] = bool(ratio > 1.3)
 
+    # Delivery % from NSE data
+    if symbol:
+        try:
+            from .market_data import get_delivery_pct
+            dlv = get_delivery_pct(symbol)
+            if dlv:
+                conf['delivery_pct'] = dlv['delivery_pct']
+                conf['avg_delivery_pct'] = dlv['avg_delivery_pct']
+                conf['delivery_strong'] = dlv['delivery_strong']
+        except Exception:
+            pass
+
     return conf
 
 
@@ -67,6 +79,8 @@ def compute_confidence(pattern_quality: float, rr: float, confirmations: Dict) -
     if confirmations.get('ema_aligned'):
         score += 0.1
     if confirmations.get('volume_strong'):
+        score += 0.1
+    if confirmations.get('delivery_strong'):
         score += 0.1
 
     return round(min(score, 1.0), 3)
@@ -165,8 +179,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
         return
 
     # Step 2: Compute indicator confirmations once (same for all patterns of same direction)
-    buy_conf = compute_confirmations(df, 'BUY')
-    sell_conf = compute_confirmations(df, 'SELL')
+    buy_conf = compute_confirmations(df, 'BUY', symbol)
+    sell_conf = compute_confirmations(df, 'SELL', symbol)
 
     # Step 3: Enrich each pattern and store
     count = 0
