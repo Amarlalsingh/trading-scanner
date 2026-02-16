@@ -213,6 +213,16 @@ export default function StockChart({ symbol }: { symbol: string }) {
   const [showPatterns, setShowPatterns] = useState(true)
   const patternSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
+  // Detect dark mode
+  const [isDark, setIsDark] = useState(false)
+  useEffect(() => {
+    const check = () => setIsDark(document.documentElement.classList.contains('dark'))
+    check()
+    const obs = new MutationObserver(check)
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => obs.disconnect()
+  }, [])
+
   // Draw/redraw MA lines without recreating the whole chart
   const drawMAs = useCallback(() => {
     const chart = chartRef.current
@@ -256,14 +266,19 @@ export default function StockChart({ symbol }: { symbol: string }) {
     if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
 
     const raf = requestAnimationFrame(() => {
+      const bg = isDark ? '#0b1120' : '#ffffff'
+      const text = isDark ? '#6b7280' : '#9ca3af'
+      const grid = isDark ? '#1e293b' : '#e5e7eb'
+      const border = isDark ? '#1e293b' : '#e5e7eb'
+
       const chart = createChart(container, {
         width: container.clientWidth,
         height: Math.max(container.clientHeight, 400),
-        layout: { background: { color: '#0b1120' }, textColor: '#6b7280', fontSize: 11 },
-        grid: { vertLines: { color: '#1e293b22' }, horzLines: { color: '#1e293b44' } },
+        layout: { background: { color: bg }, textColor: text, fontSize: 11 },
+        grid: { vertLines: { color: grid + '22' }, horzLines: { color: grid + '44' } },
         crosshair: { mode: 0 },
-        rightPriceScale: { borderColor: '#1e293b', scaleMargins: { top: 0.05, bottom: 0.2 } },
-        timeScale: { borderColor: '#1e293b', timeVisible: false, minBarSpacing: 2, rightOffset: 5 },
+        rightPriceScale: { borderColor: border, scaleMargins: { top: 0.05, bottom: 0.2 } },
+        timeScale: { borderColor: border, timeVisible: false, minBarSpacing: 2, rightOffset: 5 },
       })
       chartRef.current = chart
 
@@ -287,7 +302,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
     })
 
     return () => { cancelAnimationFrame(raf); if (chartRef.current) { chartRef.current.remove(); chartRef.current = null } }
-  }, [symbol, horizon, interval])
+  }, [symbol, horizon, interval, isDark])
 
   const loadData = async (chart: IChartApi, cs: ISeriesApi<'Candlestick'>, vs: ISeriesApi<'Histogram'>) => {
     setLoading(true)
@@ -300,7 +315,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
       candlesRef.current = candles
 
       cs.setData(candles.map((c: any) => ({ time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close })))
-      vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? '#22c55e18' : '#ef444418' })))
+      vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? (isDark ? '#22c55e18' : '#22c55e30') : (isDark ? '#ef444418' : '#ef444430') })))
 
       // Signal markers
       const { data: signals } = await supabase.from('signals')
@@ -357,7 +372,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
             const blPts = cleanPts(s.drawing?.breakout_line || [])
             if (blPts?.length >= 2) {
               addPatternLine(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dashed, crosshairMarkerVisible: false })
+                { color: isDark ? '#ffffff' : '#000000', lineWidth: 1, lineStyle: LineStyle.Dashed, crosshairMarkerVisible: false })
             }
           } catch {}
         }
@@ -414,7 +429,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
         </button>
       </div>
       <div className="flex-1 min-h-0 relative">
-        {loading && <div className="absolute inset-0 flex items-center justify-center bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
+        {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
         <div ref={containerRef} className="w-full h-full" />
       </div>
     </div>

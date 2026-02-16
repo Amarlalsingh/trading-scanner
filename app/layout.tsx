@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: `
-          try { if (localStorage.theme === 'light') document.documentElement.classList.remove('dark');
-          else document.documentElement.classList.add('dark'); } catch {}
+          try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');
+          } catch {}
         `}} />
       </head>
       <body className={`${inter.className} overflow-hidden`}>
