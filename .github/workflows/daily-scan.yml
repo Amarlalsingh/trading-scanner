@@ -2,7 +2,8 @@ name: Daily Sync & Scan
 
 on:
   schedule:
-    - cron: '15 3 * * 1-5'   # 03:15 UTC = 08:45 IST — morning results refresh
+    - cron: '15 3 * * 1-5'   # 03:15 UTC = 08:45 IST — morning refresh (results + watchlist fundamentals)
+    - cron: '0 4 * * 6'      # 04:00 UTC = 09:30 IST Saturday — weekly all-stock fundamentals
     - cron: '0 11 * * 1-5'   # 11:00 UTC = 16:30 IST — first sync attempt
     - cron: '30 11 * * 1-5'  # 11:30 UTC = 17:00 IST — retry if first failed
   workflow_dispatch:  # manual trigger anytime
@@ -16,8 +17,10 @@ jobs:
         with:
           python-version: '3.10'
       - name: Install dependencies
-        run: pip install -r backend-python/requirements.txt
-      - name: Refresh result calendar + notify
+        run: |
+          pip install -r backend-python/requirements.txt
+          pip install lxml html5lib
+      - name: Refresh result calendar + watchlist fundamentals + notify
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -25,7 +28,27 @@ jobs:
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
         working-directory: backend-python
-        run: python scripts/refresh_results.py
+        run: |
+          python scripts/refresh_results.py
+          python scripts/refresh_fundamentals.py
+
+  weekly-fundamentals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      - name: Install dependencies
+        run: |
+          pip install -r backend-python/requirements.txt
+          pip install lxml html5lib
+      - name: Refresh all-stock fundamentals
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        working-directory: backend-python
+        run: python scripts/refresh_fundamentals.py --all
 
   sync:
     runs-on: ubuntu-latest
