@@ -34,6 +34,7 @@ function useWatchlist() {
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
+    // RLS handles scoping: returns user's watchlist + global default
     supabase.from('watchlist').select('symbol').then(({ data }) => {
       setList(data?.map(r => r.symbol) || [])
       setLoaded(true)
@@ -42,8 +43,12 @@ function useWatchlist() {
 
   const toggle = useCallback(async (sym: string) => {
     setList(prev => {
-      if (prev.includes(sym)) return prev // no removal from dashboard
-      supabase.from('watchlist').upsert({ symbol: sym }).then()
+      if (prev.includes(sym)) return prev
+      // Get current user for user-scoped insert
+      supabase.auth.getUser().then(({ data }) => {
+        const user_id = data.user?.id
+        supabase.from('watchlist').upsert({ symbol: sym, ...(user_id ? { user_id } : {}) }).then()
+      })
       return [...prev, sym]
     })
   }, [])

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
 import ThemeToggle from './components/ThemeToggle'
+import { AuthProvider, LoginButton } from './components/Auth'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -20,17 +21,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         `}} />
       </head>
       <body className={`${inter.className} overflow-hidden`}>
-        <nav className="h-[52px] border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur sticky top-0 z-50 flex items-center px-4 justify-between">
-          <a href="/" className="text-base font-bold tracking-tight">📈 Trading Scanner</a>
-          <div className="flex gap-5 text-sm text-[var(--text-muted)] items-center">
-            <a href="/" className="hover:text-[var(--text)] transition">Scanner</a>
-            <a href="/market" className="hover:text-[var(--text)] transition">Market</a>
-            <a href="/results" className="hover:text-[var(--text)] transition">Results</a>
-            <a href="/admin" className="hover:text-[var(--text)] transition">Admin</a>
-            <ThemeToggle />
-          </div>
-        </nav>
-        {children}
+        <AuthProvider>
+          <nav className="h-[52px] border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur sticky top-0 z-50 flex items-center px-4 justify-between">
+            <a href="/" className="text-base font-bold tracking-tight">📈 Trading Scanner</a>
+            <div className="flex gap-5 text-sm text-[var(--text-muted)] items-center">
+              <a href="/" className="hover:text-[var(--text)] transition">Scanner</a>
+              <a href="/market" className="hover:text-[var(--text)] transition">Market</a>
+              <a href="/results" className="hover:text-[var(--text)] transition">Results</a>
+              <a href="/admin" className="hover:text-[var(--text)] transition">Admin</a>
+              <ThemeToggle />
+              <LoginButton />
+            </div>
+          </nav>
+          {children}
+        </AuthProvider>
       </body>
     </html>
   )
