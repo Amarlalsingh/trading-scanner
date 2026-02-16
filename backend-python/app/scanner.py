@@ -79,9 +79,6 @@ def upsert_signal(signal: Dict):
 
 async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None):
     """Detect patterns, enrich with confirmations, store as signals."""
-    if not target_date:
-        target_date = date.today().isoformat()
-
     candles = get_candles_for_symbol(symbol, days=300)
     if not candles:
         return
@@ -89,6 +86,10 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     df = pd.DataFrame(candles)
     df['ts'] = pd.to_datetime(df['ts'])
     df = df.sort_values('ts').reset_index(drop=True)
+
+    # Use latest candle date as detected_on (not today — data might be stale)
+    if not target_date:
+        target_date = str(df['ts'].iloc[-1].date())
 
     # Detect and adjust stock splits: >40% single-day price drop
     COMMON_RATIOS = [1.5, 5/3, 2, 3, 4, 5, 10]  # 3:2, 5:3, 2:1, 3:1, 4:1, 5:1, 10:1
