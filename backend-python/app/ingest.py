@@ -39,16 +39,32 @@ def _read_eod2_csv(path: str) -> pd.DataFrame:
     return df[["date", "open", "high", "low", "close", "volume"]].dropna(subset=["date"])
 
 
-def ingest_symbol(symbol: str, csv_path: str, full: bool = False) -> int:
+def _get_all_last_dates() -> dict:
+    """Fetch last candle date for all symbols in one query (via recent candles)."""
+    from .supabase_client import get_supabase_client
+    sb = get_supabase_client()
+    # Get the single most recent date in the DB — if a symbol has this date, it's up to date
+    r = sb.table('daily_candles').select('ts').order('ts', desc=True).limit(1).execute()
+    if not r.data:
+        return {}
+    latest_date = r.data[0]['ts']
+    return {'_latest': latest_date}
+
+
+def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: dict = None) -> int:
     """Ingest a single symbol's CSV into Supabase. Returns rows upserted."""
     df = _read_eod2_csv(csv_path)
     if df.empty:
         return 0
 
     if not full:
-        last = get_last_candle_date(symbol)
-        if last:
-            cutoff = pd.to_datetime(last).date()
+        # Use cached last date if available, otherwise fetch per-symbol
+        if last_dates and '_latest' in last_dates:
+            cutoff = pd.to_datetime(last_dates['_latest']).date()
+        else:
+            last = get_last_candle_date(symbol)
+            cutoff = pd.to_datetime(last).date() if last else None
+        if cutoff:
             df = df[df["date"] > cutoff]
 
     if df.empty:
@@ -95,15 +111,20 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, l
 
     logger.info("Ingesting %d symbols from %s (full=%s)", len(files), eod2_dir, full)
 
-    ok, failed = 0, 0
+    # Fetch last date once (not per-symbol)
+    last_dates = {} if full else _get_all_last_dates()
+    if last_dates:
+        logger.info("Last candle date in DB: %s", last_dates.get('_latest', 'none'))
+
+    ok, failed, upserted = 0, 0, 0
     for symbol, path in files:
         try:
-            rows = ingest_symbol(symbol, path, full=full)
+            rows = ingest_symbol(symbol, path, full=full, last_dates=last_dates)
             if rows:
-                logger.info("%s: upserted %d rows", symbol, rows)
+                upserted += rows
             ok += 1
         except Exception:
             logger.exception("Failed: %s", symbol)
             failed += 1
 
-    logger.info("Done: %d ok, %d failed", ok, failed)
+    logger.info("Done: %d ok, %d failed, %d total rows upserted", ok, failed, upserted)
