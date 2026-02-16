@@ -317,27 +317,10 @@ export default function StockChart({ symbol }: { symbol: string }) {
       cs.setData(candles.map((c: any) => ({ time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close })))
       vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? (isDark ? '#22c55e18' : '#22c55e30') : (isDark ? '#ef444418' : '#ef444430') })))
 
-      // Signal markers
-      const { data: signals } = await supabase.from('signals')
-        .select('detected_on, signal_type, pattern')
-        .eq('symbol', symbol).order('detected_on', { ascending: true })
-      if (chartRef.current !== chart) return
-      if (signals?.length) {
-        const dates = new Set(candles.map((c: any) => c.ts))
-        const m = signals.filter((i: any) => dates.has(i.detected_on)).map((i: any) => ({
-          time: i.detected_on,
-          position: i.signal_type === 'BUY' ? 'belowBar' as const : 'aboveBar' as const,
-          color: i.signal_type === 'BUY' ? '#22c55e' : '#ef4444',
-          shape: i.signal_type === 'BUY' ? 'arrowUp' as const : 'arrowDown' as const,
-          text: i.pattern?.replace(/_/g, ' ') || '',
-        }))
-        if (m.length) cs.setMarkers(m)
-      }
-
       // Pattern lines
       const { data: sigs } = await supabase.from('signals')
-        .select('drawing, signal_type, buy_price, stop_loss, target_price')
-        .eq('symbol', symbol).order('detected_on', { ascending: false }).limit(3)
+        .select('drawing, signal_type, buy_price, stop_loss, target_price, confidence')
+        .eq('symbol', symbol).order('confidence', { ascending: false }).limit(1)
       if (chartRef.current !== chart) return
       if (sigs?.length) {
         const tail = candles.slice(-60)

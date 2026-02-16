@@ -88,6 +88,25 @@ async def get_strength():
     from app.market_data import get_relative_strength
     return get_relative_strength(symbols)
 
+@app.get("/api/surfers")
+async def get_surfers():
+    """Surfer stocks: riding above key EMAs."""
+    wl = sb().table("watchlist").select("symbol").execute()
+    symbols = [row["symbol"] for row in wl.data] if wl.data else []
+    from app.surfer import detect_surfers
+    from app.supabase_client import get_candles_for_symbol
+    import pandas as pd
+    results = []
+    for sym in symbols:
+        candles = get_candles_for_symbol(sym, days=100)
+        if not candles: continue
+        df = pd.DataFrame(candles)
+        df['ts'] = pd.to_datetime(df['ts'])
+        df = df.sort_values('ts').reset_index(drop=True)
+        results.extend(detect_surfers(df, sym))
+    results.sort(key=lambda r: (0 if r['status'] == 'EXIT' else 1 if r['status'] == 'CAUTION' else 2, -r['bounces']))
+    return results
+
 # ── Results calendar ───────────────────────────────────
 
 @app.get("/api/results")

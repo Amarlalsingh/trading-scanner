@@ -5,11 +5,13 @@ import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number }
 interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number } }
+interface Surfer { symbol: string; ema: string; ema_value: number; price: number; distance_pct: number; above_pct: number; bounces: number; status: string }
 
 export default function Market() {
   const [sectors, setSectors] = useState<Sector[]>([])
   const [stocks, setStocks] = useState<StockRS[]>([])
-  const [tab, setTab] = useState<'sectors' | 'strength'>('sectors')
+  const [surfers, setSurfers] = useState<Surfer[]>([])
+  const [tab, setTab] = useState<'sectors' | 'strength' | 'surfers'>('sectors')
   const [loading, setLoading] = useState(true)
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://trading-scanner-api.onrender.com'
@@ -18,7 +20,8 @@ export default function Market() {
     Promise.all([
       fetch(`${apiUrl}/api/sectors`).then(r => r.json()).catch(() => []),
       fetch(`${apiUrl}/api/strength`).then(r => r.json()).catch(() => []),
-    ]).then(([s, st]) => { setSectors(s); setStocks(st) }).finally(() => setLoading(false))
+      fetch(`${apiUrl}/api/surfers`).then(r => r.json()).catch(() => []),
+    ]).then(([s, st, su]) => { setSectors(s); setStocks(st); setSurfers(su) }).finally(() => setLoading(false))
   }, [])
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
@@ -30,10 +33,10 @@ export default function Market() {
         <h1 className="text-2xl font-bold">📊 Market</h1>
         <div className="flex-1" />
         <div className="flex gap-1 text-sm">
-          {(['sectors', 'strength'] as const).map(t => (
+          {(['sectors', 'strength', 'surfers'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-3 py-1 rounded transition ${tab === t ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-              {t === 'sectors' ? '🏭 Sectors' : '💪 Strength'}
+              {t === 'sectors' ? '🏭 Sectors' : t === 'strength' ? '💪 Strength' : '🏄 Surfers'}
             </button>
           ))}
         </div>
@@ -63,7 +66,7 @@ export default function Market() {
             </div>
           ))}
         </div>
-      ) : (
+      ) : tab === 'strength' ? (
         <div className="space-y-2">
           <p className="text-xs text-gray-500 mb-3">Watchlist stocks ranked by relative strength vs Nifty 50. Higher RS = outperforming the market.</p>
           {stocks.map((s, i) => (
@@ -85,7 +88,30 @@ export default function Market() {
             </div>
           ))}
         </div>
-      )}
+      ) : tab === 'surfers' ? (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-500 mb-3">Stocks riding above key EMAs. 🏄 SURFING = healthy trend. ⚠️ CAUTION = near EMA. 🔴 EXIT = bearish confirmation (2 closes below + lower high).</p>
+          {surfers.length === 0 ? (
+            <p className="text-center py-8 text-gray-500">No surfer stocks found</p>
+          ) : surfers.map((s, i) => (
+            <div key={i} className="flex items-center gap-3 p-3 bg-surface rounded-lg border border-gray-200 dark:border-gray-800">
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                s.status === 'EXIT' ? 'bg-bear/20 text-bear' :
+                s.status === 'CAUTION' ? 'bg-yellow-500/20 text-yellow-400' :
+                'bg-bull/20 text-bull'
+              }`}>{s.status}</span>
+              <Link href={`/stock/${s.symbol}`} className="font-semibold text-sm min-w-[100px] hover:text-blue-400 transition">{s.symbol}</Link>
+              <span className="text-xs text-gray-500">{s.ema}</span>
+              <span className="font-mono text-sm">₹{s.price.toLocaleString('en-IN')}</span>
+              <span className={`font-mono text-xs ${s.distance_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                {s.distance_pct >= 0 ? '+' : ''}{s.distance_pct}% from EMA
+              </span>
+              <span className="text-xs text-gray-500">{s.bounces} bounces</span>
+              <span className="text-xs text-gray-500">{s.above_pct}% above</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
