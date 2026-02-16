@@ -345,17 +345,21 @@ export default function StockChart({ symbol }: { symbol: string }) {
             if (s.target_price != null) { const l = addHL(chart, tail, s.target_price, '#22c55e'); if (l) { l.applyOptions({ autoscaleInfoProvider: () => null } as any); patternSeriesRef.current.push(l) } }
             if (s.stop_loss != null) { const l = addHL(chart, tail, s.stop_loss, '#ef4444'); if (l) { l.applyOptions({ autoscaleInfoProvider: () => null } as any); patternSeriesRef.current.push(l) } }
 
+            // Pattern curve (skip if breakout_line exists — trendlines use breakout_line only)
             const rawPts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points
-            const pts = cleanPts(rawPts || [])
-            if (pts?.length >= 2) {
-              addPatternLine(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 })
+            const blPts = cleanPts(s.drawing?.breakout_line || [])
+            if (!blPts?.length) {
+              const pts = cleanPts(rawPts || [])
+              if (pts?.length >= 2) {
+                addPatternLine(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
+                  { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 })
+              }
             }
 
-            const blPts = cleanPts(s.drawing?.breakout_line || [])
+            // Breakout/trendline (cyan, solid for trendlines)
             if (blPts?.length >= 2) {
               addPatternLine(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: isDark ? '#ffffff' : '#000000', lineWidth: 1, lineStyle: LineStyle.Dashed, crosshairMarkerVisible: false })
+                { color: '#06b6d4', lineWidth: 2, lineStyle: LineStyle.Dashed, crosshairMarkerVisible: false })
             }
           } catch {}
         }
