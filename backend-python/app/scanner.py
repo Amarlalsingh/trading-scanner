@@ -91,15 +91,30 @@ def upsert_signal(signal: Dict):
     sb.table('signals').upsert(signal, on_conflict='symbol,pattern,detected_on').execute()
 
 
-async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None):
-    """Detect patterns, enrich with confirmations, store as signals."""
-    candles = get_candles_for_symbol(symbol, days=300)
-    if not candles:
-        return
-
-    df = pd.DataFrame(candles)
-    df['ts'] = pd.to_datetime(df['ts'])
-    df = df.sort_values('ts').reset_index(drop=True)
+async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None, local_csv: Optional[str] = None):
+    """Detect patterns, enrich with confirmations, store as signals.
+    
+    If local_csv is provided, read from file instead of Supabase (faster for bulk scans).
+    """
+    if local_csv:
+        try:
+            df = pd.read_csv(local_csv)
+            df.columns = [c.strip().lower() for c in df.columns]
+            df['ts'] = pd.to_datetime(df['date'])
+            for col in ('open', 'high', 'low', 'close', 'volume'):
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+            df = df.dropna(subset=['ts', 'close']).sort_values('ts').reset_index(drop=True)
+            if len(df) > 300:
+                df = df.iloc[-300:]
+        except Exception:
+            return
+    else:
+        candles = get_candles_for_symbol(symbol, days=300)
+        if not candles:
+            return
+        df = pd.DataFrame(candles)
+        df['ts'] = pd.to_datetime(df['ts'])
+        df = df.sort_values('ts').reset_index(drop=True)
 
     # Use latest candle date as detected_on (not today — data might be stale)
     if not target_date:

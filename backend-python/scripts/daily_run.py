@@ -26,11 +26,25 @@ logger = logging.getLogger("daily_run")
 
 
 def get_all_symbols():
-    """Get symbols from watchlist in Supabase (not all EOD2 files)."""
-    from app.supabase_client import get_supabase_client
-    sb = get_supabase_client()
-    r = sb.table('watchlist').select('symbol').execute()
-    return [row['symbol'] for row in r.data] if r.data else []
+    """Get ALL symbols from EOD2 daily folder."""
+    from app.ingest import EOD2_DAILY_DIR
+    import os
+    eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
+    if not os.path.isdir(eod2_dir):
+        # Fallback to watchlist
+        from app.supabase_client import get_supabase_client
+        sb = get_supabase_client()
+        r = sb.table('watchlist').select('symbol').execute()
+        return [row['symbol'] for row in r.data] if r.data else []
+    SKIP = ('NIFTY', 'NIF100', 'NIF50', 'NEXT50', 'NEXT30')
+    symbols = []
+    for f in sorted(os.listdir(eod2_dir)):
+        if f.lower().endswith('.csv'):
+            sym = os.path.splitext(f)[0].upper()
+            if any(sym.startswith(p) for p in SKIP) or ' ' in sym or '(' in sym:
+                continue
+            symbols.append(sym)
+    return symbols
 
 
 def main():
@@ -72,11 +86,18 @@ def main():
         symbols = symbols[: args.limit]
 
     from app.scanner import run_scanner_for_symbol
+    from app.ingest import EOD2_DAILY_DIR
 
     ok, failed = 0, 0
+    eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
     for symbol in symbols:
         try:
-            asyncio.run(run_scanner_for_symbol(symbol))
+            # Use local CSV if available (much faster than Supabase API)
+            csv_path = os.path.join(eod2_dir, f"{symbol.lower()}.csv")
+            if not os.path.isfile(csv_path):
+                csv_path = os.path.join(eod2_dir, f"{symbol}.csv")
+            local = csv_path if os.path.isfile(csv_path) else None
+            asyncio.run(run_scanner_for_symbol(symbol, local_csv=local))
             ok += 1
         except Exception:
             logger.exception("Scanner failed: %s", symbol)
