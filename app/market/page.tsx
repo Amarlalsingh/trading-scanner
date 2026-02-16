@@ -5,7 +5,7 @@ import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number }
 interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number } }
-interface Surfer { symbol: string; ema: string; ema_value: number; price: number; distance_pct: number; above_pct: number; bounces: number; status: string }
+interface Surfer { symbol: string; ema: string; style: string; ema_value: number; price: number; distance_pct: number; above_pct: number; bounces: number; status: string }
 
 export default function Market() {
   const [sectors, setSectors] = useState<Sector[]>([])
@@ -90,24 +90,30 @@ export default function Market() {
         </div>
       ) : tab === 'surfers' ? (
         <div className="space-y-2">
-          <p className="text-xs text-gray-500 mb-3">Stocks riding above key EMAs. 🏄 SURFING = healthy trend. ⚠️ CAUTION = near EMA. 🔴 EXIT = bearish confirmation (2 closes below + lower high).</p>
+          <p className="text-xs text-gray-500 mb-3">Stocks riding above key EMAs. Entry = bounce confirmed off EMA. Near EMA = potential entry tomorrow.</p>
           {surfers.length === 0 ? (
             <p className="text-center py-8 text-gray-500">No surfer stocks found</p>
           ) : surfers.map((s, i) => (
             <div key={i} className="flex items-center gap-3 p-3 bg-surface rounded-lg border border-gray-200 dark:border-gray-800">
-              <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold min-w-[65px] text-center ${
                 s.status === 'EXIT' ? 'bg-bear/20 text-bear' :
-                s.status === 'CAUTION' ? 'bg-yellow-500/20 text-yellow-400' :
-                'bg-bull/20 text-bull'
-              }`}>{s.status}</span>
+                s.status === 'ENTRY' ? 'bg-bull/20 text-bull' :
+                s.status === 'NEAR_EMA' ? 'bg-yellow-500/20 text-yellow-400' :
+                s.status === 'CAUTION' ? 'bg-orange-500/20 text-orange-400' :
+                'bg-blue-500/10 text-blue-400'
+              }`}>{s.status.replace('_', ' ')}</span>
               <Link href={`/stock/${s.symbol}`} className="font-semibold text-sm min-w-[100px] hover:text-blue-400 transition">{s.symbol}</Link>
-              <span className="text-xs text-gray-500">{s.ema}</span>
+              <span className={`text-[10px] px-1 py-0.5 rounded ${
+                (s as any).style === 'momentum' ? 'bg-purple-500/10 text-purple-400' :
+                (s as any).style === 'swing' ? 'bg-blue-500/10 text-blue-400' :
+                'bg-gray-500/10 text-gray-400'
+              }`}>{s.ema}</span>
               <span className="font-mono text-sm">₹{s.price.toLocaleString('en-IN')}</span>
               <span className={`font-mono text-xs ${s.distance_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-                {s.distance_pct >= 0 ? '+' : ''}{s.distance_pct}% from EMA
+                {s.distance_pct >= 0 ? '+' : ''}{s.distance_pct}%
               </span>
-              <span className="text-xs text-gray-500">{s.bounces} bounces</span>
-              <span className="text-xs text-gray-500">{s.above_pct}% above</span>
+              <span className="text-xs text-gray-500">{s.bounces}x</span>
+              <span className="text-xs text-gray-500">{s.above_pct}%↑</span>
             </div>
           ))}
         </div>

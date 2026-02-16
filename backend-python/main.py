@@ -104,7 +104,7 @@ async def get_surfers():
         df['ts'] = pd.to_datetime(df['ts'])
         df = df.sort_values('ts').reset_index(drop=True)
         results.extend(detect_surfers(df, sym))
-    results.sort(key=lambda r: (0 if r['status'] == 'EXIT' else 1 if r['status'] == 'CAUTION' else 2, -r['bounces']))
+    results.sort(key=lambda r: ({'ENTRY': 0, 'EXIT': 1, 'NEAR_EMA': 2, 'CAUTION': 3, 'SURFING': 4}.get(r['status'], 5), -r['bounces']))
     return results
 
 # ── Results calendar ───────────────────────────────────
