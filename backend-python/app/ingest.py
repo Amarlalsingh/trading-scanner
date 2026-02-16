@@ -40,15 +40,14 @@ def _read_eod2_csv(path: str) -> pd.DataFrame:
 
 
 def _get_all_last_dates() -> dict:
-    """Fetch last candle date for all symbols in one query (via recent candles)."""
+    """Fetch last candle date quickly using a known symbol."""
     from .supabase_client import get_supabase_client
     sb = get_supabase_client()
-    # Get the single most recent date in the DB — if a symbol has this date, it's up to date
-    r = sb.table('daily_candles').select('ts').order('ts', desc=True).limit(1).execute()
+    # Use a known active symbol to get the latest date fast
+    r = sb.table('daily_candles').select('ts').eq('symbol', 'BSE').order('ts', desc=True).limit(1).execute()
     if not r.data:
         return {}
-    latest_date = r.data[0]['ts']
-    return {'_latest': latest_date}
+    return {'_latest': r.data[0]['ts']}
 
 
 def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: dict = None) -> int:
