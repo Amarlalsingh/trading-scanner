@@ -233,6 +233,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
                 'breakout_date': pat.get('extra', {}).get('breakout_date'),
                 'status': pat.get('extra', {}).get('status'),
                 'distance_pct': pat.get('extra', {}).get('distance_to_trendline_pct'),
+                'ema_period': pat.get('extra', {}).get('ema_period'),
             },
         }
 
