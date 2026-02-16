@@ -797,26 +797,27 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             slope = (h1 - h0) / (idx1 - idx0)
 
-            # Count ALL candle highs within 3% of the line (not just pivots)
+            # Count ALL candle highs within 3% of the line
             touch_count = 0
-            for k in range(idx0, min(idx1 + 10, len(seg))):
+            for k in range(idx0, len(seg) - 5):
                 tl_at_k = h0 + slope * (k - idx0)
                 hi = float(seg['high'].iloc[k])
                 if tl_at_k > 0 and hi > tl_at_k * 0.97 and hi <= tl_at_k * 1.01:
                     touch_count += 1
 
-            if touch_count < 5: continue  # need 5+ candle highs near the line
+            if touch_count < 5: continue
 
-            # Zero tolerance: no close above trendline
-            valid = True
+            # Allow up to 2 close violations (anomalous wicks)
+            violation_count = 0
             check_end = len(seg) - 5
             for k in range(idx0, check_end):
                 tl_at_k = h0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
                 if float(seg['close'].iloc[k]) > tl_at_k * 1.01:
-                    valid = False
-                    break
-            if not valid: continue
+                    violation_count += 1
+                    if violation_count > 3:
+                        break
+            if violation_count > 3: continue
 
             # Current distance to trendline
             tl_now = h0 + slope * (len(seg) - 1 - idx0)
@@ -841,7 +842,9 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
-            if best is None or touch_count > best['touches']:
+            # Prefer: more touches, then steeper slope (tighter line = earlier breakout detection)
+            score = touch_count * 10 + abs(slope) * 0.01
+            if best is None or score > best.get('score', 0):
                 # Drawing: anchor points + extended to today
                 drawing = [
                     {'date': _to_date(seg['ts'].iloc[idx0]), 'price': round(h0, 2)},
@@ -851,6 +854,8 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
                 best = {
                     'touches': touch_count,
+                    'violations': violation_count,
+                    'score': score,
                     'result': {
                         'pattern': 'Descending Trendline',
                         'signal_type': 'BUY',
