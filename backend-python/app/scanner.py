@@ -175,6 +175,31 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
                 p['pattern'] = f"{p['pattern']} (W)"
             patterns.extend(weekly_patterns)
 
+    # Step 2: Detect surfer stocks (EMA riding)
+    from .surfer import detect_surfers
+    surfers = detect_surfers(df, symbol)
+    for s in surfers:
+        # Only store actionable surfers (ENTRY, NEAR_EMA, EXIT)
+        if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
+            patterns.append({
+                'pattern': f"Surfer {s['ema']}",
+                'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
+                'buy_price': s['price'],
+                'stop_loss': round(s['ema_value'] * 0.97, 2),
+                'target_price': round(s['price'] * 1.10, 2),
+                'risk_reward': round(0.10 / 0.03, 1) if s['status'] != 'EXIT' else 0,
+                'extra': {
+                    'status': s['status'],
+                    'ema_period': s['ema_period'],
+                    'ema_value': s['ema_value'],
+                    'bounces': s['bounces'],
+                    'distance_to_trendline_pct': s['distance_pct'],
+                    'above_pct': s['above_pct'],
+                    'ema_slope': s['ema_slope'],
+                    'quality': min(s['bounces'] / 6, 1.0),
+                },
+            })
+
     if not patterns:
         return
 

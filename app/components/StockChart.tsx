@@ -363,6 +363,34 @@ export default function StockChart({ symbol }: { symbol: string }) {
 
       chart.timeScale().fitContent()
 
+      // Auto-show surfing EMA if stock is a surfer
+      const { data: surferSigs } = await supabase.from('signals')
+        .select('drawing')
+        .eq('symbol', symbol).like('pattern', 'Surfer%').order('confidence', { ascending: false }).limit(1)
+      if (chartRef.current !== chart) return
+      if (surferSigs?.length) {
+        const emaPeriod = surferSigs[0].drawing?.ema_period
+        if (emaPeriod && candles.length >= emaPeriod) {
+          const closes = candles.map((c: any) => c.close)
+          const k = 2 / (emaPeriod + 1)
+          let emaVal: number | null = null
+          const emaData: any[] = []
+          for (let i = 0; i < closes.length; i++) {
+            if (i < emaPeriod - 1) continue
+            if (emaVal === null) {
+              emaVal = closes.slice(0, emaPeriod).reduce((a: number, b: number) => a + b, 0) / emaPeriod
+            } else {
+              emaVal = closes[i] * k + emaVal * (1 - k)
+            }
+            emaData.push({ time: candles[i].ts, value: Math.round(emaVal * 100) / 100 })
+          }
+          if (emaData.length) {
+            const emaLine = chart.addLineSeries({ color: '#14b8a6', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: `${emaPeriod} EMA` })
+            emaLine.setData(emaData)
+          }
+        }
+      }
+
       // Draw MAs after data is loaded
       drawMAs()
     } catch (e) { console.error(e) }

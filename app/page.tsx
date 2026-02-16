@@ -61,7 +61,7 @@ export default function Dashboard() {
   const [selected, setSelected] = useState<string | null>(null)
   const [signals, setSignals] = useState<SignalDetail[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL'>('WATCHLIST')
+  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
   const [search, setSearch] = useState('')
   const [panelOpen, setPanelOpen] = useState(true)
@@ -198,6 +198,7 @@ export default function Dashboard() {
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
       if (filter === 'BUY') return s.signal === 'BUY'
       if (filter === 'SELL') return s.signal === 'SELL'
+      if (filter === 'SURFERS') return s.insight_code?.startsWith('Surfer')
       return s.signal !== null // ALL = stocks with any signal
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
@@ -268,6 +269,7 @@ export default function Dashboard() {
               <option value="ALL">All</option>
               <option value="BUY">Buy</option>
               <option value="SELL">Sell</option>
+              <option value="SURFERS">🏄 Surfers</option>
             </select>
           </div>
           <div className="flex gap-1">
