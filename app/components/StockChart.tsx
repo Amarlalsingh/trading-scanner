@@ -366,11 +366,14 @@ export default function StockChart({ symbol }: { symbol: string }) {
       // Auto-show surfing EMA if stock is a surfer
       const { data: surferSigs } = await supabase.from('signals')
         .select('drawing')
-        .eq('symbol', symbol).like('pattern', 'Surfer%').order('confidence', { ascending: false }).limit(1)
+        .eq('symbol', symbol).like('pattern', 'Surfer%').limit(3)
       if (chartRef.current !== chart) return
       if (surferSigs?.length) {
-        const emaPeriod = surferSigs[0].drawing?.ema_period
-        if (emaPeriod && candles.length >= emaPeriod) {
+        const drawnPeriods = new Set<number>()
+        for (const sig of surferSigs) {
+          const emaPeriod = sig.drawing?.ema_period
+          if (!emaPeriod || drawnPeriods.has(emaPeriod) || candles.length < emaPeriod) continue
+          drawnPeriods.add(emaPeriod)
           const closes = candles.map((c: any) => c.close)
           const k = 2 / (emaPeriod + 1)
           let emaVal: number | null = null
@@ -385,7 +388,8 @@ export default function StockChart({ symbol }: { symbol: string }) {
             emaData.push({ time: candles[i].ts, value: Math.round(emaVal * 100) / 100 })
           }
           if (emaData.length) {
-            const emaLine = chart.addLineSeries({ color: '#14b8a6', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: `${emaPeriod} EMA` })
+            const colors: Record<number, string> = { 9: '#a855f7', 20: '#3b82f6', 50: '#14b8a6' }
+            const emaLine = chart.addLineSeries({ color: colors[emaPeriod] || '#14b8a6', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: `${emaPeriod} EMA` })
             emaLine.setData(emaData)
           }
         }
