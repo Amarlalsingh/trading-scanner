@@ -560,7 +560,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
     seg = df.reset_index(drop=True)
     current = float(seg['close'].iloc[-1])
 
-    for handle_len in range(min(80, len(seg) // 3), 2, -1):
+    for handle_len in range(min(80, len(seg) // 3), 4, -1):  # min 5 candle handle
         handle = seg.iloc[len(seg) - handle_len:]
         cup_seg = seg.iloc[:len(seg) - handle_len]
         if len(cup_seg) < 25: break
@@ -885,10 +885,6 @@ DAILY_DETECTORS = [
 
 # Weekly: long-term patterns (H&S, double top/bottom, cup & handle)
 WEEKLY_DETECTORS = [
-    detect_head_and_shoulders,
-    detect_inverse_head_and_shoulders,
-    detect_double_top,
-    detect_double_bottom,
     detect_cup_and_handle,
 ]
 
