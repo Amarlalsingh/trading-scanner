@@ -14,6 +14,7 @@ interface StockRow {
   price: number | null
   change_pct: number | null
   status: string | null
+  is_surfer: boolean
 }
 
 interface SignalDetail {
@@ -159,12 +160,16 @@ export default function Dashboard() {
     const { data: signals } = await supabase.from('signals')
       .select('symbol, signal_type, pattern, confidence, drawing')
       .in('symbol', symbols)
-      .order('detected_on', { ascending: false })
-      .limit(symbols.length)
+      .order('confidence', { ascending: false })
+      .limit(symbols.length * 3)
 
     const sigMap = new Map<string, any>()
     for (const s of signals || []) {
       if (!sigMap.has(s.symbol)) sigMap.set(s.symbol, s)
+      // Also track if stock has surfer signal
+      if (s.pattern?.startsWith('Surfer') && !sigMap.has(s.symbol + '_surfer')) {
+        sigMap.set(s.symbol + '_surfer', s)
+      }
     }
 
     const rows: StockRow[] = []
@@ -173,6 +178,7 @@ export default function Dashboard() {
       const prev = cndls[1]
       const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
       const sig: any = sigMap.get(sym)
+      const surfer: any = sigMap.get(sym + '_surfer')
       rows.push({
         symbol: sym,
         score: sig?.confidence ?? null,
@@ -181,6 +187,7 @@ export default function Dashboard() {
         price: latest?.close ?? null,
         change_pct: change ? Math.round(change * 100) / 100 : null,
         status: sig?.drawing?.status ?? null,
+        is_surfer: !!surfer,
       })
     })
     return rows
@@ -198,7 +205,7 @@ export default function Dashboard() {
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
       if (filter === 'BUY') return s.signal === 'BUY'
       if (filter === 'SELL') return s.signal === 'SELL'
-      if (filter === 'SURFERS') return s.insight_code?.startsWith('Surfer')
+      if (filter === 'SURFERS') return s.is_surfer
       return s.signal !== null // ALL = stocks with any signal
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
