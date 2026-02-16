@@ -760,53 +760,57 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
 # ─── DESCENDING TRENDLINE BREAKOUT ─────────────────────
 
 def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
-    """Descending trendline resistance: 3+ pivot highs forming a downward line.
+    """Descending trendline resistance: candle highs hugging a downward line.
     
-    When price approaches or breaks above this line, it's a strong BUY signal.
-    More touches = stronger resistance = more significant breakout.
+    Uses pivot highs as anchor points, then counts ALL candle highs near the line.
+    Zero closes above the line = valid resistance.
     """
     if len(df) < 60: return None
     seg = df.reset_index(drop=True)
     current = float(seg['close'].iloc[-1])
 
-    # Find pivot highs (6-bar confirmation)
+    # Find pivot highs (6-bar for anchors)
     ph = []
     for i in range(6, len(seg) - 6):
         if seg['high'].iloc[i] == seg['high'].iloc[i-6:i+7].max():
             ph.append(i)
-    if len(ph) < 3: return None
+    if len(ph) < 2: return None
 
     best = None
 
-    # Try all pairs of pivot highs as trendline anchors
+    # Try each pivot high as first anchor, 3-bar local highs as second
+    minor_highs = set()
+    for i in range(3, len(seg) - 3):
+        if seg['high'].iloc[i] == seg['high'].iloc[max(0,i-3):i+4].max():
+            minor_highs.add(i)
+
     for i in range(len(ph)):
-        for j in range(i + 1, len(ph)):
-            idx0, idx1 = ph[i], ph[j]
-            h0 = float(seg['high'].iloc[idx0])
+        idx0 = ph[i]
+        h0 = float(seg['high'].iloc[idx0])
+
+        for idx1 in sorted(minor_highs):
+            if idx1 <= idx0 + 40: continue
             h1 = float(seg['high'].iloc[idx1])
 
-            # Must be descending
             if h1 >= h0: continue
-            # Minimum span: 40 candles
             if idx1 - idx0 < 40: continue
 
             slope = (h1 - h0) / (idx1 - idx0)
 
-            # Count touches (within 2% of the line)
-            touch_indices = []
-            for k in ph:
+            # Count ALL candle highs within 3% of the line (not just pivots)
+            touch_count = 0
+            for k in range(idx0, min(idx1 + 10, len(seg))):
                 tl_at_k = h0 + slope * (k - idx0)
-                actual = float(seg['high'].iloc[k])
-                if tl_at_k > 0 and abs(actual - tl_at_k) / tl_at_k < 0.03:
-                    touch_indices.append(k)
+                hi = float(seg['high'].iloc[k])
+                if tl_at_k > 0 and hi > tl_at_k * 0.97 and hi <= tl_at_k * 1.01:
+                    touch_count += 1
 
-            if len(touch_indices) < 3: continue
+            if touch_count < 5: continue  # need 5+ candle highs near the line
 
-            # Zero tolerance: no close above trendline from earliest touch to near end
+            # Zero tolerance: no close above trendline
             valid = True
-            check_start = min(touch_indices)
             check_end = len(seg) - 5
-            for k in range(check_start, check_end):
+            for k in range(idx0, check_end):
                 tl_at_k = h0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
                 if float(seg['close'].iloc[k]) > tl_at_k * 1.01:
@@ -828,27 +832,25 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                 continue  # too far from trendline, skip
 
             # Score: more touches = better
-            quality = min(len(touch_indices) / 5, 1.0)
+            quality = min(touch_count / 10, 1.0)
 
-            # SL just below the trendline (if price falls back below, pattern failed)
+            # SL just below the trendline
             sl = round(max(tl_now * 0.97, current * 0.92), 2)
-            # Target: height of the pattern (first touch to trendline now) projected above
-            pattern_height = float(seg['high'].iloc[touch_indices[0]]) - tl_now
+            pattern_height = h0 - tl_now
             target = round(min(current + pattern_height * 0.5, current * 1.30), 2)
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
-            if best is None or len(touch_indices) > best['touches']:
-                # Drawing points: the touch points + extended to today
-                drawing = []
-                for k in touch_indices:
-                    tl_at_k = h0 + slope * (k - idx0)
-                    drawing.append({'date': _to_date(seg['ts'].iloc[k]), 'price': round(tl_at_k, 2)})
-                # Extend to current date
-                drawing.append({'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)})
+            if best is None or touch_count > best['touches']:
+                # Drawing: anchor points + extended to today
+                drawing = [
+                    {'date': _to_date(seg['ts'].iloc[idx0]), 'price': round(h0, 2)},
+                    {'date': _to_date(seg['ts'].iloc[idx1]), 'price': round(h1, 2)},
+                    {'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)},
+                ]
 
                 best = {
-                    'touches': len(touch_indices),
+                    'touches': touch_count,
                     'result': {
                         'pattern': 'Descending Trendline',
                         'signal_type': 'BUY',
@@ -863,7 +865,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                             'status': status,
                             'distance_to_trendline_pct': round(distance_pct, 1),
                             'trendline_now': round(tl_now, 2),
-                            'touches': len(touch_indices),
+                            'touches': touch_count,
                             'quality': _quality_score(rr, True, quality),
                         }
                     }

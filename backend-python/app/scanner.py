@@ -178,6 +178,12 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None)
     # Step 2: Detect surfer stocks (EMA riding)
     from .surfer import detect_surfers
     surfers = detect_surfers(df, symbol)
+    # Clean old surfer signals for this stock
+    try:
+        sb = get_supabase_client()
+        sb.table('signals').delete().eq('symbol', symbol).like('pattern', 'Surfer%').execute()
+    except Exception:
+        pass
     for s in surfers:
         # Only store actionable surfers (ENTRY, NEAR_EMA, EXIT)
         if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
