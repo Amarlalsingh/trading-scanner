@@ -375,7 +375,7 @@ export default function Dashboard() {
                       selectedStock.surfer_status === 'EXIT' ? 'bg-bear/20 text-bear' :
                       selectedStock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-500/20 text-yellow-400' :
                       'bg-blue-500/20 text-blue-400'
-                    }`}>{selectedStock.surfer_status === 'SURFING' ? '🏄 Surfing' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>
+                    }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>
                   )}
                 </>
               )}
@@ -478,7 +478,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
               stock.surfer_status === 'EXIT' ? 'bg-bear/20 text-bear' :
               stock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-500/20 text-yellow-400' :
               'bg-blue-500/20 text-blue-400'
-            }`}>{stock.surfer_status === 'SURFING' ? '🏄' : stock.surfer_status}</span>
+            }`}>{stock.surfer_status === 'SURFING' ? '↗' : stock.surfer_status}</span>
           )}
         </div>
       )}
