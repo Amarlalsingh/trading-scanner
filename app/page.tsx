@@ -261,6 +261,10 @@ export default function Dashboard() {
       if (idx === -1) return
       const next = e.key === 'ArrowDown' ? Math.min(idx + 1, sorted.length - 1) : Math.max(idx - 1, 0)
       setSelected(sorted[next].symbol)
+      // Scroll into view
+      setTimeout(() => {
+        document.querySelector(`[data-symbol="${sorted[next].symbol}"]`)?.scrollIntoView({ block: 'nearest' })
+      }, 0)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -295,11 +299,11 @@ export default function Dashboard() {
           <input
             value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Search symbol..."
-            className="w-full bg-gray-800 border border-gray-700 rounded px-2.5 py-1.5 text-sm placeholder-gray-500 focus:outline-none focus:border-gray-500"
+            className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-sm placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500"
           />
           <div className="flex gap-2">
             <select value={filter} onChange={e => setFilter(e.target.value as any)}
-              className="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-300 focus:outline-none focus:border-gray-500">
+              className="flex-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1 text-xs text-gray-700 dark:text-gray-300 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500">
               <option value="WATCHLIST">★ Watchlist</option>
               <option value="ALL">All</option>
               <option value="BUY">Buy</option>
@@ -433,6 +437,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
 }) {
   return (
     <div
+      data-symbol={stock.symbol}
       onClick={() => onSelect(stock.symbol)}
       className={`flex items-center gap-2 px-3 py-2.5 cursor-pointer border-l-2 transition ${
         selected ? 'bg-gray-100 dark:bg-gray-800/80 border-blue-500' : 'border-transparent hover:bg-gray-100 dark:bg-gray-800/40'
