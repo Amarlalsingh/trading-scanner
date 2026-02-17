@@ -48,10 +48,19 @@ def fetch_batch(symbols: list[str]) -> list[dict]:
 
 def main():
     from app.supabase_client import get_supabase_client
-    from scripts.daily_run import get_all_symbols
     sb = get_supabase_client()
 
-    symbols = get_all_symbols()
+    # Get symbols from EOD2 if available, else from Supabase daily_candles
+    try:
+        from scripts.daily_run import get_all_symbols
+        symbols = get_all_symbols()
+    except Exception:
+        symbols = []
+    if not symbols:
+        # Fallback: get distinct symbols from Supabase
+        r = sb.table('daily_candles').select('symbol').order('symbol').limit(5000).execute()
+        symbols = list({row['symbol'] for row in r.data}) if r.data else []
+
     logger.info("Fetching fundamentals for %d symbols", len(symbols))
 
     all_rows = []

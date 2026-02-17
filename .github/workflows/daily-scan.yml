@@ -23,7 +23,7 @@ jobs:
         run: |
           pip install -r backend-python/requirements.txt
           pip install lxml html5lib
-      - name: Refresh result calendar + watchlist fundamentals + notify
+      - name: Refresh result calendar + notify
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -31,9 +31,7 @@ jobs:
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
         working-directory: backend-python
-        run: |
-          python scripts/refresh_results.py
-          python scripts/refresh_fundamentals.py
+        run: python scripts/refresh_results.py
 
   weekly-fundamentals:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 6'
@@ -47,12 +45,13 @@ jobs:
         run: |
           pip install -r backend-python/requirements.txt
           pip install lxml html5lib
-      - name: Refresh all-stock fundamentals
+      - name: Refresh all-stock fundamentals (Yahoo Finance)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
         working-directory: backend-python
-        run: python scripts/refresh_fundamentals.py --all
+        run: python scripts/refresh_fundamentals_yf.py
 
   sync:
     if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["30 11 * * 1-5","30 12 * * 1-5","30 13 * * 1-5","30 14 * * 1-5"]'), github.event.schedule)
@@ -89,4 +88,3 @@ jobs:
         run: |
           python scripts/daily_run.py --skip-eod2-sync
           python scripts/refresh_market.py
-          python scripts/refresh_fundamentals_yf.py
