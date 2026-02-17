@@ -293,8 +293,10 @@ export default function Dashboard() {
   const sortFn = (a: StockRow, b: StockRow) => {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
     if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
-    // Default: urgency first, then confidence
+    // Default: urgency → fundamental score → confidence
     if (a.urgency !== b.urgency) return b.urgency - a.urgency
+    const fa = a.fundamental_score ?? 0, fb = b.fundamental_score ?? 0
+    if (fa !== fb) return fb - fa
     return (b.score ?? -999) - (a.score ?? -999)
   }
 
