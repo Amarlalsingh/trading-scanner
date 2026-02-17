@@ -831,6 +831,8 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                 status = 'BREAKOUT'
             elif distance_pct > -3:
                 status = 'NEAR_BREAKOUT'
+            elif distance_pct > -15:
+                status = 'FORMING'
             else:
                 continue
 
@@ -842,9 +844,9 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
-            # Score: prefer lines through higher/more prominent swing highs
-            anchor_prominence = h0 + h1  # higher anchors = more significant
-            score = touch_count * 10 + anchor_prominence * 0.001
+            # Score: prefer actionable lines (closest to current price) with enough touches
+            closeness = 1.0 / (1.0 + abs(distance_pct))  # closer to price = higher
+            score = closeness * 10 + touch_count
 
             if best is None or score > best.get('score', 0):
                 # Drawing: just the two anchor points + extended to today
