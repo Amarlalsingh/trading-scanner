@@ -208,7 +208,7 @@ export default function Dashboard() {
       // Urgency = max of pattern + surfer urgency, +1 confluence bonus if both exist
       const pu = URGENCY[patStatus || ''] || 0
       const su = URGENCY[surfStatus || ''] || 0
-      const confluence = (pat && surf) ? 1 : 0
+      const confluence = (pat && surf) ? 2 : 0
       rows.push({
         symbol: sym,
         score: primary?.confidence ?? null,
