@@ -130,6 +130,18 @@ def compute_confidence(pattern_quality: float, rr: float, confirmations: Dict, s
 def upsert_signal(signal: Dict):
     sb = get_supabase_client()
     sb.table('signals').upsert(signal, on_conflict='symbol,pattern,detected_on').execute()
+    # Append to history (ignore duplicates)
+    try:
+        sb.table('signal_history').upsert({
+            'symbol': signal['symbol'], 'pattern': signal['pattern'],
+            'signal_type': signal['signal_type'], 'detected_on': signal['detected_on'],
+            'confidence': signal.get('confidence'), 'buy_price': signal.get('buy_price'),
+            'stop_loss': signal.get('stop_loss'), 'target_price': signal.get('target_price'),
+            'risk_reward': signal.get('risk_reward'),
+            'status': signal.get('drawing', {}).get('status'),
+        }, on_conflict='symbol,pattern,detected_on').execute()
+    except Exception:
+        pass  # Don't fail scanner if history table doesn't exist yet
 
 
 async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None, local_csv: Optional[str] = None):
