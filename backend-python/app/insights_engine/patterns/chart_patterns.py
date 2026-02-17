@@ -760,63 +760,66 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
 # ─── DESCENDING TRENDLINE BREAKOUT ─────────────────────
 
 def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
-    """Descending trendline resistance: candle highs hugging a downward line.
+    """Descending trendline resistance: connect significant swing highs.
     
-    Uses pivot highs as anchor points, then counts ALL candle highs near the line.
-    Zero closes above the line = valid resistance.
+    Uses prominent pivot highs (10-bar lookback) as anchors.
+    Prefers lines through the highest/most significant swing points.
     """
     if len(df) < 60: return None
     seg = df.reset_index(drop=True)
     current = float(seg['close'].iloc[-1])
 
-    # Find pivot highs (6-bar for anchors)
-    ph = []
-    for i in range(6, len(seg) - 6):
-        if seg['high'].iloc[i] == seg['high'].iloc[i-6:i+7].max():
-            ph.append(i)
-    if len(ph) < 2: return None
+    # Find swing highs at multiple significance levels
+    def find_pivots(lookback):
+        pivots = []
+        for i in range(lookback, len(seg) - lookback):
+            if seg['high'].iloc[i] == seg['high'].iloc[i-lookback:i+lookback+1].max():
+                pivots.append(i)
+        return pivots
+
+    # Major pivots (10-bar) for anchors, minor (5-bar) for additional touches
+    major_ph = find_pivots(10)
+    minor_ph = find_pivots(5)
+    if len(major_ph) < 2 and len(minor_ph) < 2: return None
+
+    # Combine: use major pivots as primary candidates, minor as fallback
+    anchor_candidates = major_ph if len(major_ph) >= 2 else minor_ph
 
     best = None
 
-    # Try each pivot high as first anchor, 3-bar local highs as second
-    minor_highs = set()
-    for i in range(3, len(seg) - 3):
-        if seg['high'].iloc[i] == seg['high'].iloc[max(0,i-3):i+4].max():
-            minor_highs.add(i)
-
-    for i in range(len(ph)):
-        idx0 = ph[i]
+    for i in range(len(anchor_candidates)):
+        idx0 = anchor_candidates[i]
         h0 = float(seg['high'].iloc[idx0])
 
-        for idx1 in sorted(minor_highs):
-            if idx1 <= idx0 + 40: continue
+        for j in range(i + 1, len(anchor_candidates)):
+            idx1 = anchor_candidates[j]
             h1 = float(seg['high'].iloc[idx1])
 
             if h1 >= h0: continue
-            if idx1 - idx0 < 40: continue
+            if idx1 - idx0 < 30: continue
 
             slope = (h1 - h0) / (idx1 - idx0)
 
-            # Count ALL candle highs within 3% of the line
+            # Count candle highs within 1.5% of the line (tighter tolerance)
             touch_count = 0
-            for k in range(idx0, len(seg) - 5):
+            touch_indices = []
+            for k in range(idx0, len(seg) - 3):
                 tl_at_k = h0 + slope * (k - idx0)
                 hi = float(seg['high'].iloc[k])
-                if tl_at_k > 0 and hi > tl_at_k * 0.97 and hi <= tl_at_k * 1.01:
+                if tl_at_k > 0 and hi > tl_at_k * 0.985 and hi <= tl_at_k * 1.01:
                     touch_count += 1
+                    touch_indices.append(k)
 
-            if touch_count < 5: continue
+            if touch_count < 3: continue
 
-            # Allow up to 2 close violations (anomalous wicks)
+            # Check violations: closes above the line
             violation_count = 0
-            check_end = len(seg) - 5
-            for k in range(idx0, check_end):
+            for k in range(idx0, len(seg) - 3):
                 tl_at_k = h0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
                 if float(seg['close'].iloc[k]) > tl_at_k * 1.01:
                     violation_count += 1
-                    if violation_count > 3:
-                        break
+                    if violation_count > 3: break
             if violation_count > 3: continue
 
             # Current distance to trendline
@@ -824,31 +827,30 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             if tl_now <= 0: continue
             distance_pct = (current - tl_now) / tl_now * 100
 
-            # Status
             if distance_pct > 0:
                 status = 'BREAKOUT'
             elif distance_pct > -3:
                 status = 'NEAR_BREAKOUT'
             else:
-                continue  # too far from trendline, skip
+                continue
 
-            # Score: more touches = better
-            quality = min(touch_count / 10, 1.0)
+            quality = min(touch_count / 8, 1.0)
 
-            # SL just below the trendline
             sl = round(max(tl_now * 0.97, current * 0.92), 2)
             pattern_height = h0 - tl_now
             target = round(min(current + pattern_height * 0.5, current * 1.30), 2)
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
-            # Prefer: more touches, then steeper slope (tighter line = earlier breakout detection)
-            score = touch_count * 10 + abs(slope) * 0.01
+            # Score: prefer lines through higher/more prominent swing highs
+            anchor_prominence = h0 + h1  # higher anchors = more significant
+            score = touch_count * 10 + anchor_prominence * 0.001
+
             if best is None or score > best.get('score', 0):
-                # Drawing: anchor points + extended to today
+                # Drawing: just the two anchor points + extended to today
                 drawing = [
                     {'date': _to_date(seg['ts'].iloc[idx0]), 'price': round(h0, 2)},
-                    {'date': _to_date(seg['ts'].iloc[idx1]), 'price': round(h1, 2)},
+                    {'date': _to_date(seg['ts'].iloc[idx1]), 'price': round(float(seg['high'].iloc[idx1]), 2)},
                     {'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)},
                 ]
 
