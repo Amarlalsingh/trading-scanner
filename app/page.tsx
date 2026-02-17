@@ -66,6 +66,7 @@ export default function Dashboard() {
   const [stocks, setStocks] = useState<StockRow[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [signals, setSignals] = useState<SignalDetail[]>([])
+  const [activeSignal, setActiveSignal] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
@@ -119,7 +120,7 @@ export default function Dashboard() {
   }, [watchlist.loaded, watchlist.list])
 
   useEffect(() => {
-    if (selected) fetchSignals(selected)
+    if (selected) { setActiveSignal(null); fetchSignals(selected) }
   }, [selected])
 
   // Fetch symbols that have recent signals (last 30 days)
@@ -443,7 +444,11 @@ export default function Dashboard() {
 
             {/* Chart */}
             <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
-              <StockChart symbol={selected} />
+              <StockChart symbol={selected} overlayLines={activeSignal != null && signals[activeSignal] ? [
+                ...(signals[activeSignal].target_price ? [{ price: signals[activeSignal].target_price!, color: '#22c55e', label: 'Target' }] : []),
+                ...(signals[activeSignal].stop_loss ? [{ price: signals[activeSignal].stop_loss!, color: '#ef4444', label: 'SL' }] : []),
+                ...(signals[activeSignal].buy_price ? [{ price: signals[activeSignal].buy_price!, color: '#3b82f6', label: 'Entry' }] : []),
+              ] : undefined} />
             </div>
 
             {/* Signal details — clickable expandable cards */}
@@ -451,8 +456,9 @@ export default function Dashboard() {
               <div className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50 max-h-[40vh] overflow-y-auto">
                 <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-800">
                   {signals.map((sig, i) => (
-                    <details key={i} className="group">
-                      <summary className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
+                    <div key={i}>
+                      <div onClick={() => setActiveSignal(activeSignal === i ? null : i)}
+                        className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
                         <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                           sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
                         }`}>{sig.signal_type}</span>
@@ -465,17 +471,19 @@ export default function Dashboard() {
                           }`}>{sig.drawing.status.replace(/_/g, ' ')}</span>
                         )}
                         {sig.risk_reward && <span className="text-gray-500 text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
-                        <span className="text-gray-600 text-xs group-open:rotate-180 transition">▼</span>
-                      </summary>
-                      <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                        {sig.buy_price && <div><span className="text-gray-500">Entry</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
-                        {sig.target_price && <div><span className="text-gray-500">Target</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
-                        {sig.stop_loss && <div><span className="text-gray-500">Stop Loss</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
-                        {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
-                        {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span></div>}
-                        <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
+                        <span className={`text-gray-600 text-xs transition ${activeSignal === i ? 'rotate-180' : ''}`}>▼</span>
                       </div>
-                    </details>
+                      {activeSignal === i && (
+                        <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                          {sig.buy_price && <div><span className="text-gray-500">Entry</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
+                          {sig.target_price && <div><span className="text-gray-500">Target</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
+                          {sig.stop_loss && <div><span className="text-gray-500">Stop Loss</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
+                          {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
+                          {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span></div>}
+                          <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
+                        </div>
+                      )}
+                    </div>
                   ))}
                   {/* Fundamentals section */}
                   {(selectedFund || selectedStock?.market_cap) && (

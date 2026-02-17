@@ -200,7 +200,7 @@ function MAToggle({ type, config, onChange }: {
 
 // ── Main Chart ─────────────────────────────────────────
 
-export default function StockChart({ symbol }: { symbol: string }) {
+export default function StockChart({ symbol, overlayLines }: { symbol: string; overlayLines?: { price: number; color: string; label: string }[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candlesRef = useRef<any[]>([])
@@ -212,6 +212,37 @@ export default function StockChart({ symbol }: { symbol: string }) {
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
   const [showPatterns, setShowPatterns] = useState(true)
   const patternSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+  const overlaySeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+
+  // Draw/remove overlay lines (target, SL) when prop changes
+  useEffect(() => {
+    const chart = chartRef.current
+    const candles = candlesRef.current
+    if (!chart || !candles.length) return
+
+    // Remove old overlays
+    overlaySeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+    overlaySeriesRef.current = []
+
+    if (!overlayLines?.length) return
+
+    const tail = candles.slice(-60)
+    if (!tail.length) return
+
+    for (const line of overlayLines) {
+      try {
+        const data = tail.map((c: any) => ({ time: c.ts, value: line.price }))
+        const s = chart.addLineSeries({
+          color: line.color, lineWidth: 1, lineStyle: LineStyle.Dashed,
+          priceLineVisible: false, lastValueVisible: true, title: line.label,
+          crosshairMarkerVisible: false,
+          autoscaleInfoProvider: () => null,
+        })
+        s.setData(data)
+        overlaySeriesRef.current.push(s)
+      } catch {}
+    }
+  }, [overlayLines])
 
   // Detect dark mode
   const [isDark, setIsDark] = useState(false)
