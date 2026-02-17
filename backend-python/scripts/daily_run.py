@@ -37,11 +37,13 @@ def get_all_symbols():
         r = sb.table('watchlist').select('symbol').execute()
         return [row['symbol'] for row in r.data] if r.data else []
     SKIP = ('NIFTY', 'NIF100', 'NIF50', 'NEXT50', 'NEXT30')
+    SKIP_SUFFIXES = ('ETF', 'BEES', 'IETF', 'BETF')
+    SKIP_CONTAINS = ('LIQUID', 'GOLDETF', 'SILVRETF', 'SILVETF')
     symbols = []
     for f in sorted(os.listdir(eod2_dir)):
         if f.lower().endswith('.csv'):
             sym = os.path.splitext(f)[0].upper()
-            if any(sym.startswith(p) for p in SKIP) or ' ' in sym or '(' in sym:
+            if any(sym.startswith(p) for p in SKIP) or any(sym.endswith(p) for p in SKIP_SUFFIXES) or any(p in sym for p in SKIP_CONTAINS) or ' ' in sym or '(' in sym:
                 continue
             symbols.append(sym)
     return symbols

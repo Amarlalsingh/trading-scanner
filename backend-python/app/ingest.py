@@ -93,6 +93,8 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, l
 
     # Skip index/ETF files with special chars or known prefixes
     SKIP_PREFIXES = ('NIFTY', 'NIF100', 'NIF50', 'NEXT50', 'NEXT30')
+    SKIP_SUFFIXES = ('ETF', 'BEES', 'IETF', 'BETF')
+    SKIP_CONTAINS = ('LIQUID', 'GOLDETF', 'SILVRETF', 'SILVETF')
 
     if symbols:
         files = []
@@ -107,7 +109,7 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, l
         for f in sorted(os.listdir(eod2_dir)):
             if f.lower().endswith(".csv"):
                 sym = os.path.splitext(f)[0].upper()
-                if any(sym.startswith(p) for p in SKIP_PREFIXES) or ' ' in sym or '(' in sym:
+                if any(sym.startswith(p) for p in SKIP_PREFIXES) or any(sym.endswith(p) for p in SKIP_SUFFIXES) or any(p in sym for p in SKIP_CONTAINS) or ' ' in sym or '(' in sym:
                     continue
                 files.append((sym, os.path.join(eod2_dir, f)))
 
