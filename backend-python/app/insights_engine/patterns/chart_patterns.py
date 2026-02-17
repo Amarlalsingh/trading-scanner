@@ -785,7 +785,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
     # Combine: use major pivots as primary candidates, minor as fallback
     anchor_candidates = major_ph if len(major_ph) >= 2 else minor_ph
 
-    best = None
+    candidates = []
 
     for i in range(len(anchor_candidates)):
         idx0 = anchor_candidates[i]
@@ -846,23 +846,21 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             # Score: breakouts score highest, prefer higher first anchor (more significant)
             if distance_pct > 0:
-                score = 100 + h0 * 0.01 + touch_count  # breakout: prefer higher anchor
+                score = 100 + h0 * 0.01 + touch_count
             else:
                 closeness = 1.0 / (1.0 + abs(distance_pct))
                 score = closeness * 10 + touch_count
 
-            if best is None or score > best.get('score', 0):
-                # Drawing: just the two anchor points + extended to today
-                drawing = [
-                    {'date': _to_date(seg['ts'].iloc[idx0]), 'price': round(h0, 2)},
-                    {'date': _to_date(seg['ts'].iloc[idx1]), 'price': round(float(seg['high'].iloc[idx1]), 2)},
-                    {'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)},
-                ]
+            drawing = [
+                {'date': _to_date(seg['ts'].iloc[idx0]), 'price': round(h0, 2)},
+                {'date': _to_date(seg['ts'].iloc[idx1]), 'price': round(float(seg['high'].iloc[idx1]), 2)},
+                {'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)},
+            ]
 
-                best = {
+            candidates.append({
                     'touches': touch_count,
-                    'violations': violation_count,
                     'score': score,
+                    'idx0': idx0, 'idx1': idx1,
                     'result': {
                         'pattern': 'Descending Trendline',
                         'signal_type': 'BUY',
@@ -872,7 +870,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                         'risk_reward': rr,
                         'extra': {
                             'drawing_points': drawing,
-                            'breakout_line': drawing,  # the trendline IS the breakout line
+                            'breakout_line': drawing,
                             'breakout_date': _to_date(seg['ts'].iloc[-1]) if status == 'BREAKOUT' else None,
                             'status': status,
                             'distance_to_trendline_pct': round(distance_pct, 1),
@@ -881,9 +879,25 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                             'quality': _quality_score(rr, True, quality),
                         }
                     }
-                }
+                })
 
-    return best['result'] if best else None
+    if not candidates: return None
+    candidates.sort(key=lambda c: c['score'], reverse=True)
+
+    best = candidates[0]
+    results = [best['result']]
+
+    # Optional second trendline: shares one anchor with best, different other anchor
+    if len(candidates) > 1:
+        for c in candidates[1:]:
+            shares_anchor = c['idx0'] == best['idx0'] or c['idx1'] == best['idx1'] or \
+                            abs(c['idx0'] - best['idx1']) <= 3 or abs(c['idx1'] - best['idx0']) <= 3
+            different_line = abs(c['idx0'] - best['idx0']) > 10 or abs(c['idx1'] - best['idx1']) > 10
+            if shares_anchor and different_line and c['touches'] >= 3:
+                results.append(c['result'])
+                break
+
+    return results
 
 # ─── DETECTOR LISTS ─────────────────────────────────────
 
@@ -921,10 +935,15 @@ def scan_patterns(df: pd.DataFrame, symbol: str) -> List[Dict]:
     for detector in DAILY_DETECTORS:
         try:
             result = detector(df)
-            if result and result.get('risk_reward', 0) >= MIN_RR:
-                result['symbol'] = symbol
-                result['detected_on'] = _to_date(df['ts'].iloc[-1])
-                results.append(result)
+            if result is None:
+                continue
+            # Some detectors return a list (e.g., multiple trendlines)
+            items = result if isinstance(result, list) else [result]
+            for r in items:
+                if r and r.get('risk_reward', 0) >= MIN_RR:
+                    r['symbol'] = symbol
+                    r['detected_on'] = _to_date(df['ts'].iloc[-1])
+                    results.append(r)
         except Exception:
             continue
     results.sort(key=lambda r: r.get('extra', {}).get('quality', 0), reverse=True)
