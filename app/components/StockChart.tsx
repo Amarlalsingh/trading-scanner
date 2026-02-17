@@ -211,8 +211,43 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
   const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
   const [showPatterns, setShowPatterns] = useState(true)
+  const [showSR, setShowSR] = useState(false)
   const patternSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const overlaySeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+  const srSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+
+  // Fetch and draw S/R levels
+  useEffect(() => {
+    const chart = chartRef.current
+    const candles = candlesRef.current
+    // Remove old SR lines
+    srSeriesRef.current.forEach(s => { try { chart?.removeSeries(s) } catch {} })
+    srSeriesRef.current = []
+    if (!chart || !candles.length || !showSR) return
+
+    const fetchSR = async () => {
+      const { data } = await supabase.from('market_cache').select('data').eq('sector', `_sr_${symbol}`).limit(1)
+      if (!data?.[0]?.data) return
+      const levels = data[0].data as { price: number; type: string; strength: number }[]
+      const tail = candles.slice(-120)
+      for (const level of levels) {
+        try {
+          const lineData = tail.map((c: any) => ({ time: c.ts, value: level.price }))
+          const s = chart.addLineSeries({
+            color: level.type === 'support' ? '#22c55e44' : '#ef444444',
+            lineWidth: 1, lineStyle: LineStyle.Dotted,
+            priceLineVisible: false, lastValueVisible: true,
+            title: `${level.type === 'support' ? 'S' : 'R'} ${level.strength}x`,
+            crosshairMarkerVisible: false,
+            autoscaleInfoProvider: () => null,
+          })
+          s.setData(lineData)
+          srSeriesRef.current.push(s)
+        } catch {}
+      }
+    }
+    fetchSR()
+  }, [showSR, symbol, loading])
 
   // Draw/remove overlay lines (target, SL) when prop changes
   useEffect(() => {
@@ -480,6 +515,15 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
               : <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></>}
           </svg>
           Patterns
+        </button>
+        <button onClick={() => setShowSR(v => !v)} title="Toggle S/R Levels"
+          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            {showSR
+              ? <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
+              : <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></>}
+          </svg>
+          S/R
         </button>
       </div>
       <div className="flex-1 min-h-0 relative">

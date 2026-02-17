@@ -73,19 +73,45 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if crossings_below > 2:
             continue
 
-        # 5. Count bounces
+        # 5. Count bounces and track bounce heights for target calculation
         bounces = 0
+        bounce_pcts = []
+        in_bounce = False
+        bounce_low_ema = 0.0
+        bounce_high = 0.0
         for i in range(1, lookback - 1):
             lo = float(recent['low'].iloc[i])
             c = float(recent['close'].iloc[i])
+            hi = float(recent['high'].iloc[i])
             e = float(recent_ema.iloc[i])
             if e > 0 and lo <= e * 1.015 and c > e:
                 next_c = float(recent['close'].iloc[i + 1])
                 if next_c > c:
                     bounces += 1
+                    in_bounce = True
+                    bounce_low_ema = e
+                    bounce_high = hi
+            elif in_bounce and c > e:
+                bounce_high = max(bounce_high, hi)
+            elif in_bounce and c < e:
+                # Bounce ended
+                if bounce_low_ema > 0:
+                    pct = (bounce_high - bounce_low_ema) / bounce_low_ema * 100
+                    if pct > 1:
+                        bounce_pcts.append(round(pct, 1))
+                in_bounce = False
+        # Close last open bounce
+        if in_bounce and bounce_low_ema > 0:
+            bounce_high = max(bounce_high, float(recent['high'].iloc[-1]))
+            pct = (bounce_high - bounce_low_ema) / bounce_low_ema * 100
+            if pct > 1:
+                bounce_pcts.append(round(pct, 1))
 
         if bounces < 3:
             continue
+
+        # Target from median bounce height
+        median_bounce_pct = sorted(bounce_pcts)[len(bounce_pcts) // 2] if bounce_pcts else 10.0
 
         # Entry/Exit/Status
         c_prev = float(close.iloc[-2])
@@ -124,6 +150,8 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             'distance_pct': round((current - ema_val) / ema_val * 100, 1),
             'above_pct': round(above_pct, 0),
             'bounces': bounces,
+            'bounce_pcts': bounce_pcts,
+            'median_bounce_pct': median_bounce_pct,
             'ema_slope': round((ema_val - ema_20_ago) / ema_20_ago * 100, 1),
             'status': status,
         }
