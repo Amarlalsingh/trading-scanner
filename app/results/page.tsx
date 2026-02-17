@@ -15,20 +15,15 @@ export default function Results() {
   const [loading, setLoading] = useState(true)
   const [lastFetched, setLastFetched] = useState<string | null>(null)
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://trading-scanner-api.onrender.com'
-
   useEffect(() => { fetchResults() }, [])
 
   const fetchResults = async () => {
     setLoading(true)
     try {
-      // Try cached results first (fast), fall back to live BSE fetch
-      const res = await fetch(`${apiUrl}/api/results`)
-      if (res.ok) {
-        const data = await res.json()
-        setResults(data || [])
-        setLastFetched(new Date().toLocaleTimeString())
-      }
+      const { data } = await supabase.from('result_calendar')
+        .select('*').order('meeting_date')
+      setResults(data || [])
+      setLastFetched(new Date().toLocaleTimeString())
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }
