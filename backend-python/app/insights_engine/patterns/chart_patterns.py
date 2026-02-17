@@ -800,21 +800,21 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             slope = (h1 - h0) / (idx1 - idx0)
 
-            # Count candle highs within 1.5% of the line (tighter tolerance)
+            # Count candle highs within 2.5% of the line
             touch_count = 0
             touch_indices = []
             for k in range(idx0, len(seg) - 3):
                 tl_at_k = h0 + slope * (k - idx0)
                 hi = float(seg['high'].iloc[k])
-                if tl_at_k > 0 and hi > tl_at_k * 0.985 and hi <= tl_at_k * 1.01:
+                if tl_at_k > 0 and hi > tl_at_k * 0.975 and hi <= tl_at_k * 1.01:
                     touch_count += 1
                     touch_indices.append(k)
 
             if touch_count < 3: continue
 
-            # Check violations: closes above the line
+            # Check violations: closes above the line BEFORE the breakout zone (last 5 bars)
             violation_count = 0
-            for k in range(idx0, len(seg) - 3):
+            for k in range(idx0, len(seg) - 5):
                 tl_at_k = h0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
                 if float(seg['close'].iloc[k]) > tl_at_k * 1.01:
@@ -844,9 +844,12 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
-            # Score: prefer actionable lines (closest to current price) with enough touches
-            closeness = 1.0 / (1.0 + abs(distance_pct))  # closer to price = higher
-            score = closeness * 10 + touch_count
+            # Score: breakouts score highest, prefer higher first anchor (more significant)
+            if distance_pct > 0:
+                score = 100 + h0 * 0.01 + touch_count  # breakout: prefer higher anchor
+            else:
+                closeness = 1.0 / (1.0 + abs(distance_pct))
+                score = closeness * 10 + touch_count
 
             if best is None or score > best.get('score', 0):
                 # Drawing: just the two anchor points + extended to today
