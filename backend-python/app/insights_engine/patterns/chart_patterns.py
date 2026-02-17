@@ -591,7 +591,10 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         if cup_len < 20: continue
 
         depth = max(left_rim, right_rim) - cup_low
-        if depth < left_rim * 0.07 or depth > left_rim * 0.50: continue
+        if depth < left_rim * 0.12 or depth > left_rim * 0.60: continue
+
+        # Cup low must be meaningfully below BOTH rims
+        if cup_low > left_rim * 0.93 or cup_low > right_rim * 0.93: continue
 
         avg_range = _avg_bar_range(seg, left_rim_pos, right_rim_pos)
         if abs(left_rim - right_rim) > avg_range * 3: continue
@@ -602,6 +605,9 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         mid_avg = cup['close'].iloc[third:2 * third].mean()
         right_avg = cup['close'].iloc[2 * third:].mean()
         if mid_avg >= min(left_avg, right_avg): continue
+        # Mid section must dip at least 40% of cup depth below rims
+        rim_avg = min(left_avg, right_avg)
+        if (rim_avg - mid_avg) < depth * 0.25: continue
 
         if handle_len > cup_len // 2: continue
         handle_range = float(handle['close'].quantile(0.95) - handle['close'].quantile(0.05))
