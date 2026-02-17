@@ -271,6 +271,13 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
     if not patterns:
         return
 
+    # Clean old non-surfer signals for this symbol (surfers already cleaned above)
+    try:
+        sb = get_supabase_client()
+        sb.table('signals').delete().eq('symbol', symbol).not_('pattern', 'like', 'Surfer%').execute()
+    except Exception:
+        pass
+
     # Step 2: Compute indicator confirmations once (same for all patterns of same direction)
     buy_conf = compute_confirmations(df, 'BUY', symbol)
     sell_conf = compute_confirmations(df, 'SELL', symbol)

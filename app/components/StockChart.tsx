@@ -324,13 +324,23 @@ export default function StockChart({ symbol }: { symbol: string }) {
       if (chartRef.current !== chart) return
       if (sigs?.length) {
         const tail = candles.slice(-60)
-        const allDates = new Set(candles.map((c: any) => c.ts))
+        const allDates = candles.map((c: any) => c.ts)
+        const allDatesSet = new Set(allDates)
         patternSeriesRef.current = []
 
+        // Snap a date to nearest available candle date
+        const snapDate = (d: string) => {
+          const ds = d.slice(0, 10)
+          if (allDatesSet.has(ds)) return ds
+          // Find nearest candle date after this date
+          return allDates.find(cd => cd >= ds) || allDates[allDates.length - 1]
+        }
+
         const cleanPts = (raw: any[]) => raw
-          ?.filter((p: any) => p.date != null && p.price != null && allDates.has(p.date.slice(0, 10)))
+          ?.filter((p: any) => p.date != null && p.price != null)
+          .map((p: any) => ({ ...p, date: snapDate(p.date) }))
           .sort((a: any, b: any) => a.date.localeCompare(b.date))
-          .filter((p: any, i: number, arr: any[]) => !i || p.date.slice(0, 10) !== arr[i - 1].date.slice(0, 10))
+          .filter((p: any, i: number, arr: any[]) => !i || p.date !== arr[i - 1].date)
 
         const addPatternLine = (data: any[], opts: any) => {
           const l = chart.addLineSeries({ ...opts, priceLineVisible: false, lastValueVisible: false, visible: showPatterns,
