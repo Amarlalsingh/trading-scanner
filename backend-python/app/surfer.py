@@ -22,11 +22,12 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
     if len(df) < 55:
         return []
 
-    results = []
     close = df['close']
     high = df['high']
     low = df['low']
 
+    # Check EMAs from tightest to widest — only report the tightest one surfing
+    found_ema = None
     for ema_period, label, style in EMA_CONFIGS:
         ema = ta.trend.EMAIndicator(close, window=ema_period).ema_indicator()
         if ema.isna().iloc[-1]:
@@ -38,18 +39,31 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         recent = df.iloc[-lookback:]
         recent_ema = ema.iloc[-lookback:]
 
-        # 1. EMA must be rising (positive slope over last 20 candles)
+        # 1. EMA must be rising
         ema_20_ago = float(ema.iloc[-min(20, len(df))])
         if ema_val <= ema_20_ago:
-            continue  # flat or falling EMA — not surfing
+            continue
 
         # 2. Price above EMA for 75%+ of lookback
-        above_count = int((recent['close'] > recent_ema).sum())
+        above_mask = recent['close'] > recent_ema
+        above_count = int(above_mask.sum())
         above_pct = above_count / lookback * 100
         if above_pct < 75:
             continue
 
-        # 3. Max 2 crossings below EMA (true surfers don't keep crossing)
+        # 3. Max consecutive candles below EMA: reject if 5+ in a row
+        max_consec_below = 0
+        consec = 0
+        for v in above_mask:
+            if not v:
+                consec += 1
+                max_consec_below = max(max_consec_below, consec)
+            else:
+                consec = 0
+        if max_consec_below >= 5:
+            continue
+
+        # 4. Max crossings below EMA
         crossings_below = 0
         for i in range(1, lookback):
             prev_above = float(recent['close'].iloc[i-1]) > float(recent_ema.iloc[i-1])
@@ -59,7 +73,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if crossings_below > 2:
             continue
 
-        # 3. Count bounces: low within 1.5% of EMA, closed above, next candle up
+        # 5. Count bounces
         bounces = 0
         for i in range(1, lookback - 1):
             lo = float(recent['low'].iloc[i])
@@ -73,7 +87,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if bounces < 3:
             continue
 
-        # Entry signal: yesterday retested EMA, today confirmed bounce
+        # Entry/Exit/Status
         c_prev = float(close.iloc[-2])
         lo_prev = float(low.iloc[-2])
         h_prev = float(high.iloc[-2])
@@ -83,14 +97,11 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
 
         near_ema = abs(current - ema_val) / ema_val < 0.015 and current > ema_val
 
-        # Exit signal
         c1 = float(close.iloc[-2])
-        c2 = current
         h1 = float(high.iloc[-2])
         h2 = float(high.iloc[-1])
         e1 = float(ema.iloc[-2])
-        e2 = ema_val
-        exit_signal = c1 < e1 and c2 < e2 and h2 < h1
+        exit_signal = c1 < e1 and current < ema_val and h2 < h1
 
         if exit_signal:
             status = 'EXIT'
@@ -103,7 +114,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         else:
             status = 'CAUTION'
 
-        results.append({
+        found_ema = {
             'symbol': symbol,
             'ema': label,
             'style': style,
@@ -115,6 +126,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             'bounces': bounces,
             'ema_slope': round((ema_val - ema_20_ago) / ema_20_ago * 100, 1),
             'status': status,
-        })
+        }
+        break  # Only report tightest EMA being surfed
 
-    return results
+    return [found_ema] if found_ema else []

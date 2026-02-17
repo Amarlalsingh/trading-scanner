@@ -720,8 +720,8 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             continue  # skip — price broke down, not a valid cup & handle
 
         if breakout_date:
-            # Verify breakout is still valid (price didn't fall back below rims)
-            if current < min_rim * 0.95:
+            # Verify breakout is still valid (price didn't fall back below trendline)
+            if current < tl_now * 0.97:
                 status = 'FORMING'  # false breakout, fell back
                 breakout_date = None
             else:
