@@ -859,6 +859,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             candidates.append({
                     'touches': touch_count,
+                    'violations': violation_count,
                     'score': score,
                     'idx0': idx0, 'idx1': idx1,
                     'result': {
@@ -887,15 +888,19 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
     best = candidates[0]
     results = [best['result']]
 
-    # Optional second trendline: shares one anchor with best, different other anchor
+    # Optional second trendline: shares one anchor with best, different other anchor, cleanest
     if len(candidates) > 1:
+        second_candidates = []
         for c in candidates[1:]:
             shares_anchor = c['idx0'] == best['idx0'] or c['idx1'] == best['idx1'] or \
                             abs(c['idx0'] - best['idx1']) <= 3 or abs(c['idx1'] - best['idx0']) <= 3
             different_line = abs(c['idx0'] - best['idx0']) > 10 or abs(c['idx1'] - best['idx1']) > 10
             if shares_anchor and different_line and c['touches'] >= 3:
-                results.append(c['result'])
-                break
+                second_candidates.append(c)
+        if second_candidates:
+            # Pick cleanest (fewest violations), then most touches
+            second_candidates.sort(key=lambda c: (c.get('violations', 0), -c['touches']))
+            results.append(second_candidates[0]['result'])
 
     return results
 
