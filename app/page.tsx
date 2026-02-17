@@ -440,33 +440,56 @@ export default function Dashboard() {
               <StockChart symbol={selected} />
             </div>
 
-            {/* Signal details */}
+            {/* Signal details — clickable expandable cards */}
             {signals.length > 0 && (
-              <div className="border-t border-gray-200 dark:border-gray-800 px-4 py-3 bg-white dark:bg-gray-900/50">
-                <div className="flex gap-6 text-sm overflow-x-auto">
+              <div className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50 max-h-[40vh] overflow-y-auto">
+                <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-800">
                   {signals.map((sig, i) => (
-                    <div key={i} className="flex-shrink-0 flex items-center gap-3">
-                      <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-                        sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
-                      }`}>{sig.signal_type}</span>
-                      <span className="text-gray-400">{sig.pattern}</span>
-                      {sig.drawing?.status && (
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
-                          sig.drawing.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
-                          'bg-gray-700 text-gray-400'
-                        }`}>{sig.drawing.status.replace('_', ' ')}</span>
-                      )}
-                      {sig.buy_price && <span className="text-gray-300">Entry ₹{sig.buy_price}</span>}
-                      {sig.target_price && <span className="text-bull">Target ₹{sig.target_price}</span>}
-                      {sig.stop_loss && <span className="text-bear">SL ₹{sig.stop_loss}</span>}
-                      {sig.risk_reward && <span className="text-gray-500">R:R {sig.risk_reward.toFixed(1)}</span>}
-                      {sig.drawing?.distance_pct != null && (
-                        <span className="text-gray-500 text-xs">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}% from line</span>
-                      )}
-                      <span className="text-gray-400 dark:text-gray-600 text-xs">{sig.detected_on}</span>
-                    </div>
+                    <details key={i} className="group">
+                      <summary className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
+                        <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
+                          sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
+                        }`}>{sig.signal_type}</span>
+                        <span className="text-gray-300 font-medium">{sig.pattern}</span>
+                        {sig.drawing?.status && (
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
+                            sig.drawing.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
+                            'bg-gray-700 text-gray-400'
+                          }`}>{sig.drawing.status.replace(/_/g, ' ')}</span>
+                        )}
+                        {sig.risk_reward && <span className="text-gray-500 text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
+                        <span className="text-gray-600 text-xs group-open:rotate-180 transition">▼</span>
+                      </summary>
+                      <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        {sig.buy_price && <div><span className="text-gray-500">Entry</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
+                        {sig.target_price && <div><span className="text-gray-500">Target</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
+                        {sig.stop_loss && <div><span className="text-gray-500">Stop Loss</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
+                        {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
+                        {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span></div>}
+                        <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
+                      </div>
+                    </details>
                   ))}
+                  {/* Fundamentals section */}
+                  {selectedStock?.fundamental_score != null && selectedStock.fundamental_score > 0 && (
+                    <details className="group">
+                      <summary className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
+                        <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
+                          selectedStock.fundamental_score >= 4 ? 'bg-bull/20 text-bull' :
+                          selectedStock.fundamental_score >= 2 ? 'bg-yellow-500/20 text-yellow-400' :
+                          'bg-gray-700 text-gray-400'
+                        }`}>F{selectedStock.fundamental_score}</span>
+                        <span className="text-gray-300 font-medium">Fundamentals</span>
+                        {selectedStock.pe_ratio && <span className="text-gray-500 text-xs ml-auto">PE {selectedStock.pe_ratio}</span>}
+                        <span className="text-gray-600 text-xs group-open:rotate-180 transition">▼</span>
+                      </summary>
+                      <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        {selectedStock.market_cap && <div><span className="text-gray-500">Market Cap</span><br/><span className="font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span></div>}
+                        {selectedStock.pe_ratio && <div><span className="text-gray-500">PE Ratio</span><br/><span className="font-mono">{selectedStock.pe_ratio}</span></div>}
+                      </div>
+                    </details>
+                  )}
                 </div>
               </div>
             )}
