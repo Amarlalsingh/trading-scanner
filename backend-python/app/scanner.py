@@ -23,7 +23,7 @@ def to_weekly(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') -> Dict:
-    """Check RSI, EMA alignment, volume, and delivery for a given signal direction."""
+    """Check RSI, EMA alignment, volume, delivery, and trend template."""
     conf = {}
 
     # RSI
@@ -32,6 +32,7 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
         if not pd.isna(rsi):
             conf['rsi'] = round(float(rsi), 1)
             conf['rsi_supportive'] = bool(rsi < 45) if signal_type == 'BUY' else bool(rsi > 55)
+            conf['rsi_not_overbought'] = bool(rsi < 75)
 
     # EMA alignment (price vs 20 EMA)
     if len(df) >= 20:
@@ -41,7 +42,7 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
             conf['ema20'] = round(float(ema20), 2)
             conf['ema_aligned'] = bool(price > ema20) if signal_type == 'BUY' else bool(price < ema20)
 
-    # Volume confirmation (latest vs 20-day avg)
+    # Volume: latest vs 20-day avg
     if len(df) >= 20:
         avg_vol = float(df['volume'].iloc[-20:].mean())
         latest_vol = float(df['volume'].iloc[-1])
@@ -49,6 +50,13 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
             ratio = round(latest_vol / avg_vol, 2)
             conf['volume_ratio'] = ratio
             conf['volume_strong'] = bool(ratio > 1.3)
+
+        # Stage-aware volume: is volume declining during consolidation (last 20 days)?
+        if len(df) >= 40:
+            vol_first_half = float(df['volume'].iloc[-40:-20].mean())
+            vol_second_half = float(df['volume'].iloc[-20:].mean())
+            if vol_first_half > 0:
+                conf['volume_declining'] = bool(vol_second_half < vol_first_half * 0.85)
 
     # Delivery % from NSE data
     if symbol:
@@ -62,26 +70,59 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
         except Exception:
             pass
 
+    # Trend template (Minervini SEPA)
+    if len(df) >= 200:
+        from .momentum import check_trend_template
+        template = check_trend_template(df)
+        conf['trend_template_score'] = template['passed_count']
+        conf['trend_template_passes'] = template['passes']
+
     return conf
 
 
-def compute_confidence(pattern_quality: float, rr: float, confirmations: Dict) -> float:
-    """Confidence 0-1. Pattern quality is base, confirmations add bonuses."""
-    # Base: pattern quality (0-1) contributes 50%
-    score = pattern_quality * 0.5
+def compute_confidence(pattern_quality: float, rr: float, confirmations: Dict, status: str = '', has_confluence: bool = False) -> float:
+    """Confidence 0-1 based on stage-aware volume, confluence, pattern quality, and trend template.
+    
+    Weights:
+    - Stage-aware volume (30%): breakout needs spike, forming needs declining volume
+    - Confluence bonus (25%): pattern + surfer agreeing
+    - Pattern quality/tightness (25%): from pattern detector
+    - Trend template bonus (15%): Minervini SEPA criteria
+    - RSI penalty (5%): overbought = less attractive
+    
+    R:R used as minimum filter only (reject < 1.5), not as ranking factor.
+    """
+    score = 0.0
 
-    # R:R contributes up to 20%
-    score += min(rr / 5.0, 0.2)
+    # 1. Stage-aware volume (30%)
+    is_breakout = status in ('BREAKOUT', 'BREAKOUT_WEAK')
+    if is_breakout:
+        # Breakout: want volume spike
+        vol_ratio = confirmations.get('volume_ratio', 1.0)
+        score += min(vol_ratio / 2.5, 1.0) * 0.30
+    else:
+        # Forming/Near breakout: want declining volume (supply drying up)
+        if confirmations.get('volume_declining'):
+            score += 0.30
+        elif confirmations.get('volume_ratio', 1.0) < 1.0:
+            score += 0.20  # below average volume is OK
+        else:
+            score += 0.10  # high volume during consolidation is less ideal
 
-    # Each confirmation adds up to 10%
-    if confirmations.get('rsi_supportive'):
-        score += 0.1
-    if confirmations.get('ema_aligned'):
-        score += 0.1
-    if confirmations.get('volume_strong'):
-        score += 0.1
-    if confirmations.get('delivery_strong'):
-        score += 0.1
+    # 2. Confluence bonus (25%)
+    if has_confluence:
+        score += 0.25
+    
+    # 3. Pattern quality (25%)
+    score += pattern_quality * 0.25
+
+    # 4. Trend template bonus (15%)
+    template_score = confirmations.get('trend_template_score', 0)
+    score += min(template_score / 7.0, 1.0) * 0.15
+
+    # 5. RSI penalty (5%): not overbought = +5%
+    if confirmations.get('rsi_not_overbought', True):
+        score += 0.05
 
     return round(min(score, 1.0), 3)
 
@@ -234,14 +275,20 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
     buy_conf = compute_confirmations(df, 'BUY', symbol)
     sell_conf = compute_confirmations(df, 'SELL', symbol)
 
+    # Detect confluence: has both pattern and surfer signals?
+    has_pattern = any(not p.get('pattern', '').startswith('Surfer') for p in patterns)
+    has_surfer = any(p.get('pattern', '').startswith('Surfer') for p in patterns)
+    has_confluence = has_pattern and has_surfer
+
     # Step 3: Enrich each pattern and store
     count = 0
     for pat in patterns:
         conf = buy_conf if pat['signal_type'] == 'BUY' else sell_conf
         quality = pat.get('extra', {}).get('quality', 0.5)
         rr = pat.get('risk_reward', 0)
+        status = pat.get('extra', {}).get('status', '')
 
-        confidence = compute_confidence(quality, rr, conf)
+        confidence = compute_confidence(quality, rr, conf, status=status, has_confluence=has_confluence)
 
         signal = {
             'symbol': symbol,

@@ -14,7 +14,9 @@ interface StockRow {
   price: number | null
   change_pct: number | null
   status: string | null
+  surfer_status: string | null
   is_surfer: boolean
+  urgency: number
 }
 
 interface SignalDetail {
@@ -181,31 +183,43 @@ export default function Dashboard() {
       .order('confidence', { ascending: false })
       .limit(symbols.length * 3)
 
-    const sigMap = new Map<string, any>()
+    const patternMap = new Map<string, any>()
+    const surferMap = new Map<string, any>()
     for (const s of signals || []) {
-      if (!sigMap.has(s.symbol)) sigMap.set(s.symbol, s)
-      // Also track if stock has surfer signal
-      if (s.pattern?.startsWith('Surfer') && !sigMap.has(s.symbol + '_surfer')) {
-        sigMap.set(s.symbol + '_surfer', s)
+      if (s.pattern?.startsWith('Surfer')) {
+        if (!surferMap.has(s.symbol)) surferMap.set(s.symbol, s)
+      } else {
+        if (!patternMap.has(s.symbol)) patternMap.set(s.symbol, s)
       }
     }
+
+    const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'ENTRY': 4, 'NEAR_BREAKOUT': 3, 'NEAR_EMA': 3, 'BREAKOUT_WEAK': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 5 }
 
     const rows: StockRow[] = []
     bySymbol.forEach((cndls, sym) => {
       const latest = cndls[0]
       const prev = cndls[1]
       const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
-      const sig: any = sigMap.get(sym)
-      const surfer: any = sigMap.get(sym + '_surfer')
+      const pat: any = patternMap.get(sym)
+      const surf: any = surferMap.get(sym)
+      const primary = pat || surf
+      const patStatus = pat?.drawing?.status ?? null
+      const surfStatus = surf?.drawing?.status ?? null
+      // Urgency = max of pattern + surfer urgency, +1 confluence bonus if both exist
+      const pu = URGENCY[patStatus || ''] || 0
+      const su = URGENCY[surfStatus || ''] || 0
+      const confluence = (pat && surf) ? 1 : 0
       rows.push({
         symbol: sym,
-        score: sig?.confidence ?? null,
-        signal: sig?.signal_type ?? null,
-        insight_code: sig?.pattern ?? null,
+        score: primary?.confidence ?? null,
+        signal: primary?.signal_type ?? null,
+        insight_code: primary?.pattern ?? null,
         price: latest?.close ?? null,
         change_pct: change ? Math.round(change * 100) / 100 : null,
-        status: sig?.drawing?.status ?? null,
-        is_surfer: !!surfer,
+        status: patStatus,
+        surfer_status: surfStatus,
+        is_surfer: !!surf,
+        urgency: Math.max(pu, su) + confluence,
       })
     })
     return rows
@@ -228,15 +242,11 @@ export default function Dashboard() {
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
-  const STATUS_ORDER: Record<string, number> = { 'BREAKOUT': 5, 'BREAKOUT_WEAK': 4, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 1 }
-
   const sortFn = (a: StockRow, b: StockRow) => {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
     if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
-    // Default: status first, then score
-    const sa = STATUS_ORDER[a.status || ''] || 0
-    const sb = STATUS_ORDER[b.status || ''] || 0
-    if (sa !== sb) return sb - sa
+    // Default: urgency first, then confidence
+    if (a.urgency !== b.urgency) return b.urgency - a.urgency
     return (b.score ?? -999) - (a.score ?? -999)
   }
 
@@ -298,7 +308,7 @@ export default function Dashboard() {
             </select>
           </div>
           <div className="flex gap-1">
-            {([['score', 'Status'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
+            {([['score', 'Urgency'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
               <button key={k} onClick={() => setSortBy(k as any)}
                 className={`flex-1 text-[10px] py-0.5 rounded transition ${sortBy === k ? 'bg-gray-700 text-white' : 'text-gray-400 dark:text-gray-600 hover:text-gray-400'}`}>
                 {label}
@@ -355,8 +365,17 @@ export default function Dashboard() {
                     <span className={`px-2 py-0.5 rounded text-xs font-bold ${
                       selectedStock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
                       selectedStock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
+                      selectedStock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-500/20 text-yellow-400' :
                       'bg-gray-700 text-gray-400'
-                    }`}>{selectedStock.status.replace('_', ' ')}</span>
+                    }`}>{selectedStock.status.replace(/_/g, ' ')}</span>
+                  )}
+                  {selectedStock.surfer_status && (
+                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                      selectedStock.surfer_status === 'ENTRY' ? 'bg-bull/20 text-bull' :
+                      selectedStock.surfer_status === 'EXIT' ? 'bg-bear/20 text-bear' :
+                      selectedStock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-500/20 text-yellow-400' :
+                      'bg-blue-500/20 text-blue-400'
+                    }`}>{selectedStock.surfer_status === 'SURFING' ? '🏄 Surfing' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>
                   )}
                 </>
               )}
@@ -443,12 +462,25 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         </div>
       </div>
 
-      {stock.status && (
-        <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold flex-shrink-0 ${
-          stock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
-          stock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
-          'bg-gray-700/50 text-gray-500'
-        }`}>{stock.status === 'NEAR_BREAKOUT' ? 'NEAR BREAKOUT' : stock.status === 'BREAKOUT' ? 'BREAKOUT' : 'FORMING'}</span>
+      {(stock.status || stock.surfer_status) && (
+        <div className="flex flex-col gap-0.5 flex-shrink-0 items-end">
+          {stock.status && (
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+              stock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
+              stock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
+              stock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-500/20 text-yellow-400' :
+              'bg-gray-700/50 text-gray-500'
+            }`}>{stock.status.replace(/_/g, ' ')}</span>
+          )}
+          {stock.surfer_status && (
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+              stock.surfer_status === 'ENTRY' ? 'bg-bull/20 text-bull' :
+              stock.surfer_status === 'EXIT' ? 'bg-bear/20 text-bear' :
+              stock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-500/20 text-yellow-400' :
+              'bg-blue-500/20 text-blue-400'
+            }`}>{stock.surfer_status === 'SURFING' ? '🏄' : stock.surfer_status}</span>
+          )}
+        </div>
       )}
     </div>
   )
