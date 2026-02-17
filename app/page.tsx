@@ -85,6 +85,36 @@ export default function Dashboard() {
 
   useEffect(() => { fetchStocks() }, [])
 
+  // Live prices from Yahoo Finance during market hours
+  useEffect(() => {
+    if (!watchlist.loaded || !watchlist.list.length) return
+    const fetchLivePrices = async () => {
+      const now = new Date()
+      const h = now.getHours(), m = now.getMinutes()
+      const mins = h * 60 + m
+      const day = now.getDay()
+      if (day === 0 || day === 6 || mins < 555 || mins > 990) return
+
+      try {
+        const syms = watchlist.list.map(s => s + '.NS').join(',')
+        const res = await fetch(`/api/quotes?symbols=${syms}`)
+        if (!res.ok) return
+        const quotes: { symbol: string; price: number; change_pct: number | null }[] = await res.json()
+        if (!quotes.length) return
+
+        setStocks(prev => prev.map(s => {
+          const q = quotes.find(q => q.symbol === s.symbol)
+          if (!q || !q.price) return s
+          return { ...s, price: q.price, change_pct: q.change_pct ?? s.change_pct }
+        }))
+      } catch {}
+    }
+
+    fetchLivePrices()
+    const interval = setInterval(fetchLivePrices, 5 * 60 * 1000) // every 5 min
+    return () => clearInterval(interval)
+  }, [watchlist.loaded, watchlist.list])
+
   useEffect(() => {
     if (selected) fetchSignals(selected)
   }, [selected])

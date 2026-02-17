@@ -33,6 +33,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <LoginButton />
             </div>
           </nav>
+          <script dangerouslySetInnerHTML={{ __html: `
+            fetch('https://trading-scanner-api.onrender.com/').catch(()=>{});
+          `}} />
           {children}
         </AuthProvider>
       </body>
