@@ -228,7 +228,7 @@ export default function Dashboard() {
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
-  const STATUS_ORDER: Record<string, number> = { 'BREAKOUT': 3, 'NEAR_BREAKOUT': 2, 'FORMING': 1 }
+  const STATUS_ORDER: Record<string, number> = { 'BREAKOUT': 5, 'BREAKOUT_WEAK': 4, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 1 }
 
   const sortFn = (a: StockRow, b: StockRow) => {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
