@@ -16,6 +16,8 @@ export async function GET(req: Request) {
       price: q.regularMarketPrice,
       change_pct: q.regularMarketChangePercent ? Math.round(q.regularMarketChangePercent * 100) / 100 : null,
       volume: q.regularMarketVolume,
+      market_cap: q.marketCap || null,
+      pe_ratio: q.trailingPE ? Math.round(q.trailingPE * 100) / 100 : null,
     }))
     return NextResponse.json(quotes)
   } catch {

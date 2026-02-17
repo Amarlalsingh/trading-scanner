@@ -17,6 +17,8 @@ interface StockRow {
   surfer_status: string | null
   is_surfer: boolean
   urgency: number
+  market_cap: number | null
+  pe_ratio: number | null
 }
 
 interface SignalDetail {
@@ -223,6 +225,13 @@ export default function Dashboard() {
       }
     }
 
+    const { data: fundData } = await supabase.from('fundamentals')
+      .select('symbol, market_cap, pe_ratio')
+      .in('symbol', symbols)
+
+    const fundMap = new Map<string, any>()
+    for (const f of fundData || []) fundMap.set(f.symbol, f)
+
     const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'ENTRY': 4, 'NEAR_BREAKOUT': 3, 'NEAR_EMA': 3, 'BREAKOUT_WEAK': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 5 }
 
     const rows: StockRow[] = []
@@ -239,6 +248,7 @@ export default function Dashboard() {
       const pu = URGENCY[patStatus || ''] || 0
       const su = URGENCY[surfStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
+      const fund = fundMap.get(sym)
       rows.push({
         symbol: sym,
         score: primary?.confidence ?? null,
@@ -250,6 +260,8 @@ export default function Dashboard() {
         surfer_status: surfStatus,
         is_surfer: !!surf,
         urgency: Math.max(pu, su) + confluence,
+        market_cap: fund?.market_cap ?? null,
+        pe_ratio: fund?.pe_ratio ?? null,
       })
     })
     return rows
@@ -268,7 +280,11 @@ export default function Dashboard() {
       if (filter === 'BUY') return s.signal === 'BUY'
       if (filter === 'SELL') return s.signal === 'SELL'
       if (filter === 'SURFERS') return s.is_surfer
-      return s.signal !== null // ALL = stocks with any signal
+      // ALL = stocks with signal + fundamental filter (pass through if data missing)
+      if (s.signal === null) return false
+      const mcapOk = s.market_cap === null || s.market_cap >= 2_000_000_000 // 200 Cr
+      const peOk = s.pe_ratio === null || s.pe_ratio > 0
+      return mcapOk && peOk
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 

@@ -89,3 +89,4 @@ jobs:
         run: |
           python scripts/daily_run.py --skip-eod2-sync
           python scripts/refresh_market.py
+          python scripts/refresh_fundamentals_yf.py
