@@ -19,6 +19,7 @@ interface StockRow {
   urgency: number
   market_cap: number | null
   pe_ratio: number | null
+  fundamental_score: number | null
 }
 
 interface SignalDetail {
@@ -226,7 +227,7 @@ export default function Dashboard() {
     }
 
     const { data: fundData } = await supabase.from('fundamentals')
-      .select('symbol, market_cap, pe_ratio')
+      .select('symbol, market_cap, pe_ratio, fundamental_score')
       .in('symbol', symbols)
 
     const fundMap = new Map<string, any>()
@@ -262,6 +263,7 @@ export default function Dashboard() {
         urgency: Math.max(pu, su) + confluence,
         market_cap: fund?.market_cap ?? null,
         pe_ratio: fund?.pe_ratio ?? null,
+        fundamental_score: fund?.fundamental_score ?? null,
       })
     })
     return rows
@@ -509,6 +511,11 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
             <span className={stock.change_pct >= 0 ? 'text-bull/70' : 'text-bear/70'}>
               {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
             </span>
+          )}
+          {stock.fundamental_score != null && stock.fundamental_score > 0 && (
+            <span className={`text-[9px] font-bold ${
+              stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-gray-500'
+            }`}>F{stock.fundamental_score}</span>
           )}
         </div>
       </div>
