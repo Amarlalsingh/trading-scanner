@@ -41,3 +41,16 @@ Python FastAPI backend for the Trading Scanner system.
 docker build -t trading-scanner-backend .
 docker run -p 8000:8000 --env-file .env trading-scanner-backend
 ```
+
+## TODO: Split Adjustment in Ingestion
+
+EOD2 CSVs are NOT retroactively split-adjusted. Stocks like TMPV show pre-split prices (1179) 
+instead of adjusted (~706). This breaks weekly trendline detection spanning pre/post split periods.
+
+Fix needed in `ingest.py`:
+1. During `ingest_symbol`, detect splits (>30% single-day close drop)
+2. Calculate split ratio from common ratios (2:1, 3:1, 5:3, etc.)
+3. Adjust all prior rows (open/high/low/close ÷ ratio, volume × ratio) before upserting
+4. The scanner's in-memory adjustment in `run_scanner_for_symbol` can then be removed
+
+Affected stocks: Any stock that split after its initial ingestion (TMPV, DELPHIFX, etc.)
