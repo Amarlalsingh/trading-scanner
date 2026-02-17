@@ -320,7 +320,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
       // Pattern lines
       const { data: sigs } = await supabase.from('signals')
         .select('drawing, signal_type, buy_price, stop_loss, target_price, confidence')
-        .eq('symbol', symbol).order('confidence', { ascending: false }).limit(1)
+        .eq('symbol', symbol).order('confidence', { ascending: false }).limit(5)
       if (chartRef.current !== chart) return
       if (sigs?.length) {
         const tail = candles.slice(-60)
