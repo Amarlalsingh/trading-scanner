@@ -91,12 +91,22 @@ export default function Dashboard() {
   const getSignalSymbols = async () => {
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
 
-    const { data } = await supabase.from('signals')
-      .select('symbol, signal_type')
-      .gte('detected_on', since)
-
+    // Fetch only distinct symbols with signals — much fewer rows than all signal records
     const symbols = new Map<string, string>()
-    for (const r of data || []) if (!symbols.has(r.symbol)) symbols.set(r.symbol, r.signal_type)
+    let from = 0
+    const PAGE = 1000
+    while (true) {
+      const { data } = await supabase.from('signals')
+        .select('symbol, signal_type')
+        .gte('detected_on', since)
+        .order('symbol')
+        .range(from, from + PAGE - 1)
+      if (!data?.length) break
+      for (const r of data) if (!symbols.has(r.symbol)) symbols.set(r.symbol, r.signal_type)
+      if (data.length < PAGE) break
+      from += PAGE
+    }
+    console.log(`getSignalSymbols: ${symbols.size} unique symbols from ${from + (symbols.size > 0 ? 1 : 0)} rows`)
     return symbols
   }
 
@@ -105,9 +115,13 @@ export default function Dashboard() {
       const { data: wl } = await supabase.from('watchlist').select('symbol')
       const wlSymbols = wl?.map(r => r.symbol) || []
       if (wlSymbols.length) {
-        const rows = await fetchStockRows(wlSymbols)
-        setStocks(rows)
-        if (rows.length && !selected) setSelected(rows[0].symbol)
+        const allRows: StockRow[] = []
+        for (let i = 0; i < wlSymbols.length; i += 50) {
+          const rows = await fetchStockRows(wlSymbols.slice(i, i + 50))
+          allRows.push(...rows)
+        }
+        setStocks(allRows)
+        if (allRows.length && !selected) setSelected(allRows[0].symbol)
       }
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
@@ -127,13 +141,17 @@ export default function Dashboard() {
     try {
       const signalMap = await getSignalSymbols()
       const newSyms = Array.from(signalMap.keys()).filter(s => !stocks.find(st => st.symbol === s))
+      console.log(`loadSignalStocks: ${signalMap.size} signal symbols, ${newSyms.length} new (not in current ${stocks.length} stocks)`)
       if (newSyms.length) {
-        const rows = await fetchStockRows(newSyms)
-        // Only keep rows that actually have a signal from the map
-        for (const row of rows) {
-          if (!row.signal) row.signal = signalMap.get(row.symbol) ?? null
+        const allRows: StockRow[] = []
+        for (let i = 0; i < newSyms.length; i += 50) {
+          const rows = await fetchStockRows(newSyms.slice(i, i + 50))
+          for (const row of rows) {
+            if (!row.signal) row.signal = signalMap.get(row.symbol) ?? null
+          }
+          allRows.push(...rows.filter(r => r.signal))
         }
-        setStocks(prev => [...prev, ...rows.filter(r => r.signal)])
+        setStocks(prev => [...prev, ...allRows])
       }
       setSignalStocksLoaded(true)
     } catch (e) { console.error(e) }
