@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { supabase } from '../lib/supabase'
 import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number }
@@ -12,13 +13,22 @@ export default function Market() {
   const [tab, setTab] = useState<'sectors' | 'strength'>('sectors')
   const [loading, setLoading] = useState(true)
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://trading-scanner-api.onrender.com'
-
   useEffect(() => {
-    Promise.all([
-      fetch(`${apiUrl}/api/sectors`).then(r => r.json()).catch(() => []),
-      fetch(`${apiUrl}/api/strength`).then(r => r.json()).catch(() => []),
-    ]).then(([s, st]) => { setSectors(s); setStocks(st) }).finally(() => setLoading(false))
+    const load = async () => {
+      try {
+        const { data } = await supabase.from('market_cache').select('sector, data').order('sector')
+        if (data) {
+          const sectorRows = data.filter(r => !r.sector.startsWith('_rs_')).map(r => r.data as Sector)
+          const strengthRows = data.filter(r => r.sector.startsWith('_rs_')).map(r => r.data as StockRS)
+          sectorRows.sort((a, b) => b.avg_weekly - a.avg_weekly)
+          strengthRows.sort((a, b) => b.rs - a.rs)
+          setSectors(sectorRows)
+          setStocks(strengthRows)
+        }
+      } catch (e) { console.error(e) }
+      finally { setLoading(false) }
+    }
+    load()
   }, [])
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
