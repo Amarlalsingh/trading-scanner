@@ -411,7 +411,7 @@ export default function StockChart({ symbol }: { symbol: string }) {
 
   return (
     <div className="relative w-full h-full flex flex-col">
-      <div className="flex items-center gap-3 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0 flex-wrap">
+      <div className="flex items-center gap-2 sm:gap-3 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0 overflow-x-auto scrollbar-hide">
         <div className="flex gap-0.5 text-[11px]">
           {(['1W', '1M', '3M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
             <button key={h} onClick={() => setHorizon(h)}
