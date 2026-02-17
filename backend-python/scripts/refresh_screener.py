@@ -69,29 +69,49 @@ def fetch_screener(symbol: str, client: httpx.Client) -> dict | None:
             # Latest quarter OPM
             if 'opm %' in rows_dict:
                 opm_row = rows_dict['opm %']
-                # Last 4 quarters OPM
-                opms = [_parse_pct(opm_row.iloc[i]) for i in range(-4, 0) if i + len(opm_row) >= 0]
+                opms = [_parse_pct(opm_row.iloc[i]) for i in range(1, len(opm_row))]
                 opms = [o for o in opms if o != 0]
-                if opms:
+                if len(opms) >= 4:
                     result['opm_latest'] = opms[-1]
-                    result['opm_expanding'] = len(opms) >= 2 and opms[-1] > opms[0]
+                    # Non-declining: last 4 quarters all >= the one before
+                    recent_4 = opms[-4:]
+                    result['opm_expanding'] = all(recent_4[i] >= recent_4[i-1] - 1 for i in range(1, len(recent_4)))
 
-            # Latest quarter sales and profit
+            # YoY quarterly sales growth: compare each of last 4 quarters to same quarter last year
             if 'sales +' in rows_dict or 'sales' in rows_dict:
                 sales_key = 'sales +' if 'sales +' in rows_dict else 'sales'
                 sales_row = rows_dict[sales_key]
-                sales_vals = [_parse_num(sales_row.iloc[i]) for i in range(-4, 0) if i + len(sales_row) >= 0]
+                sales_vals = [_parse_num(sales_row.iloc[i]) for i in range(1, len(sales_row))]
                 sales_vals = [s for s in sales_vals if s > 0]
+                if len(sales_vals) >= 8:
+                    # Last 4 quarters YoY growth
+                    yoy_growths = []
+                    for i in range(-4, 0):
+                        curr = sales_vals[i]
+                        prev_year = sales_vals[i - 4] if abs(i - 4) <= len(sales_vals) else 0
+                        if prev_year > 0:
+                            yoy_growths.append(round((curr - prev_year) / prev_year * 100, 1))
+                    result['sales_yoy_quarters'] = yoy_growths
+                    result['sales_consistent'] = len(yoy_growths) >= 3 and all(g > 10 for g in yoy_growths)
                 if len(sales_vals) >= 2:
                     result['sales_qoq_growth'] = round((sales_vals[-1] - sales_vals[-2]) / sales_vals[-2] * 100, 1)
 
+            # YoY quarterly profit growth
             if 'net profit +' in rows_dict or 'net profit' in rows_dict:
                 np_key = 'net profit +' if 'net profit +' in rows_dict else 'net profit'
                 np_row = rows_dict[np_key]
-                np_vals = [_parse_num(np_row.iloc[i]) for i in range(-4, 0) if i + len(np_row) >= 0]
-                np_vals = [n for n in np_vals if n != 0]
-                if len(np_vals) >= 2:
-                    result['profit_qoq_growth'] = round((np_vals[-1] - np_vals[-2]) / abs(np_vals[-2]) * 100, 1) if np_vals[-2] != 0 else 0
+                np_vals = [_parse_num(np_row.iloc[i]) for i in range(1, len(np_row))]
+                if len(np_vals) >= 8:
+                    yoy_growths = []
+                    for i in range(-4, 0):
+                        curr = np_vals[i]
+                        prev_year = np_vals[i - 4] if abs(i - 4) <= len(np_vals) else 0
+                        if prev_year > 0:
+                            yoy_growths.append(round((curr - prev_year) / prev_year * 100, 1))
+                    result['profit_yoy_quarters'] = yoy_growths
+                    result['profit_consistent'] = len(yoy_growths) >= 3 and all(g > 10 for g in yoy_growths)
+                if len(np_vals) >= 2 and np_vals[-2] != 0:
+                    result['profit_qoq_growth'] = round((np_vals[-1] - np_vals[-2]) / abs(np_vals[-2]) * 100, 1)
 
             # Table 2/3: Compounded growth rates
             for df in dfs[2:6]:
@@ -135,16 +155,29 @@ def fetch_screener(symbol: str, client: httpx.Client) -> dict | None:
 
             # Compute fundamental score (0-5)
             score = 0
-            if result.get('sales_growth_ttm', 0) > 15:
-                score += 1  # Sales growing > 15%
-            if result.get('profit_growth_ttm', 0) > 15:
-                score += 1  # Profit growing > 15%
+            # +1: Consistent quarterly sales growth (YoY > 10% for 3+ quarters)
+            if result.get('sales_consistent'):
+                score += 1
+            elif result.get('sales_growth_ttm', 0) > 15:
+                score += 1  # Fallback to TTM if quarterly data insufficient
+
+            # +1: Consistent quarterly profit growth
+            if result.get('profit_consistent'):
+                score += 1
+            elif result.get('profit_growth_ttm', 0) > 15:
+                score += 1
+
+            # +1: OPM non-declining over last 4 quarters
             if result.get('opm_expanding'):
-                score += 1  # Operating leverage
+                score += 1
+
+            # +1: RoE non-declining or > 15%
             if result.get('roe_improving') or result.get('roe_latest', 0) > 15:
-                score += 1  # Good RoE
-            if result.get('roe_latest', 0) > 20 and result.get('sales_growth_ttm', 0) > 20:
-                score += 1  # Exceptional: high RoE + high growth
+                score += 1
+
+            # +1: Exceptional — all of: consistent sales + profit + good RoE
+            if result.get('sales_consistent') and result.get('profit_consistent') and result.get('roe_latest', 0) > 15:
+                score += 1
 
             result['fundamental_score'] = score
             return result
