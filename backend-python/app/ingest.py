@@ -39,6 +39,29 @@ def _read_eod2_csv(path: str) -> pd.DataFrame:
     return df[["date", "open", "high", "low", "close", "volume"]].dropna(subset=["date", "close"]).replace([float('inf'), float('-inf')], pd.NA).dropna()
 
 
+COMMON_SPLIT_RATIOS = [1.5, 5/3, 2, 3, 4, 5, 10]
+
+
+def _adjust_splits(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    """Detect and adjust stock splits in-place. Returns adjusted df."""
+    pct = df['close'].pct_change()
+    splits = df.index[pct < -0.30]
+    for idx in splits:
+        if idx == 0:
+            continue
+        raw_ratio = df['close'].iloc[idx - 1] / df['close'].iloc[idx]
+        if raw_ratio < 1.4:
+            continue
+        ratio = min(COMMON_SPLIT_RATIOS, key=lambda r: abs(r - raw_ratio))
+        if abs(ratio - raw_ratio) / ratio > 0.15:
+            ratio = round(raw_ratio, 1)
+        logger.info("%s: split detected, ratio=%.1fx — adjusting pre-split data", symbol, ratio)
+        for col in ['open', 'high', 'low', 'close']:
+            df.loc[:idx - 1, col] = (df.loc[:idx - 1, col] / ratio).round(2)
+        df.loc[:idx - 1, 'volume'] = (df.loc[:idx - 1, 'volume'] * ratio).astype(int)
+    return df
+
+
 def _get_all_last_dates() -> dict:
     """Fetch last candle date quickly using a known symbol."""
     from .supabase_client import get_supabase_client
@@ -56,7 +79,12 @@ def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: di
     if df.empty:
         return 0
 
-    if not full:
+    # Detect splits before adjusting
+    has_split = (df['close'].pct_change() < -0.30).any()
+    df = _adjust_splits(df, symbol)
+
+    # If split detected, upsert ALL rows (adjusted) to fix historical data in DB
+    if not full and not has_split:
         # Use cached last date if available, otherwise fetch per-symbol
         if last_dates and '_latest' in last_dates:
             cutoff = pd.to_datetime(last_dates['_latest']).date()
