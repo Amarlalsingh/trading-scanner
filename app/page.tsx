@@ -283,7 +283,7 @@ export default function Dashboard() {
       {/* Left panel — stock list */}
       <div
         style={{ width: sidebarW }}
-        className={`${panelOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] left-0 z-40 flex-shrink-0 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900`}
+        className={`${panelOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] left-0 z-40 w-[85vw] md:w-auto flex-shrink-0 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900`}
       >
         {/* Resize handle */}
         <div
@@ -340,7 +340,7 @@ export default function Dashboard() {
         {selected ? (
           <>
             {/* Header */}
-            <div className="flex items-center gap-4 px-4 py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50">
+            <div className="flex items-center gap-2 sm:gap-4 px-3 sm:px-4 py-2 sm:py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50 flex-wrap">
               <button onClick={() => watchlist.toggle(selected)} className="text-yellow-500/60 hover:text-yellow-500 transition">
                 {watchlist.has(selected) ? <StarIcon className="w-5 h-5 text-yellow-500" /> : <StarOutline className="w-5 h-5" />}
               </button>
