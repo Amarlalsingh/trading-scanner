@@ -251,7 +251,7 @@ function Dashboard() {
     const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'ENTRY': 4, 'NEAR_BREAKOUT': 3, 'NEAR_EMA': 3, 'BREAKOUT_WEAK': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 5 }
 
     // Build rows for ALL requested symbols (not just those with signals)
-    const allSymbols = new Set([...symbols, ...patternMap.keys(), ...surferMap.keys()])
+    const allSymbols = new Set([...symbols, ...Array.from(patternMap.keys()), ...Array.from(surferMap.keys())])
     const rows: StockRow[] = []
     allSymbols.forEach(sym => {
       const pat: any = patternMap.get(sym)
