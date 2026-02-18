@@ -101,7 +101,7 @@ function aggregateCandles(candles: any[], interval: CandleInterval) {
   return Array.from(buckets.values())
 }
 
-const R2_PUBLIC_URL = process.env.NEXT_PUBLIC_R2_URL || 'https://pub-aeddfab3dc07434596416cc1d1c82ee6.r2.dev'
+const R2_PUBLIC_URL = process.env.NEXT_PUBLIC_R2_URL || 'https://trading-scanner.amarlalsingh1503.workers.dev'
 
 async function fetchAllCandles(symbol: string, maxRows: number) {
   // Try R2 CSV first (fast, full history), fall back to Supabase
