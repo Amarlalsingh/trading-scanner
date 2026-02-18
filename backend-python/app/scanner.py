@@ -262,7 +262,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         # Only store actionable surfers (ENTRY, NEAR_EMA, EXIT)
         if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
             mbp = s.get('median_bounce_pct', 10.0)
-            sl_pct = 0.03
+            sl_pct = 0.01  # 1% below EMA — standard for EMA surfer (close below EMA = stop out)
             target_pct = mbp / 100
             patterns.append({
                 'pattern': f"Surfer {s['ema']}",

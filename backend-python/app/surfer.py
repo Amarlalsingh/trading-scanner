@@ -12,14 +12,14 @@ import ta
 from typing import List, Dict
 
 EMA_CONFIGS = [
-    (9, '9 EMA', 'momentum'),
-    (20, '20 EMA', 'swing'),
+    (21, '21 EMA', 'swing'),
     (50, '50 EMA', 'positional'),
+    (63, '63 EMA', 'quarterly'),
 ]
 
 
 def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
-    if len(df) < 55:
+    if len(df) < 70:  # need at least 63 + buffer for 63 EMA
         return []
 
     close = df['close']

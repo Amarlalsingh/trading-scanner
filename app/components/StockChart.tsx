@@ -463,7 +463,7 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
             emaData.push({ time: candles[i].ts, value: Math.round(emaVal * 100) / 100 })
           }
           if (emaData.length) {
-            const colors: Record<number, string> = { 9: '#a855f7', 20: '#3b82f6', 50: '#14b8a6' }
+            const colors: Record<number, string> = { 21: '#a855f7', 50: '#14b8a6', 63: '#f59e0b' }
             const emaLine = chart.addLineSeries({ color: colors[emaPeriod] || '#14b8a6', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: `${emaPeriod} EMA` })
             emaLine.setData(emaData)
           }
