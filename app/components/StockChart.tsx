@@ -178,7 +178,7 @@ function MAToggle({ type, config, onChange }: {
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute top-full left-0 mt-1 bg-gray-900 border border-gray-700 rounded-lg p-2 z-50 shadow-xl min-w-[160px]">
+        <div className="absolute top-full left-0 mt-1 bg-gray-900 border border-gray-700 rounded-lg p-2 z-[100] shadow-xl min-w-[160px]">
           <div className="text-[10px] text-gray-500 uppercase mb-1.5">{type} Periods</div>
           {DEFAULT_PERIODS.map(p => (
             <div key={p} className="flex items-center gap-2 py-1">
@@ -215,6 +215,7 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
   const patternSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const overlaySeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const srSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+  const surferEmaSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
   // Fetch and draw S/R levels
   useEffect(() => {
@@ -438,7 +439,9 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
 
       chart.timeScale().fitContent()
 
-      // Auto-show surfing EMA if stock is a surfer
+      // Auto-show surfing EMA if stock is a surfer — tied to showPatterns toggle
+      surferEmaSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+      surferEmaSeriesRef.current = []
       const { data: surferSigs } = await supabase.from('signals')
         .select('drawing')
         .eq('symbol', symbol).like('pattern', 'Surfer%').limit(3)
@@ -464,8 +467,9 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
           }
           if (emaData.length) {
             const colors: Record<number, string> = { 21: '#a855f7', 50: '#14b8a6', 63: '#f59e0b' }
-            const emaLine = chart.addLineSeries({ color: colors[emaPeriod] || '#14b8a6', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: `${emaPeriod} EMA` })
+            const emaLine = chart.addLineSeries({ color: colors[emaPeriod] || '#14b8a6', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: `${emaPeriod} EMA`, visible: showPatterns })
             emaLine.setData(emaData)
+            surferEmaSeriesRef.current.push(emaLine)
           }
         }
       }
@@ -478,7 +482,8 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
 
   return (
     <div className="relative w-full h-full flex flex-col">
-      <div className="flex items-center gap-2 sm:gap-3 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0 overflow-x-auto scrollbar-hide">
+      <div className="flex items-center gap-2 sm:gap-3 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0 overflow-visible relative"
+        style={{ zIndex: 10 }}>
         <div className="flex gap-0.5 text-[11px]">
           {(['1W', '1M', '3M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
             <button key={h} onClick={() => setHorizon(h)}
@@ -506,6 +511,7 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
           setShowPatterns(v => {
             const next = !v
             patternSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
+            surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
             return next
           })
         }} title="Toggle Patterns"
