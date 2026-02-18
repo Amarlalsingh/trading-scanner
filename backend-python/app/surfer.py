@@ -12,6 +12,7 @@ import ta
 from typing import List, Dict
 
 EMA_CONFIGS = [
+    (9, '9 EMA', 'momentum'),
     (21, '21 EMA', 'swing'),
     (50, '50 EMA', 'positional'),
     (63, '63 EMA', 'quarterly'),
