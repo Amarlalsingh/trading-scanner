@@ -144,11 +144,34 @@ def upsert_signal(signal: Dict):
         pass  # Don't fail scanner if history table doesn't exist yet
 
 
+_SKIP_SUFFIXES = ('ETF', 'BEES', 'IETF', 'BETF', 'CASE', 'BETA')
+_SKIP_CONTAINS = ('LIQUID', 'GOLDETF', 'SILVRETF', 'SILVETF', 'NIFTY', 'SENSEX', 'BBETF', 'BSLSEN')
+_SKIP_PREFIXES = ('NIFTY', 'NIF100', 'NIF50', 'NEXT50', 'NEXT30')
+# Explicit ETF symbols that don't match suffix/contains patterns
+_SKIP_EXACT = frozenset({
+    'AONEGOLD', 'AXISGOLD', 'BBNPPGOLD', 'BBNPNBETF', 'CHOICEGOLD',
+    'EGOLD', 'ESILVER', 'GOLD1', 'GOLD360', 'SILVER', 'SILVER1', 'SILVER360',
+    'TATAGOLD', 'TATSILV', 'UNIONGOLD', 'IVZINGOLD', 'LICMFGOLD',
+    'MOGOLD', 'MOSILVER', 'TWCGOLDETF', 'GROWWGOLD', 'GROWWSLVR',
+    'SBIETFPB', 'SBILIQETF', 'SBISILVER', 'ELIQUID', 'ELM250',
+})
+
+
+def _is_etf_or_index(symbol: str) -> bool:
+    s = symbol.upper()
+    return (s in _SKIP_EXACT or
+            any(s.endswith(x) for x in _SKIP_SUFFIXES) or
+            any(x in s for x in _SKIP_CONTAINS) or
+            any(s.startswith(x) for x in _SKIP_PREFIXES))
+
+
 async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None, local_csv: Optional[str] = None):
     """Detect patterns, enrich with confirmations, store as signals.
     
     If local_csv is provided, read from file instead of Supabase (faster for bulk scans).
     """
+    if _is_etf_or_index(symbol):
+        return
     if local_csv:
         try:
             df = pd.read_csv(local_csv)
