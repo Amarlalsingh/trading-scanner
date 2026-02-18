@@ -904,6 +904,135 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
     # Return only the single best trendline — multiple lines cause visual clutter (ANGELONE)
     return candidates[0]['result']
 
+
+# ─── ASCENDING SUPPORT TRENDLINE (breakdown) ───────────
+
+def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
+    """Ascending support trendline: connect significant swing lows.
+
+    A touch = low within 2.5% of line AND close above line (price respected support).
+    Breakdown = current close below the line (SELL signal).
+    Mirror of detect_descending_trendline.
+    """
+    if len(df) < 60: return None
+    seg = df.reset_index(drop=True)
+    current = float(seg['close'].iloc[-1])
+
+    def find_pivots_low(lookback):
+        pivots = []
+        for i in range(lookback, len(seg) - lookback):
+            if seg['low'].iloc[i] == seg['low'].iloc[i - lookback:i + lookback + 1].min():
+                pivots.append(i)
+        return pivots
+
+    major_pl = find_pivots_low(10)
+    minor_pl = find_pivots_low(5)
+    if len(major_pl) < 2 and len(minor_pl) < 2: return None
+
+    anchor_candidates = sorted(set(major_pl + minor_pl))
+    candidates = []
+
+    for i in range(len(anchor_candidates)):
+        idx0 = anchor_candidates[i]
+        l0 = float(seg['low'].iloc[idx0])
+
+        for j in range(i + 1, len(anchor_candidates)):
+            idx1 = anchor_candidates[j]
+            l1 = float(seg['low'].iloc[idx1])
+
+            if l1 <= l0: continue  # must be higher low (ascending)
+            if idx1 - idx0 < 15: continue
+
+            slope = (l1 - l0) / (idx1 - idx0)
+
+            # Clean touches: low within 2.5% of line AND close above line (respected support)
+            touch_count = 0
+            for k in range(idx0, len(seg) - 3):
+                tl_at_k = l0 + slope * (k - idx0)
+                if tl_at_k <= 0: break
+                lo = float(seg['low'].iloc[k])
+                cl = float(seg['close'].iloc[k])
+                if lo >= tl_at_k * 0.98 and lo <= tl_at_k * 1.025 and cl > tl_at_k:
+                    touch_count += 1
+
+            if touch_count < 2: continue
+
+            # Violations: 3+ consecutive closes below the line = support was broken before
+            violation_count = 0
+            consec_below = 0
+            for k in range(idx0, len(seg) - 5):
+                tl_at_k = l0 + slope * (k - idx0)
+                if tl_at_k <= 0: break
+                if float(seg['close'].iloc[k]) < tl_at_k * 0.99:
+                    consec_below += 1
+                    if consec_below >= 3:
+                        violation_count += 1
+                        if violation_count > 2: break
+                else:
+                    consec_below = 0
+            if violation_count > 2: continue
+
+            tl_now = l0 + slope * (len(seg) - 1 - idx0)
+            if tl_now <= 0: continue
+            distance_pct = (current - tl_now) / tl_now * 100  # negative = below line = breakdown
+
+            if distance_pct < 0:
+                status = 'BREAKDOWN'
+            elif distance_pct < 3:
+                status = 'NEAR_BREAKDOWN'
+            elif distance_pct < 15:
+                status = 'FORMING'
+            else:
+                continue
+
+            quality = min(touch_count / 5, 1.0)
+
+            sl = round(min(tl_now * 1.03, current * 1.08), 2)  # SL above the broken line
+            pattern_depth = tl_now - l0
+            target = round(max(current - pattern_depth * 0.5, current * 0.70), 2)
+            rr = _rr_ratio(current, sl, target)
+            if rr < MIN_RR: continue
+
+            # Score: prefer lowest + most recent first anchor (deepest support = most significant)
+            if distance_pct < 0:
+                score = 100 + (1 / max(l0, 1)) * 1000 + idx0 * 0.05
+            else:
+                closeness = 1.0 / (1.0 + abs(distance_pct))
+                score = closeness * 10 + (1 / max(l0, 1)) * 100 + idx0 * 0.01
+
+            drawing = [
+                {'date': _to_date(seg['ts'].iloc[idx0]), 'price': round(l0, 2)},
+                {'date': _to_date(seg['ts'].iloc[idx1]), 'price': round(float(seg['low'].iloc[idx1]), 2)},
+                {'date': _to_date(seg['ts'].iloc[-1]), 'price': round(tl_now, 2)},
+            ]
+
+            candidates.append({
+                'score': score,
+                'idx0': idx0, 'idx1': idx1,
+                'result': {
+                    'pattern': 'Ascending Trendline',
+                    'signal_type': 'SELL',
+                    'buy_price': round(current, 2),
+                    'stop_loss': sl,
+                    'target_price': target,
+                    'risk_reward': rr,
+                    'extra': {
+                        'drawing_points': drawing,
+                        'breakout_line': drawing,
+                        'breakout_date': _to_date(seg['ts'].iloc[-1]) if status == 'BREAKDOWN' else None,
+                        'status': status,
+                        'distance_to_trendline_pct': round(distance_pct, 1),
+                        'trendline_now': round(tl_now, 2),
+                        'touches': touch_count,
+                        'quality': _quality_score(rr, True, quality),
+                    }
+                }
+            })
+
+    if not candidates: return None
+    candidates.sort(key=lambda c: c['score'], reverse=True)
+    return candidates[0]['result']
+
 # ─── DETECTOR LISTS ─────────────────────────────────────
 
 # Daily: short-term patterns
@@ -914,6 +1043,7 @@ DAILY_DETECTORS = [
     detect_triangle,
     detect_cup_and_handle,  # also works on daily for shorter cups
     detect_descending_trendline,
+    detect_ascending_trendline,
 ]
 
 # Weekly: long-term patterns (H&S, double top/bottom, cup & handle)
