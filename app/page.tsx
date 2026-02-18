@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { supabase } from './lib/supabase'
 import StockChart from './components/StockChart'
 import { ArrowUpIcon, ArrowDownIcon, StarIcon } from '@heroicons/react/24/solid'
@@ -176,9 +176,8 @@ function Dashboard() {
 
   const selectSymbol = useCallback((sym: string | null) => {
     setSelected(sym)
-    if (sym) router.replace(`?symbol=${sym}`, { scroll: false })
-    else router.replace('/', { scroll: false })
-  }, [router])
+    // Don't update URL on navigation — URL param is only for incoming share links
+  }, [])
   const [signalStocksLoaded, setSignalStocksLoaded] = useState(false)
   const [signalLoading, setSignalLoading] = useState(false)
 
