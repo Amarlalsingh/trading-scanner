@@ -810,20 +810,20 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             slope = (h1 - h0) / (idx1 - idx0)
 
-            # Count candle highs within 2.5% of the line
+            # Count CLEAN touches: high within 2.5% of line AND close below line (price respected it)
+            # This excludes mid-body grazes where price just happened to have a high near the line
             touch_count = 0
-            touch_indices = []
             for k in range(idx0, len(seg) - 3):
                 tl_at_k = h0 + slope * (k - idx0)
+                if tl_at_k <= 0: break
                 hi = float(seg['high'].iloc[k])
-                if tl_at_k > 0 and hi > tl_at_k * 0.975 and hi <= tl_at_k * 1.01:
+                cl = float(seg['close'].iloc[k])
+                if hi > tl_at_k * 0.975 and hi <= tl_at_k * 1.02 and cl < tl_at_k:
                     touch_count += 1
-                    touch_indices.append(k)
 
-            if touch_count < 3: continue
+            if touch_count < 2: continue  # need at least 2 clean touches (anchors count as touches)
 
-            # Check violations: a violation is 3+ CONSECUTIVE closes above the line
-            # (single candles poking above are noise; sustained closes = line is broken)
+            # Violations: 3+ consecutive closes above the line = line was broken before
             violation_count = 0
             consec_above = 0
             for k in range(idx0, len(seg) - 5):
@@ -852,7 +852,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             else:
                 continue
 
-            quality = min(touch_count / 8, 1.0)
+            quality = min(touch_count / 5, 1.0)
 
             sl = round(max(tl_now * 0.97, current * 0.92), 2)
             pattern_height = h0 - tl_now
@@ -860,13 +860,12 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
-            # Score: for breakouts, prefer highest + most recent first anchor
-            # Cap touch contribution so anchor quality dominates
+            # Score purely on anchor quality (height + recency) — touches are just a sanity check
             if distance_pct > 0:
-                score = 100 + h0 * 0.01 + idx0 * 0.05 + min(touch_count, 10)
+                score = 100 + h0 * 0.01 + idx0 * 0.05
             else:
                 closeness = 1.0 / (1.0 + abs(distance_pct))
-                score = closeness * 10 + touch_count
+                score = closeness * 10 + h0 * 0.001 + idx0 * 0.01
 
             drawing = [
                 {'date': _to_date(seg['ts'].iloc[idx0]), 'price': round(h0, 2)},
