@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from './lib/supabase'
 import StockChart from './components/StockChart'
 import { ArrowUpIcon, ArrowDownIcon, StarIcon } from '@heroicons/react/24/solid'
@@ -72,6 +72,7 @@ export default function Page() {
 }
 
 function Dashboard() {
+  const router = useRouter()
   const searchParams = useSearchParams()
   const [stocks, setStocks] = useState<StockRow[]>([])
   const [selected, setSelected] = useState<string | null>(() => searchParams.get('symbol'))
@@ -167,7 +168,11 @@ function Dashboard() {
           allRows.push(...rows)
         }
         setStocks(allRows)
-        if (allRows.length && !selected) selectSymbol(allRows[0].symbol)
+        // Default to first watchlist stock (by watchlist order), not arbitrary DB order
+        if (!selected && wlSymbols.length) {
+          const firstWl = allRows.find(r => wlSymbols[0] === r.symbol) || allRows[0]
+          if (firstWl) selectSymbol(firstWl.symbol)
+        }
       }
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
@@ -175,8 +180,9 @@ function Dashboard() {
 
   const selectSymbol = useCallback((sym: string | null) => {
     setSelected(sym)
-    // Don't update URL on navigation — URL param is only for incoming share links
-  }, [])
+    if (sym) router.replace(`?symbol=${sym}`, { scroll: false })
+    else router.replace('/', { scroll: false })
+  }, [router])
   const [signalStocksLoaded, setSignalStocksLoaded] = useState(false)
   const [signalLoading, setSignalLoading] = useState(false)
 
