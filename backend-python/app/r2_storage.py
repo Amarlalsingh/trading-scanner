@@ -1,0 +1,45 @@
+"""Cloudflare R2 storage for OHLCV candle CSVs."""
+import os
+import boto3
+from botocore.config import Config
+
+ACCOUNT_ID = os.getenv('R2_ACCOUNT_ID', '57c81412dfd26daa4415ddb7518be3b0')
+ACCESS_KEY  = os.getenv('R2_ACCESS_KEY_ID')
+SECRET_KEY  = os.getenv('R2_SECRET_ACCESS_KEY')
+BUCKET      = os.getenv('R2_BUCKET', 'nse-candles')
+PUBLIC_URL  = os.getenv('R2_PUBLIC_URL', '').rstrip('/')  # e.g. https://pub-xxx.r2.dev
+
+_client = None
+
+def get_r2_client():
+    global _client
+    if _client is None:
+        _client = boto3.client(
+            's3',
+            endpoint_url=f'https://{ACCOUNT_ID}.r2.cloudflarestorage.com',
+            aws_access_key_id=ACCESS_KEY,
+            aws_secret_access_key=SECRET_KEY,
+            config=Config(signature_version='s3v4'),
+            region_name='auto',
+        )
+    return _client
+
+
+def upload_csv(symbol: str, csv_path: str) -> bool:
+    """Upload a symbol's CSV to R2. Returns True on success."""
+    try:
+        key = f'candles/{symbol.lower()}.csv'
+        get_r2_client().upload_file(
+            csv_path, BUCKET, key,
+            ExtraArgs={'ContentType': 'text/csv', 'CacheControl': 'public, max-age=86400'},
+        )
+        return True
+    except Exception as e:
+        import logging
+        logging.getLogger('r2_storage').warning('R2 upload failed for %s: %s', symbol, e)
+        return False
+
+
+def candle_url(symbol: str) -> str:
+    """Public URL for a symbol's CSV."""
+    return f'{PUBLIC_URL}/candles/{symbol.lower()}.csv'

@@ -174,6 +174,14 @@ def adjust_splits_in_db(symbol: str) -> int:
     if has_split:
         adjust_splits_in_db(symbol)
 
+    # Upload updated CSV to R2 (async-safe: runs after DB upsert)
+    try:
+        from .r2_storage import upload_csv, ACCESS_KEY
+        if ACCESS_KEY:
+            upload_csv(symbol, csv_path)
+    except Exception:
+        pass  # R2 upload failure never blocks ingestion
+
     return len(records)
 
 
