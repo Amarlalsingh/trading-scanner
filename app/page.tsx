@@ -72,7 +72,6 @@ export default function Page() {
 }
 
 function Dashboard() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const [stocks, setStocks] = useState<StockRow[]>([])
   const [selected, setSelected] = useState<string | null>(() => searchParams.get('symbol'))
