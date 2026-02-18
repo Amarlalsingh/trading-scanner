@@ -64,15 +64,17 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if max_consec_below >= 5:
             continue
 
-        # 4. Full history check: reject if stock had a sustained break longer than
-        #    1x the EMA period (e.g. 50-day break on 50 EMA = major breakdown)
-        full_above = close > ema
-        max_consec_below_full = 0; c = 0
-        for v in full_above:
-            if not v: c += 1; max_consec_below_full = max(max_consec_below_full, c)
-            else: c = 0
-        if max_consec_below_full >= ema_period:
-            continue
+        # 4. Sustained break check: within last 3x EMA period, reject if stock was below
+        #    EMA for >= EMA period consecutive days (major breakdown, not a surfer)
+        if ema_period >= 50:
+            check_window = min(ema_period * 3, len(df))
+            window_above = close.iloc[-check_window:] > ema.iloc[-check_window:]
+            max_consec = 0; c = 0
+            for v in window_above:
+                if not v: c += 1; max_consec = max(max_consec, c)
+                else: c = 0
+            if max_consec >= ema_period:
+                continue
 
         # 5. Max crossings below EMA
         crossings_below = 0
