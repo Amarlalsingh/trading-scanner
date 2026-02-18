@@ -217,17 +217,23 @@ function Dashboard() {
   const fetchStockRows = async (symbols: string[]): Promise<StockRow[]> => {
     if (!symbols.length) return []
 
+    // Fetch prices (today + yesterday close)
+    const { data: priceData } = await supabase.from('prices')
+      .select('symbol, close, prev_close')
+      .in('symbol', symbols)
+
+    const priceMap = new Map<string, { close: number; prev_close: number }>()
+    for (const p of priceData || []) priceMap.set(p.symbol, p)
+
     const { data: signals } = await supabase.from('signals')
-      .select('symbol, signal_type, pattern, confidence, drawing, buy_price, detected_on')
+      .select('symbol, signal_type, pattern, confidence, drawing, buy_price')
       .in('symbol', symbols)
       .order('confidence', { ascending: false })
       .limit(symbols.length * 3)
 
     const patternMap = new Map<string, any>()
     const surferMap = new Map<string, any>()
-    const priceMap = new Map<string, number>()
     for (const s of signals || []) {
-      if (s.buy_price) priceMap.set(s.symbol, s.buy_price)
       if (s.pattern?.startsWith('Surfer')) {
         if (!surferMap.has(s.symbol)) surferMap.set(s.symbol, s)
       } else {
@@ -257,13 +263,15 @@ function Dashboard() {
       const su = URGENCY[surfStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
       const fund = fundMap.get(sym)
+      const px = priceMap.get(sym)
+      const change = px && px.prev_close ? ((px.close - px.prev_close) / px.prev_close) * 100 : null
       rows.push({
         symbol: sym,
         score: primary?.confidence ?? null,
         signal: primary?.signal_type ?? null,
         insight_code: primary?.pattern ?? null,
-        price: priceMap.get(sym) ?? null,
-        change_pct: null,  // live prices updated by Yahoo Finance polling
+        price: px?.close ?? null,
+        change_pct: change ? Math.round(change * 100) / 100 : null,
         status: patStatus,
         surfer_status: surfStatus,
         is_surfer: !!surf,
