@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from './lib/supabase'
 import StockChart from './components/StockChart'
 import { ArrowUpIcon, ArrowDownIcon, StarIcon } from '@heroicons/react/24/solid'
@@ -62,9 +63,15 @@ function useWatchlist() {
   return { list, toggle, has: (s: string) => list.includes(s), loaded }
 }
 
-export default function Dashboard() {
+export default function Page() {
+  return <Suspense fallback={null}><Dashboard /></Suspense>
+}
+
+function Dashboard() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const [stocks, setStocks] = useState<StockRow[]>([])
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(() => searchParams.get('symbol'))
   const [signals, setSignals] = useState<SignalDetail[]>([])
   const [activeSignals, setActiveSignals] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -157,12 +164,17 @@ export default function Dashboard() {
           allRows.push(...rows)
         }
         setStocks(allRows)
-        if (allRows.length && !selected) setSelected(allRows[0].symbol)
+        if (allRows.length && !selected) selectSymbol(allRows[0].symbol)
       }
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }
 
+  const selectSymbol = useCallback((sym: string | null) => {
+    setSelected(sym)
+    if (sym) router.replace(`?symbol=${sym}`, { scroll: false })
+    else router.replace('/', { scroll: false })
+  }, [router])
   const [signalStocksLoaded, setSignalStocksLoaded] = useState(false)
   const [signalLoading, setSignalLoading] = useState(false)
 
@@ -322,7 +334,7 @@ export default function Dashboard() {
       const idx = sorted.findIndex(s => s.symbol === selected)
       if (idx === -1) return
       const next = e.key === 'ArrowDown' ? Math.min(idx + 1, sorted.length - 1) : Math.max(idx - 1, 0)
-      setSelected(sorted[next].symbol)
+      selectSymbol(sorted[next].symbol)
       // Scroll into view
       setTimeout(() => {
         document.querySelector(`[data-symbol="${sorted[next].symbol}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -391,7 +403,7 @@ export default function Dashboard() {
           </div>
           {sorted.map(s => (
             <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
-              onSelect={(sym) => { setSelected(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle} />
+              onSelect={(sym) => { selectSymbol(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle} />
           ))}
           {sorted.length === 0 && (
             <div className="text-center py-8 text-gray-400 dark:text-gray-600 text-sm">
@@ -445,6 +457,24 @@ export default function Dashboard() {
                   )}
                 </>
               )}
+              {/* Share button */}
+              <button
+                onClick={() => {
+                  const url = `${window.location.origin}?symbol=${selected}`
+                  if (navigator.share) {
+                    navigator.share({ title: `${selected} — Trading Scanner`, url })
+                  } else {
+                    navigator.clipboard.writeText(url)
+                      .then(() => alert(`Link copied: ${url}`))
+                  }
+                }}
+                className="ml-auto text-gray-500 hover:text-gray-300 transition p-1"
+                title="Share"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13" />
+                </svg>
+              </button>
             </div>
 
             {/* Chart */}
