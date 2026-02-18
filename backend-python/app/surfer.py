@@ -52,7 +52,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if above_pct < 75:
             continue
 
-        # 3. Max consecutive candles below EMA: reject if 5+ in a row
+        # 3. Max consecutive candles below EMA in lookback: reject if 5+ in a row
         max_consec_below = 0
         consec = 0
         for v in above_mask:
@@ -64,7 +64,17 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if max_consec_below >= 5:
             continue
 
-        # 4. Max crossings below EMA
+        # 4. Full history check: reject if stock had a sustained break longer than
+        #    1x the EMA period (e.g. 50-day break on 50 EMA = major breakdown)
+        full_above = close > ema
+        max_consec_below_full = 0; c = 0
+        for v in full_above:
+            if not v: c += 1; max_consec_below_full = max(max_consec_below_full, c)
+            else: c = 0
+        if max_consec_below_full >= ema_period:
+            continue
+
+        # 5. Max crossings below EMA
         crossings_below = 0
         for i in range(1, lookback):
             prev_above = float(recent['close'].iloc[i-1]) > float(recent_ema.iloc[i-1])
