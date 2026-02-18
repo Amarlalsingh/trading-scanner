@@ -599,6 +599,10 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         avg_range = _avg_bar_range(seg, left_rim_pos, right_rim_pos)
         if abs(left_rim - right_rim) > avg_range * 3: continue
 
+        # Reject if right rim is significantly lower than left rim (not a cup — it's a downtrend)
+        # Rims should be within 15% of each other
+        if right_rim < left_rim * 0.85: continue
+
         # U-shape check
         third = max(cup_len // 3, 1)
         left_avg = cup['close'].iloc[:third].mean()
@@ -788,8 +792,8 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
     minor_ph = find_pivots(5)
     if len(major_ph) < 2 and len(minor_ph) < 2: return None
 
-    # Combine: use major pivots as primary candidates, minor as fallback
-    anchor_candidates = major_ph if len(major_ph) >= 2 else minor_ph
+    # Always use all pivots as candidates — major + minor (deduplicated)
+    anchor_candidates = sorted(set(major_ph + minor_ph))
 
     candidates = []
 
@@ -818,15 +822,21 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             if touch_count < 3: continue
 
-            # Check violations: closes above the line BEFORE the breakout zone (last 5 bars)
+            # Check violations: a violation is 3+ CONSECUTIVE closes above the line
+            # (single candles poking above are noise; sustained closes = line is broken)
             violation_count = 0
+            consec_above = 0
             for k in range(idx0, len(seg) - 5):
                 tl_at_k = h0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
                 if float(seg['close'].iloc[k]) > tl_at_k * 1.01:
-                    violation_count += 1
-                    if violation_count > 3: break
-            if violation_count > 3: continue
+                    consec_above += 1
+                    if consec_above >= 3:
+                        violation_count += 1
+                        if violation_count > 2: break
+                else:
+                    consec_above = 0
+            if violation_count > 2: continue
 
             # Current distance to trendline
             tl_now = h0 + slope * (len(seg) - 1 - idx0)
