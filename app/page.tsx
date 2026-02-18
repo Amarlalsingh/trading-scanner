@@ -49,13 +49,17 @@ function useWatchlist() {
   }, [])
 
   const toggle = useCallback(async (sym: string) => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+      return
+    }
     setList(prev => {
-      if (prev.includes(sym)) return prev
-      // Get current user for user-scoped insert
-      supabase.auth.getUser().then(({ data }) => {
-        const user_id = data.user?.id
-        supabase.from('watchlist').upsert({ symbol: sym, ...(user_id ? { user_id } : {}) }).then()
-      })
+      if (prev.includes(sym)) {
+        supabase.from('watchlist').delete().eq('symbol', sym).eq('user_id', user.id).then()
+        return prev.filter(s => s !== sym)
+      }
+      supabase.from('watchlist').upsert({ symbol: sym, user_id: user.id }).then()
       return [...prev, sym]
     })
   }, [])
