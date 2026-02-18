@@ -66,7 +66,7 @@ export default function Dashboard() {
   const [stocks, setStocks] = useState<StockRow[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [signals, setSignals] = useState<SignalDetail[]>([])
-  const [activeSignal, setActiveSignal] = useState<number | null>(null)
+  const [activeSignals, setActiveSignals] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
@@ -120,7 +120,7 @@ export default function Dashboard() {
   }, [watchlist.loaded, watchlist.list])
 
   useEffect(() => {
-    if (selected) { setActiveSignal(null); fetchSignals(selected) }
+    if (selected) { setActiveSignals(new Set()); fetchSignals(selected) }
   }, [selected])
 
   // Fetch symbols that have recent signals (last 30 days)
@@ -274,8 +274,13 @@ export default function Dashboard() {
 
   const fetchSignals = async (sym: string) => {
     const { data } = await supabase.from('signals')
-      .select('*').eq('symbol', sym).order('confidence', { ascending: false }).limit(2)
-    setSignals(data || [])
+      .select('*').eq('symbol', sym).order('detected_on', { ascending: false }).order('confidence', { ascending: false }).limit(20)
+    // Keep only the latest detection per pattern name
+    const seen = new Map<string, any>()
+    for (const s of data || []) {
+      if (!seen.has(s.pattern)) seen.set(s.pattern, s)
+    }
+    setSignals(Array.from(seen.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0)))
     // Fetch full fundamentals for selected stock
     const { data: fund } = await supabase.from('fundamentals')
       .select('*').eq('symbol', sym).limit(1)
@@ -444,20 +449,28 @@ export default function Dashboard() {
 
             {/* Chart */}
             <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
-              <StockChart symbol={selected} overlayLines={activeSignal != null && signals[activeSignal] ? [
-                ...(signals[activeSignal].target_price ? [{ price: signals[activeSignal].target_price!, color: '#22c55e', label: 'Target' }] : []),
-                ...(signals[activeSignal].stop_loss ? [{ price: signals[activeSignal].stop_loss!, color: '#ef4444', label: 'SL' }] : []),
-                ...(signals[activeSignal].buy_price ? [{ price: signals[activeSignal].buy_price!, color: '#3b82f6', label: 'Entry' }] : []),
-              ] : undefined} />
+              {(() => {
+                const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
+                const sig = firstActive != null ? signals[firstActive] : null
+                return <StockChart symbol={selected} overlayLines={sig ? [
+                  ...(sig.target_price ? [{ price: sig.target_price!, color: '#22c55e', label: 'Target' }] : []),
+                  ...(sig.stop_loss ? [{ price: sig.stop_loss!, color: '#ef4444', label: 'SL' }] : []),
+                  ...(sig.buy_price ? [{ price: sig.buy_price!, color: '#3b82f6', label: 'Entry' }] : []),
+                ] : undefined} />
+              })()}
             </div>
 
-            {/* Signal details — clickable expandable cards */}
-            {signals.length > 0 && (
+            {/* Signal details + fundamentals */}
+            {(signals.length > 0 || selectedFund) && (
               <div className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50 max-h-[40vh] overflow-y-auto">
                 <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-800">
                   {signals.map((sig, i) => (
                     <div key={i}>
-                      <div onClick={() => setActiveSignal(activeSignal === i ? null : i)}
+                      <div onClick={() => setActiveSignals(prev => {
+                        const next = new Set(prev)
+                        next.has(i) ? next.delete(i) : next.add(i)
+                        return next
+                      })}
                         className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
                         <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                           sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
@@ -471,9 +484,9 @@ export default function Dashboard() {
                           }`}>{sig.drawing.status.replace(/_/g, ' ')}</span>
                         )}
                         {sig.risk_reward && <span className="text-gray-500 text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
-                        <span className={`text-gray-600 text-xs transition ${activeSignal === i ? 'rotate-180' : ''}`}>▼</span>
+                        <span className={`text-gray-600 text-xs transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
                       </div>
-                      {activeSignal === i && (
+                      {activeSignals.has(i) && (
                         <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                           {sig.buy_price && <div><span className="text-gray-500">Entry</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
                           {sig.target_price && <div><span className="text-gray-500">Target</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
@@ -485,8 +498,8 @@ export default function Dashboard() {
                       )}
                     </div>
                   ))}
-                  {/* Fundamentals section */}
-                  {(selectedFund || selectedStock?.market_cap) && (
+                  {/* Fundamentals — always shown if data exists */}
+                  {selectedFund && (
                     <details className="group">
                       <summary className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
                         <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${

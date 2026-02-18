@@ -20,7 +20,15 @@ export default function Admin() {
     const s: any = {}
     try { const r = await supabase.from('watchlist').select('symbol', { count: 'exact', head: true }); s.watchlist = r.count } catch {}
     try { const r = await supabase.from('signals').select('symbol', { count: 'exact', head: true }); s.signals = r.count } catch {}
-    try { const r = await supabase.from('daily_candles').select('ts').order('ts', { ascending: false }).limit(1); s.last_sync = r.data?.[0]?.ts || 'Never' } catch { s.last_sync = 'Error' }
+    try {
+      const r = await supabase.from('daily_candles').select('ts').order('ts', { ascending: false }).limit(1)
+      if (r.data?.[0]?.ts) {
+        const d = new Date(r.data[0].ts)
+        s.last_sync = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      } else {
+        s.last_sync = 'No data'
+      }
+    } catch { s.last_sync = 'Error' }
     setStats(s)
   }
 
@@ -67,18 +75,14 @@ export default function Admin() {
         {stats && (
           <div className="bg-surface rounded-lg border border-gray-800 p-4">
             <h2 className="font-semibold mb-3">📊 Database Stats</h2>
-            <div className="grid grid-cols-3 gap-3 text-sm">
+            <div className="grid grid-cols-2 gap-3 text-sm">
               <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Last Sync</div>
-                <div className="font-mono">{stats.last_sync ?? '—'}</div>
+                <div className="text-gray-500 text-xs">Last Candle Date</div>
+                <div className="font-mono text-white">{stats.last_sync ?? '—'}</div>
               </div>
               <div className="bg-gray-800/50 rounded p-2">
                 <div className="text-gray-500 text-xs">Watchlist</div>
-                <div className="font-mono">{stats.watchlist?.toLocaleString() ?? '—'}</div>
-              </div>
-              <div className="bg-gray-800/50 rounded p-2">
-                <div className="text-gray-500 text-xs">Signals</div>
-                <div className="font-mono">{stats.signals?.toLocaleString() ?? '—'}</div>
+                <div className="font-mono text-white">{stats.watchlist?.toLocaleString() ?? '—'}</div>
               </div>
             </div>
           </div>
@@ -96,10 +100,6 @@ export default function Admin() {
               onClick={() => callApi(`/api/run_scanner${symbols ? `?symbols=${symbols}` : ''}`)}
               className="flex-1 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 text-white px-4 py-2 rounded text-sm transition">
               {loading ? 'Running...' : symbols ? 'Scan Selected' : 'Scan All Stocks'}
-            </button>
-            <button disabled={loading} onClick={() => callApi('/health', 'GET')}
-              className="bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 text-white px-4 py-2 rounded text-sm transition">
-              ❤️
             </button>
           </div>
         </div>
@@ -120,9 +120,9 @@ export default function Admin() {
           {watchlist.length > 0 && (
             <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
               {watchlist.map(sym => (
-                <span key={sym} className="inline-flex items-center gap-1 bg-gray-800 text-gray-300 text-xs px-2 py-1 rounded">
+                <span key={sym} className="inline-flex items-center gap-1 bg-gray-700 text-white text-xs px-2 py-1 rounded border border-gray-600">
                   {sym}
-                  <button onClick={() => removeFromWatchlist(sym)} className="text-gray-500 hover:text-red-400 ml-0.5">×</button>
+                  <button onClick={() => removeFromWatchlist(sym)} className="text-gray-400 hover:text-red-400 ml-0.5">×</button>
                 </span>
               ))}
             </div>

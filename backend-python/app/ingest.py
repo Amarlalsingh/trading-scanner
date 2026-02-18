@@ -73,7 +73,73 @@ def _get_all_last_dates() -> dict:
     return {'_latest': r.data[0]['ts']}
 
 
-def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: dict = None) -> int:
+def adjust_splits_in_db(symbol: str) -> int:
+    """Fetch full price history from DB, detect splits, adjust all pre-split rows. Returns splits fixed."""
+    sb = get_supabase_client()
+
+    # Fetch all candles for this symbol (paginated)
+    all_rows = []
+    page_size = 1000
+    offset = 0
+    while True:
+        r = sb.table('daily_candles').select('ts, open, high, low, close, volume') \
+            .eq('symbol', symbol).order('ts').range(offset, offset + page_size - 1).execute()
+        if not r.data:
+            break
+        all_rows.extend(r.data)
+        if len(r.data) < page_size:
+            break
+        offset += page_size
+
+    if len(all_rows) < 5:
+        return 0
+
+    df = pd.DataFrame(all_rows)
+    df['ts'] = pd.to_datetime(df['ts'])
+    df = df.sort_values('ts').reset_index(drop=True)
+
+    pct = df['close'].pct_change()
+    split_indices = df.index[(pct < -0.30)].tolist()
+    if not split_indices:
+        return 0
+
+    splits_fixed = 0
+    for idx in split_indices:
+        if idx == 0:
+            continue
+        raw_ratio = df['close'].iloc[idx - 1] / df['close'].iloc[idx]
+        if raw_ratio < 1.4:
+            continue
+        ratio = min(COMMON_SPLIT_RATIOS, key=lambda r: abs(r - raw_ratio))
+        if abs(ratio - raw_ratio) / ratio > 0.15:
+            ratio = round(raw_ratio, 1)
+
+        split_ts = str(df['ts'].iloc[idx].date())
+        logger.info("%s: split on %s ratio=%.1fx — adjusting %d pre-split rows in DB", symbol, split_ts, ratio, idx)
+
+        # Adjust in-memory so subsequent splits in same stock are chained correctly
+        for col in ['open', 'high', 'low', 'close']:
+            df.loc[:idx - 1, col] = (df.loc[:idx - 1, col] / ratio).round(2)
+        df.loc[:idx - 1, 'volume'] = (df.loc[:idx - 1, 'volume'] * ratio).astype(int)
+
+        # Write adjusted rows back to DB in batches
+        pre_split = df.iloc[:idx]
+        rows_to_upsert = [{
+            'symbol': symbol, 'ts': str(r['ts'].date()),
+            'open': float(r['open']), 'high': float(r['high']),
+            'low': float(r['low']), 'close': float(r['close']),
+            'volume': int(r['volume']),
+        } for _, r in pre_split.iterrows()]
+
+        for i in range(0, len(rows_to_upsert), 500):
+            sb.table('daily_candles').upsert(rows_to_upsert[i:i + 500]).execute()
+
+        splits_fixed += 1
+
+    return splits_fixed
+
+
+
     """Ingest a single symbol's CSV into Supabase. Returns rows upserted."""
     df = _read_eod2_csv(csv_path)
     if df.empty:
@@ -103,6 +169,10 @@ def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: di
     # Batch upsert (500 rows at a time)
     for i in range(0, len(records), 500):
         upsert_daily_candles(symbol, records[i : i + 500])
+
+    # After ingesting, check full DB history for splits (catches splits older than CSV window)
+    if has_split:
+        adjust_splits_in_db(symbol)
 
     return len(records)
 

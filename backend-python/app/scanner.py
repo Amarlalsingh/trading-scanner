@@ -174,6 +174,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         target_date = str(df['ts'].iloc[-1].date())
 
     # Detect and adjust stock splits: >40% single-day price drop
+    # NOTE: Only checks the in-memory window (last 300 rows from CSV).
+    # Full-history split adjustment is handled by ingest.py after ingestion.
     COMMON_RATIOS = [1.5, 5/3, 2, 3, 4, 5, 10]  # 3:2, 5:3, 2:1, 3:1, 4:1, 5:1, 10:1
     pct_change = df['close'].pct_change()
     splits = df.index[pct_change < -0.40]
@@ -192,37 +194,6 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         for col in ['open', 'high', 'low', 'close']:
             df.loc[:split_idx - 1, col] = (df.loc[:split_idx - 1, col] / ratio).astype(float)
         df.loc[:split_idx - 1, 'volume'] = (df.loc[:split_idx - 1, 'volume'] * ratio).astype(int)
-
-        # Adjust in Supabase — ALL rows before split date, paginated by year
-        try:
-            sb = get_supabase_client()
-            split_ts = str(df['ts'].iloc[split_idx].date())
-            split_year = df['ts'].iloc[split_idx].year
-            total_adjusted = 0
-            for year in range(2000, split_year + 1):
-                start = f'{year}-01-01'
-                end = f'{year + 1}-01-01' if year < split_year else split_ts
-                batch = sb.table('daily_candles').select('ts, open, high, low, close, volume') \
-                    .eq('symbol', symbol).gte('ts', start).lt('ts', end) \
-                    .order('ts').limit(1000).execute()
-                if not batch.data:
-                    continue
-                rows = [{
-                    'symbol': symbol, 'ts': r['ts'],
-                    'open': round(r['open'] / ratio, 2),
-                    'high': round(r['high'] / ratio, 2),
-                    'low': round(r['low'] / ratio, 2),
-                    'close': round(r['close'] / ratio, 2),
-                    'volume': int(r['volume'] * ratio),
-                } for r in batch.data]
-                sb.table('daily_candles').upsert(rows).execute()
-                total_adjusted += len(rows)
-            logger.info(f"{symbol}: adjusted {total_adjusted} pre-split rows in DB")
-            for i in range(0, len(rows), 500):
-                sb.table('daily_candles').upsert(rows[i:i+500]).execute()
-            logger.info(f"{symbol}: adjusted {len(rows)} pre-split rows in DB")
-        except Exception as e:
-            logger.warning(f"{symbol}: failed to adjust DB: {e}")
 
     if len(df) < 20:
         return

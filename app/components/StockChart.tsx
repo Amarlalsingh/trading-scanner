@@ -234,7 +234,7 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
         try {
           const lineData = tail.map((c: any) => ({ time: c.ts, value: level.price }))
           const s = chart.addLineSeries({
-            color: level.type === 'support' ? '#22c55e44' : '#ef444444',
+            color: level.type === 'support' ? '#22c55e88' : '#ef444488',
             lineWidth: 1, lineStyle: LineStyle.Dotted,
             priceLineVisible: false, lastValueVisible: true,
             title: `${level.type === 'support' ? 'S' : 'R'} ${level.strength}x`,
@@ -381,7 +381,7 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
       candlesRef.current = candles
 
       cs.setData(candles.map((c: any) => ({ time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close })))
-      vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? (isDark ? '#22c55e18' : '#22c55e30') : (isDark ? '#ef444418' : '#ef444430') })))
+      vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? (isDark ? '#22c55e35' : '#22c55e55') : (isDark ? '#ef444435' : '#ef444455') })))
 
       // Pattern lines
       const { data: sigs } = await supabase.from('signals')
@@ -425,11 +425,12 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
                 { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 })
             }
 
-            // Breakout/trendline/resistance line
+            // Breakout/trendline/resistance line — dotted for 52W Breakout, solid for others
             const blPts = cleanPts(s.drawing?.breakout_line || [])
             if (blPts?.length >= 2) {
+              const is52W = (s as any).pattern?.includes('52W')
               addPatternLine(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: '#06b6d4', lineWidth: 2, lineStyle: LineStyle.Solid, crosshairMarkerVisible: false })
+                { color: is52W ? '#06b6d466' : '#06b6d4', lineWidth: is52W ? 1 : 2, lineStyle: is52W ? LineStyle.Dotted : LineStyle.Solid, crosshairMarkerVisible: false })
             }
           } catch {}
         }
