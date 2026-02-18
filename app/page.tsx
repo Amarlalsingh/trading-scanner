@@ -217,29 +217,17 @@ function Dashboard() {
   const fetchStockRows = async (symbols: string[]): Promise<StockRow[]> => {
     if (!symbols.length) return []
 
-    // Fetch latest 2 candles for each symbol in one query using .in()
-    const { data: candles } = await supabase.from('daily_candles')
-      .select('symbol, ts, close')
-      .in('symbol', symbols)
-      .order('ts', { ascending: false })
-      .limit(symbols.length * 2)
-
-    const bySymbol = new Map<string, any[]>()
-    for (const c of candles || []) {
-      const arr = bySymbol.get(c.symbol) || []
-      if (arr.length < 2) arr.push(c)
-      bySymbol.set(c.symbol, arr)
-    }
-
     const { data: signals } = await supabase.from('signals')
-      .select('symbol, signal_type, pattern, confidence, drawing')
+      .select('symbol, signal_type, pattern, confidence, drawing, buy_price, detected_on')
       .in('symbol', symbols)
       .order('confidence', { ascending: false })
       .limit(symbols.length * 3)
 
     const patternMap = new Map<string, any>()
     const surferMap = new Map<string, any>()
+    const priceMap = new Map<string, number>()
     for (const s of signals || []) {
+      if (s.buy_price) priceMap.set(s.symbol, s.buy_price)
       if (s.pattern?.startsWith('Surfer')) {
         if (!surferMap.has(s.symbol)) surferMap.set(s.symbol, s)
       } else {
@@ -256,17 +244,15 @@ function Dashboard() {
 
     const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'ENTRY': 4, 'NEAR_BREAKOUT': 3, 'NEAR_EMA': 3, 'BREAKOUT_WEAK': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 5 }
 
+    // Build rows from all symbols that have signals
+    const allSymbols = new Set([...patternMap.keys(), ...surferMap.keys()])
     const rows: StockRow[] = []
-    bySymbol.forEach((cndls, sym) => {
-      const latest = cndls[0]
-      const prev = cndls[1]
-      const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null
+    allSymbols.forEach(sym => {
       const pat: any = patternMap.get(sym)
       const surf: any = surferMap.get(sym)
       const primary = pat || surf
       const patStatus = pat?.drawing?.status ?? null
       const surfStatus = surf?.drawing?.status ?? null
-      // Urgency = max of pattern + surfer urgency, +1 confluence bonus if both exist
       const pu = URGENCY[patStatus || ''] || 0
       const su = URGENCY[surfStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
@@ -276,8 +262,8 @@ function Dashboard() {
         score: primary?.confidence ?? null,
         signal: primary?.signal_type ?? null,
         insight_code: primary?.pattern ?? null,
-        price: latest?.close ?? null,
-        change_pct: change ? Math.round(change * 100) / 100 : null,
+        price: priceMap.get(sym) ?? null,
+        change_pct: null,  // live prices updated by Yahoo Finance polling
         status: patStatus,
         surfer_status: surfStatus,
         is_surfer: !!surf,
