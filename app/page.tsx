@@ -79,7 +79,7 @@ export default function Dashboard() {
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       if (!dragging.current) return
-      setSidebarW(Math.min(Math.max(e.clientX, 200), 500))
+      setSidebarW(Math.min(Math.max(window.innerWidth - e.clientX, 200), 500))
     }
     const onUp = () => { dragging.current = false; document.body.style.cursor = '' }
     window.addEventListener('mousemove', onMove)
@@ -341,20 +341,20 @@ export default function Dashboard() {
       {/* Mobile toggle */}
       <button
         onClick={() => setPanelOpen(p => !p)}
-        className="md:hidden fixed bottom-4 left-4 z-50 bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
+        className="md:hidden fixed bottom-4 right-4 z-50 bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
       >
         {panelOpen ? '✕' : '☰'}
       </button>
 
-      {/* Left panel — stock list */}
+      {/* Stock list panel — order-2 puts it on the right on desktop */}
       <div
         style={{ width: sidebarW }}
-        className={`${panelOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] left-0 z-40 w-[85vw] md:w-auto flex-shrink-0 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900`}
+        className={`${panelOpen ? 'translate-x-0' : 'translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] right-0 z-40 w-[85vw] md:w-auto flex-shrink-0 border-l border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900 order-2`}
       >
-        {/* Resize handle */}
+        {/* Resize handle — now on left side */}
         <div
           onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
-          className="hidden md:block absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 z-50"
+          className="hidden md:block absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 z-50"
         />
         {/* Filters */}
         <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-2">
@@ -401,8 +401,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Right panel — chart + details */}
-      <div className="flex-1 flex flex-col overflow-hidden md:ml-0">
+      {/* Chart + details panel — order-1 puts it on the left */}
+      <div className="flex-1 flex flex-col overflow-hidden order-1">
         {selected ? (
           <>
             {/* Header */}
