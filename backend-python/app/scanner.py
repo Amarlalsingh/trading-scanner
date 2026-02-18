@@ -235,12 +235,6 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
     # Step 3: Detect surfer stocks (EMA riding)
     from .surfer import detect_surfers
     surfers = detect_surfers(df, symbol)
-    # Clean old surfer signals for this stock
-    try:
-        sb = get_supabase_client()
-        sb.table('signals').delete().eq('symbol', symbol).like('pattern', 'Surfer%').execute()
-    except Exception:
-        pass
     for s in surfers:
         # Only store actionable surfers (ENTRY, NEAR_EMA, EXIT)
         if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
@@ -267,15 +261,16 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                 },
             })
 
-    if not patterns:
-        return
-
-    # Clean old non-surfer signals for this symbol (surfers already cleaned above)
+    # Delete ALL existing signals for this symbol before storing new ones
+    # This ensures stale signals from previous days never persist
     try:
         sb = get_supabase_client()
-        sb.table('signals').delete().eq('symbol', symbol).not_('pattern', 'like', 'Surfer%').execute()
+        sb.table('signals').delete().eq('symbol', symbol).execute()
     except Exception:
         pass
+
+    if not patterns:
+        return
 
     # Step 2: Compute indicator confirmations once (same for all patterns of same direction)
     buy_conf = compute_confirmations(df, 'BUY', symbol)
