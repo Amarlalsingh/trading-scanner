@@ -101,7 +101,28 @@ function aggregateCandles(candles: any[], interval: CandleInterval) {
   return Array.from(buckets.values())
 }
 
+const R2_PUBLIC_URL = process.env.NEXT_PUBLIC_R2_URL || 'https://pub-aeddfab3dc07434596416cc1d1c82ee6.r2.dev'
+
 async function fetchAllCandles(symbol: string, maxRows: number) {
+  // Try R2 CSV first (fast, full history), fall back to Supabase
+  try {
+    const url = `${R2_PUBLIC_URL}/candles/${symbol.toLowerCase()}.csv`
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`R2 ${res.status}`)
+    const text = await res.text()
+    const lines = text.trim().split('\n')
+    // Parse CSV: Date,Open,High,Low,Close,Volume,...
+    const candles = lines.slice(1) // skip header
+      .slice(-maxRows)
+      .map(line => {
+        const [date, open, high, low, close, volume] = line.split(',')
+        return { ts: date, open: +open, high: +high, low: +low, close: +close, volume: +volume }
+      })
+      .filter(c => c.ts && !isNaN(c.close))
+    if (candles.length) return candles
+  } catch {}
+
+  // Fallback: Supabase
   const all: any[] = []
   const pageSize = 1000
   let fetched = 0
