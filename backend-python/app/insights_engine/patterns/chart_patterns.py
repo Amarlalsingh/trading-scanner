@@ -806,7 +806,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             h1 = float(seg['high'].iloc[idx1])
 
             if h1 >= h0: continue
-            if idx1 - idx0 < 30: continue
+            if idx1 - idx0 < 15: continue
 
             slope = (h1 - h0) / (idx1 - idx0)
 
@@ -860,9 +860,10 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
-            # Score: breakouts score highest, prefer higher first anchor (more significant)
+            # Score: for breakouts, prefer highest + most recent first anchor
+            # Cap touch contribution so anchor quality dominates
             if distance_pct > 0:
-                score = 100 + h0 * 0.01 + touch_count
+                score = 100 + h0 * 0.01 + idx0 * 0.05 + min(touch_count, 10)
             else:
                 closeness = 1.0 / (1.0 + abs(distance_pct))
                 score = closeness * 10 + touch_count
