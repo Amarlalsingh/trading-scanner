@@ -55,6 +55,9 @@ def detect_sr_levels(df: pd.DataFrame, max_levels: int = 6) -> List[Dict]:
     # Sort by strength, take top levels
     levels.sort(key=lambda l: l['strength'], reverse=True)
 
+    # Filter: only keep levels within 30% of current price (avoids ancient S/R like MCX 1000 vs 2200)
+    levels = [l for l in levels if abs(l['price'] - current) / current <= 0.30]
+
     # Keep top N, but ensure mix of support and resistance
     supports = [l for l in levels if l['type'] == 'support'][:max_levels // 2]
     resistances = [l for l in levels if l['type'] == 'resistance'][:max_levels // 2]

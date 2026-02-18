@@ -591,7 +591,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         if cup_len < 20: continue
 
         depth = max(left_rim, right_rim) - cup_low
-        if depth < left_rim * 0.12 or depth > left_rim * 0.60: continue
+        if depth < left_rim * 0.12 or depth > left_rim * 0.50: continue  # max 50% depth (was 60% — too deep = box)
 
         # Cup low must be meaningfully below BOTH rims
         if cup_low > left_rim * 0.93 or cup_low > right_rim * 0.93: continue
@@ -605,9 +605,16 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         mid_avg = cup['close'].iloc[third:2 * third].mean()
         right_avg = cup['close'].iloc[2 * third:].mean()
         if mid_avg >= min(left_avg, right_avg): continue
-        # Mid section must dip at least 40% of cup depth below rims
         rim_avg = min(left_avg, right_avg)
         if (rim_avg - mid_avg) < depth * 0.25: continue
+
+        # Reject straight-line / V-shape cups: bottom must be rounded
+        # At least 10% of cup candles must be within 20% of depth from the low
+        cup_closes = cup['close'].values
+        bottom_threshold = cup_low + depth * 0.20
+        bottom_candles = sum(1 for c in cup_closes if c <= bottom_threshold)
+        if bottom_candles < max(3, cup_len * 0.10):
+            continue
 
         if handle_len > cup_len // 2: continue
         handle_range = float(handle['close'].quantile(0.95) - handle['close'].quantile(0.05))
@@ -621,9 +628,9 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         vol_ok = handle_vol < rim_vol
 
         sl = round(float(handle['close'].quantile(0.05)) * 0.99, 2)
-        # Cap SL at max 8% below entry
         sl = max(sl, round(current * 0.92, 2))
-        target = round(min(breakout + depth, current * 1.30), 2)  # cap target at 30% above entry
+        if sl <= 0: continue  # guard against negative SL (ARMANFIN-style)
+        target = round(min(breakout + depth, current * 1.30), 2)
         rr = _rr_ratio(current, sl, target)
         if rr < MIN_RR: continue
 
@@ -637,36 +644,34 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         def _fit_parabola(px0, py0, px1, py1, px2, py2, n_pts, ts_start, df_ref):
             denom = (px0 - px1) * (px0 - px2) * (px1 - px2)
             if denom == 0 or px2 == 0: return []
-            a = (px2 * (py1 - py0) + px1 * (py0 - py2) + px0 * (py2 - py1)) / denom
-            b = (px2**2 * (py0 - py1) + px1**2 * (py2 - py0) + px0**2 * (py1 - py2)) / denom
-            c = py0
+            a_c = (px2 * (py1 - py0) + px1 * (py0 - py2) + px0 * (py2 - py1)) / denom
+            b_c = (px2**2 * (py0 - py1) + px1**2 * (py2 - py0) + px0**2 * (py1 - py2)) / denom
+            c_c = py0
             pts = []
             for i in range(n_pts + 1):
                 x = px2 * i / n_pts
-                y = a * x**2 + b * x + c
+                y = a_c * x**2 + b_c * x + c_c
+                if y <= 0: continue  # skip negative prices
                 td = ts_start + pd.Timedelta(days=x)
                 ni = (df_ref['ts'] - td).abs().idxmin()
                 pts.append({'date': _to_date(df_ref['ts'].iloc[ni]), 'price': round(float(y), 2)})
             return pts
 
-        # Use highs for parabola rim points (visually sits on top of candles)
         left_rim_high = float(seg['high'].iloc[left_rim_pos])
         right_rim_high = float(seg['high'].iloc[right_rim_pos])
 
         cx0 = 0
         cx1 = (cup_low_ts - cup_start_ts).days
         cx2 = (cup_end_ts - cup_start_ts).days
+        if cx2 <= 0 or cx1 <= 0 or cx1 >= cx2: continue  # degenerate geometry
         cup_points = _fit_parabola(cx0, left_rim_high, cx1, cup_low, cx2, right_rim_high, 20, cup_start_ts, seg)
+        if not cup_points: continue
 
-        # Breakout trendline using HIGHS
-        lr_start, lr_end = max(0, left_rim_pos - 2), min(len(seg), left_rim_pos + 3)
-        rr_start, rr_end = max(0, right_rim_pos - 2), min(len(seg), right_rim_pos + 3)
-        left_high_pos = int(seg['high'].iloc[lr_start:lr_end].idxmax())
-        right_high_pos = int(seg['high'].iloc[rr_start:rr_end].idxmax())
-        left_high = float(seg['high'].iloc[left_high_pos])
-        right_high = float(seg['high'].iloc[right_high_pos])
-        left_high_ts = seg['ts'].iloc[left_high_pos]
-        right_high_ts = seg['ts'].iloc[right_high_pos]
+        # Breakout trendline: use exact rim highs (not a ±2 window — fixes SKYGOLD touching wrong candle)
+        left_high = left_rim_high
+        right_high = right_rim_high
+        left_high_ts = cup_start_ts
+        right_high_ts = cup_end_ts
 
         days_tl = (right_high_ts - left_high_ts).days
         tl_slope = (right_high - left_high) / days_tl if days_tl > 0 else 0
@@ -675,7 +680,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         breakout_date = None
         breakout_level = max(left_high, right_high)
         handle_low_reached = False
-        for i in range(right_high_pos + 1, len(seg)):
+        for i in range(right_rim_pos + 1, len(seg)):
             close_i = float(seg['close'].iloc[i])
             days_from_left = (seg['ts'].iloc[i] - left_high_ts).days
             tl_price = left_high + tl_slope * days_from_left
@@ -686,7 +691,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                 breakout_level = round(tl_price, 2)
                 break
 
-        # Handle parabola — ends at breakout date if confirmed
+        # Handle parabola
         if len(handle) >= 3:
             h_low = float(handle['close'].quantile(0.25))
             h_low_rel = int((handle['close'] - h_low).abs().idxmin()) - handle.index[0]
@@ -700,15 +705,14 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                 h_end_price = current
             hx0, hx1 = 0, (h_low_ts - h_start_ts).days
             hx2 = max((h_end_ts - h_start_ts).days, 1)
-            # Scale handle points to match handle length (fewer points for short handles)
-            n_handle_pts = max(3, min(10, hx2 // 5))
-            handle_pts = _fit_parabola(hx0, right_rim_high, hx1, h_low, hx2, h_end_price, n_handle_pts, h_start_ts, seg)
-            # Skip first handle point (same as cup end) to avoid flat line
-            if handle_pts:
-                handle_pts = handle_pts[1:]
-            cup_points.extend(handle_pts)
+            if hx1 > 0 and hx1 < hx2:
+                n_handle_pts = max(3, min(10, hx2 // 5))
+                handle_pts = _fit_parabola(hx0, right_rim_high, hx1, h_low, hx2, h_end_price, n_handle_pts, h_start_ts, seg)
+                if handle_pts:
+                    handle_pts = handle_pts[1:]
+                cup_points.extend(handle_pts)
 
-        # Deduplicate by date (keep last value for each date)
+        # Deduplicate by date
         seen = {}
         for p in cup_points:
             seen[p['date'][:10]] = p
@@ -719,16 +723,13 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         tl_now = left_high + tl_slope * days_now
         distance_pct = (current - tl_now) / tl_now * 100
 
-        # Validate: current price must be within 15% of the lower rim
-        # If price is way below rims, it's a breakdown not a valid pattern
         min_rim = min(left_rim, right_rim)
         if current < min_rim * 0.85:
-            continue  # skip — price broke down, not a valid cup & handle
+            continue
 
         if breakout_date:
-            # Verify breakout is still valid (price didn't fall back below trendline)
             if current < tl_now * 0.97:
-                status = 'FORMING'  # false breakout, fell back
+                status = 'FORMING'
                 breakout_date = None
             else:
                 status = 'BREAKOUT'
@@ -737,7 +738,6 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         else:
             status = 'FORMING'
 
-        # Extend breakout line to current date regardless of status
         breakout_line = [
             {'date': _to_date(left_high_ts), 'price': round(left_high, 2)},
             {'date': _to_date(right_high_ts), 'price': round(right_high, 2)},
@@ -891,24 +891,8 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
     if not candidates: return None
     candidates.sort(key=lambda c: c['score'], reverse=True)
 
-    best = candidates[0]
-    results = [best['result']]
-
-    # Optional second trendline: shares one anchor with best, different other anchor, cleanest
-    if len(candidates) > 1:
-        second_candidates = []
-        for c in candidates[1:]:
-            shares_anchor = c['idx0'] == best['idx0'] or c['idx1'] == best['idx1'] or \
-                            abs(c['idx0'] - best['idx1']) <= 3 or abs(c['idx1'] - best['idx0']) <= 3
-            different_line = abs(c['idx0'] - best['idx0']) > 10 or abs(c['idx1'] - best['idx1']) > 10
-            if shares_anchor and different_line and c['touches'] >= 3:
-                second_candidates.append(c)
-        if second_candidates:
-            # Pick cleanest (fewest violations), then most touches
-            second_candidates.sort(key=lambda c: (c.get('violations', 0), -c['touches']))
-            results.append(second_candidates[0]['result'])
-
-    return results
+    # Return only the single best trendline — multiple lines cause visual clutter (ANGELONE)
+    return candidates[0]['result']
 
 # ─── DETECTOR LISTS ─────────────────────────────────────
 
