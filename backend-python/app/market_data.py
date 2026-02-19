@@ -139,29 +139,24 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
     """Calculate relative strength: how much a stock outperforms Nifty 50.
 
     RS = (stock % change over period) - (Nifty 50 % change over period)
-    High RS = stock is outperforming the market.
+    Uses indices table in Supabase for reliable Nifty data.
     """
-    daily_dir = os.path.join(EOD2_ROOT, "eod2_data", "daily")
-    if not os.path.isdir(daily_dir):
-        return []
+    from .supabase_client import get_supabase_client
+    sb = get_supabase_client()
 
-    # Get Nifty 50 performance from index data
-    idx_dir = _get_index_dir()
+    # Get Nifty 50 change from indices table
     nifty_change = 0
-    if idx_dir:
-        files = sorted(glob(os.path.join(idx_dir, "ind_close_all_*.csv")))
-        if len(files) >= 2:
-            try:
-                latest = pd.read_csv(files[-1])
-                latest.columns = [c.strip() for c in latest.columns]
-                old_idx = max(0, len(files) - 1 - period_days)
-                old = pd.read_csv(files[old_idx])
-                old.columns = [c.strip() for c in old.columns]
-                n_now = latest[latest['Index Name'] == 'Nifty 50']['Closing Index Value'].iloc[0]
-                n_old = old[old['Index Name'] == 'Nifty 50']['Closing Index Value'].iloc[0]
-                nifty_change = (float(n_now) - float(n_old)) / float(n_old) * 100
-            except Exception:
-                pass
+    try:
+        r = sb.table('indices').select('date,close').eq('name', 'Nifty 50').order('date', desc=True).limit(period_days + 5).execute()
+        if r.data and len(r.data) >= 2:
+            n_now = float(r.data[0]['close'])
+            n_old = float(r.data[-1]['close'])
+            nifty_change = (n_now - n_old) / n_old * 100
+    except Exception:
+        pass
+
+    # Get stock prices from prices table (already split-adjusted)
+    daily_dir = os.path.join(EOD2_ROOT, "eod2_data", "daily")
 
     results = []
     for sym in symbols:
@@ -182,7 +177,6 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
             stock_change = (current - old) / old * 100
             rs = stock_change - nifty_change
 
-            # Also compute shorter periods for momentum
             changes = {}
             for p, label in [(5, '1w'), (20, '1m'), (60, '3m')]:
                 if len(df) >= p:
