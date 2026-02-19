@@ -31,7 +31,7 @@ def upload_csv(symbol: str, csv_path: str) -> bool:
         key = f'candles/{symbol.lower()}.csv'
         get_r2_client().upload_file(
             csv_path, BUCKET, key,
-            ExtraArgs={'ContentType': 'text/csv', 'CacheControl': 'public, max-age=86400'},
+            ExtraArgs={'ContentType': 'text/csv', 'CacheControl': 'public, max-age=3600'},
         )
         return True
     except Exception as e:

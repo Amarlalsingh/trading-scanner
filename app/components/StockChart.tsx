@@ -112,7 +112,7 @@ async function fetchAllCandles(symbol: string, maxRows: number) {
 
   // Try R2 CSV first (fast, full history), fall back to Supabase
   try {
-    const url = `${R2_PUBLIC_URL}/${r2Key}?t=${Date.now()}`
+    const url = `${R2_PUBLIC_URL}/${r2Key}?d=${new Date().toISOString().slice(0,13)}`
     const res = await fetch(url)
     if (!res.ok) throw new Error(`R2 ${res.status}`)
     const text = await res.text()
