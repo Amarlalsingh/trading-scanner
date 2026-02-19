@@ -52,8 +52,12 @@ def main():
 
     # Get symbols from EOD2 if available, else from Supabase daily_candles
     try:
-        from scripts.daily_run import get_all_symbols
-        symbols = get_all_symbols()
+        from app.ingest import EOD2_DAILY_DIR, _should_skip
+        import os
+        eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
+        if os.path.isdir(eod2_dir):
+            symbols = [os.path.splitext(f)[0].upper() for f in sorted(os.listdir(eod2_dir))
+                       if f.lower().endswith('.csv') and not _should_skip(os.path.splitext(f)[0].upper())]
     except Exception:
         symbols = []
     if not symbols:

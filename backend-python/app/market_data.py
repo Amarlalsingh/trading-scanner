@@ -146,7 +146,8 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
     except Exception:
         pass
 
-    # Get stock prices from prices table (already split-adjusted)
+    # Get stock prices — use split-adjusted EOD2 data
+    from .ingest import _read_eod2_csv, _adjust_splits
     daily_dir = os.path.join(EOD2_ROOT, "eod2_data", "daily")
 
     results = []
@@ -158,10 +159,11 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
             continue
 
         try:
-            df = pd.read_csv(csv_path)
-            df.columns = [c.strip().lower() for c in df.columns]
+            df = _read_eod2_csv(csv_path)
             if len(df) < period_days:
                 continue
+            df = _adjust_splits(df.copy(), sym)
+            df = df.sort_values('date')
 
             current = float(df['close'].iloc[-1])
             old = float(df['close'].iloc[-min(period_days, len(df))])
