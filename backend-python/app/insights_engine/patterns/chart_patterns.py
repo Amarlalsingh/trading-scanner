@@ -1039,9 +1039,9 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 DAILY_DETECTORS = [
     detect_bull_flag,
     detect_bear_flag,
-    detect_vcp,
-    detect_triangle,
-    detect_cup_and_handle,  # also works on daily for shorter cups
+    # detect_vcp,  # disabled: too many false positives
+    # detect_triangle,  # disabled: symmetrical triangle not reliable
+    detect_cup_and_handle,
     detect_descending_trendline,
     detect_ascending_trendline,
 ]
@@ -1056,10 +1056,10 @@ ALL_DETECTORS = [
     detect_inverse_head_and_shoulders,
     detect_bull_flag,
     detect_bear_flag,
-    detect_vcp,
+    # detect_vcp,
     detect_double_top,
     detect_double_bottom,
-    detect_triangle,
+    # detect_triangle,
     detect_cup_and_handle,
 ]
 
