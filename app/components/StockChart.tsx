@@ -464,8 +464,6 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
         }
       }
 
-      chart.timeScale().fitContent()
-
       // Auto-show surfing EMA if stock is a surfer — tied to showPatterns toggle
       surferEmaSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
       surferEmaSeriesRef.current = []
@@ -503,6 +501,9 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
 
       // Draw MAs after data is loaded
       drawMAs()
+
+      // Fit content LAST — after all series are drawn
+      chart.timeScale().fitContent()
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }
