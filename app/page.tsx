@@ -522,7 +522,7 @@ function Dashboard() {
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
                 const sig = firstActive != null ? signals[firstActive] : null
-                return <StockChart symbol={selected} overlayLines={sig ? [
+                return <StockChart symbol={selected} activeSignalPattern={sig?.pattern} overlayLines={sig ? [
                   ...(sig.target_price ? [{ price: sig.target_price!, color: '#22c55e', label: 'Target' }] : []),
                   ...(sig.stop_loss ? [{ price: sig.stop_loss!, color: '#ef4444', label: 'SL' }] : []),
                   ...(sig.buy_price ? [{ price: sig.buy_price!, color: '#3b82f6', label: 'Entry' }] : []),

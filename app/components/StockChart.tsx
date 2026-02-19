@@ -4,11 +4,11 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { createChart, IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts'
 import { supabase } from '../lib/supabase'
 
-type Horizon = '1W' | '1M' | '3M' | '1Y' | '5Y' | 'ALL'
+type Horizon = '1W' | '1M' | '3M' | '6M' | '1Y' | '5Y' | 'ALL'
 type CandleInterval = '1D' | '1W' | '1M'
 
 const HORIZON_DAYS: Record<Horizon, number> = {
-  '1W': 7, '1M': 30, '3M': 90, '1Y': 365, '5Y': 1825, 'ALL': 50000,
+  '1W': 7, '1M': 30, '3M': 90, '6M': 180, '1Y': 365, '5Y': 1825, 'ALL': 50000,
 }
 
 const DEFAULT_PERIODS = [10, 20, 50, 100, 200]
@@ -236,13 +236,13 @@ function MAToggle({ type, config, onChange }: {
 
 // ── Main Chart ─────────────────────────────────────────
 
-export default function StockChart({ symbol, overlayLines }: { symbol: string; overlayLines?: { price: number; color: string; label: string }[] }) {
+export default function StockChart({ symbol, overlayLines, activeSignalPattern }: { symbol: string; overlayLines?: { price: number; color: string; label: string }[]; activeSignalPattern?: string }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candlesRef = useRef<any[]>([])
   const maSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const [loading, setLoading] = useState(true)
-  const [horizon, setHorizon] = useState<Horizon>('1Y')
+  const [horizon, setHorizon] = useState<Horizon>('6M')
   const [interval, setInterval] = useState<CandleInterval>('1D')
   const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
@@ -454,6 +454,8 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
 
         for (const s of sigs) {
           try {
+            // Only draw the active signal's pattern (if one is selected)
+            if (activeSignalPattern && (s as any).pattern !== activeSignalPattern) continue
             // Pattern curve (cup shape, triangle edges, etc.)
             const rawPts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points
             const pts = cleanPts(rawPts || [])
@@ -522,7 +524,7 @@ export default function StockChart({ symbol, overlayLines }: { symbol: string; o
       <div className="flex items-center gap-2 sm:gap-3 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0 overflow-visible relative"
         style={{ zIndex: 10 }}>
         <div className="flex gap-0.5 text-[11px]">
-          {(['1W', '1M', '3M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
+          {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
             <button key={h} onClick={() => setHorizon(h)}
               className={`px-2 py-0.5 rounded transition ${horizon === h ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
               {h}
