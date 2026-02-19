@@ -97,11 +97,25 @@ def refresh_indices():
     if not db_rows:
         return
 
-    # Upsert to Supabase
+    # Upsert to Supabase indices table
     sb = get_supabase_client()
     for i in range(0, len(db_rows), 500):
         sb.table('indices').upsert(db_rows[i:i+500], on_conflict='name,date').execute()
-    logger.info("Supabase: %d rows upserted", len(db_rows))
+    logger.info("Supabase indices: %d rows upserted", len(db_rows))
+
+    # Also store latest close/prev_close in prices table (for fast frontend loading)
+    price_rows = []
+    for name, rows in index_data.items():
+        if len(rows) < 1:
+            continue
+        sorted_rows = sorted(rows, key=lambda r: r['date'])
+        close = sorted_rows[-1]['close']
+        prev_close = sorted_rows[-2]['close'] if len(sorted_rows) >= 2 else close
+        ts = sorted_rows[-1]['date']
+        price_rows.append({'symbol': name, 'close': close, 'prev_close': prev_close, 'ts': ts})
+    if price_rows:
+        sb.table('prices').upsert(price_rows, on_conflict='symbol').execute()
+        logger.info("Prices: %d index entries stored", len(price_rows))
 
     # Upload per-index CSVs to R2
     try:

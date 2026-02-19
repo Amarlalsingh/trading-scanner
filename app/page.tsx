@@ -203,23 +203,20 @@ function Dashboard() {
 
   const loadIndices = async () => {
     try {
-      const rows: StockRow[] = []
-      for (const name of TRACKED_INDICES) {
-        const { data } = await supabase.from('indices')
-          .select('date,close').eq('name', name).order('date', { ascending: false }).limit(2)
-        if (!data?.length) continue
-        const close = data[0].close
-        const prev = data.length >= 2 ? data[1].close : close
-        const change = prev ? ((close - prev) / prev) * 100 : null
-        rows.push({
-          symbol: name,
+      const { data } = await supabase.from('prices')
+        .select('symbol, close, prev_close')
+        .in('symbol', TRACKED_INDICES)
+      const rows: StockRow[] = (data || []).map(p => {
+        const change = p.prev_close ? ((p.close - p.prev_close) / p.prev_close) * 100 : null
+        return {
+          symbol: p.symbol,
           score: null, signal: null, insight_code: null,
-          price: close,
+          price: p.close,
           change_pct: change ? Math.round(change * 100) / 100 : null,
           status: null, surfer_status: null, is_surfer: false,
           urgency: 0, market_cap: null, pe_ratio: null, fundamental_score: null,
-        })
-      }
+        }
+      })
       setIndices(rows)
       setIndicesLoaded(true)
     } catch (e) { console.error(e) }
