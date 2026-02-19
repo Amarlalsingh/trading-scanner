@@ -54,6 +54,8 @@ jobs:
         run: |
           python scripts/refresh_fundamentals_yf.py
           python scripts/refresh_screener.py
+
+  daily-sync:
     if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["30 11 * * 1-5","30 12 * * 1-5","30 13 * * 1-5","30 14 * * 1-5"]'), github.event.schedule)
     runs-on: ubuntu-latest
     steps:
