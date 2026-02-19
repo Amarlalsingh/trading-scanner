@@ -52,9 +52,13 @@ def main():
             logger.warning("EOD2 data is stale (%s, cutoff %s) — skipping", last_date, cutoff)
             return
 
-    # Step 2: Ingest → R2 (returns adjusted dataframes)
+    # Step 2: Ingest stocks → R2 (returns adjusted dataframes)
     from app.ingest import ingest_daily_data
     adjusted_data = ingest_daily_data(symbols=args.symbols, limit=args.limit)
+
+    # Step 2b: Ingest indices → Supabase + R2
+    from scripts.refresh_indices import refresh_indices
+    refresh_indices()
 
     if args.skip_scanner:
         return

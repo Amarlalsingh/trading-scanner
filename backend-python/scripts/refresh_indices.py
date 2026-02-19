@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh index prices: read all available EOD2 index files → upsert into Supabase indices table."""
+"""Refresh index data: EOD2 index files → Supabase indices table + R2 CSVs."""
 import logging
 import os
 import sys
@@ -15,7 +15,6 @@ load_dotenv(os.path.join(ROOT, ".env"))
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("refresh_indices")
 
-# Major indices to track
 TRACKED_INDICES = [
     'Nifty 50', 'Nifty Bank', 'Nifty IT', 'Nifty Pharma', 'Nifty Auto',
     'Nifty Metal', 'Nifty FMCG', 'Nifty Energy', 'Nifty Realty',
@@ -24,18 +23,24 @@ TRACKED_INDICES = [
 ]
 
 
-def main():
+def _index_to_r2_key(name: str) -> str:
+    """Convert index name to R2 key: 'Nifty 50' → 'indices/nifty-50.csv'"""
+    return 'indices/' + name.lower().replace(' ', '-') + '.csv'
+
+
+def refresh_indices():
+    """Parse EOD2 index files → upsert to Supabase + upload CSVs to R2."""
     import pandas as pd
     from app.supabase_client import get_supabase_client
 
-    eod2_root = os.environ.get('EOD2_DAILY_DIR', '')
-    if eod2_root:
-        idx_base = os.path.abspath(os.path.join(eod2_root, '..', '..', 'nseIndices'))
+    eod2_daily = os.environ.get('EOD2_DAILY_DIR', '')
+    if eod2_daily:
+        idx_base = os.path.abspath(os.path.join(eod2_daily, '..', '..', 'nseIndices'))
     else:
         idx_base = os.path.abspath(os.path.join(ROOT, '..', 'eod2', 'src', 'nseIndices'))
 
     if not os.path.isdir(idx_base):
-        logger.error("Index dir not found: %s", idx_base)
+        logger.warning("Index dir not found: %s", idx_base)
         return
 
     # Collect all index files across all years
@@ -45,11 +50,12 @@ def main():
         if os.path.isdir(year_path):
             all_files.extend(sorted(glob(os.path.join(year_path, 'ind_close_all_*.csv'))))
 
-    logger.info("Found %d index files across all years", len(all_files))
+    logger.info("Found %d index files", len(all_files))
 
-    # Parse all files into rows
     tracked_set = {n.lower() for n in TRACKED_INDICES}
-    rows = []
+    # Collect per-index data for R2 upload
+    index_data = {n: [] for n in TRACKED_INDICES}
+    db_rows = []
     seen = set()
 
     for fpath in all_files:
@@ -60,9 +66,8 @@ def main():
                 name = str(r.get('Index Name', '')).strip()
                 if name.lower() not in tracked_set:
                     continue
-                date_str = str(r.get('Index Date', '')).strip()
                 try:
-                    dt = pd.to_datetime(date_str, dayfirst=True).date().isoformat()
+                    dt = pd.to_datetime(str(r['Index Date']).strip(), dayfirst=True).date()
                 except Exception:
                     continue
                 close = r.get('Closing Index Value')
@@ -76,29 +81,49 @@ def main():
                     continue
                 seen.add(key)
 
-                rows.append({
-                    'name': name,
-                    'date': dt,
+                row = {
+                    'date': dt.isoformat(),
                     'open': float(r.get('Open Index Value', 0) or 0),
                     'high': float(r.get('High Index Value', 0) or 0),
                     'low': float(r.get('Low Index Value', 0) or 0),
                     'close': close,
-                })
+                }
+                db_rows.append({'name': name, **row})
+                index_data[name].append(row)
         except Exception:
             continue
 
-    logger.info("Parsed %d index data points for %d indices", len(rows), len(tracked_set))
-
-    if not rows:
+    logger.info("Parsed %d index data points", len(db_rows))
+    if not db_rows:
         return
 
+    # Upsert to Supabase
     sb = get_supabase_client()
-    # Upsert in batches
-    for i in range(0, len(rows), 500):
-        sb.table('indices').upsert(rows[i:i+500], on_conflict='name,date').execute()
+    for i in range(0, len(db_rows), 500):
+        sb.table('indices').upsert(db_rows[i:i+500], on_conflict='name,date').execute()
+    logger.info("Supabase: %d rows upserted", len(db_rows))
 
-    logger.info("Done: %d index rows upserted", len(rows))
+    # Upload per-index CSVs to R2
+    try:
+        from app.r2_storage import get_r2_client, BUCKET, ACCESS_KEY
+        if not ACCESS_KEY:
+            return
+        import tempfile
+        client = get_r2_client()
+        for name, rows in index_data.items():
+            if not rows:
+                continue
+            idf = pd.DataFrame(rows).sort_values('date')
+            key = _index_to_r2_key(name)
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False) as tmp:
+                idf.to_csv(tmp.name, index=False)
+                client.upload_file(tmp.name, BUCKET, key,
+                                   ExtraArgs={'ContentType': 'text/csv', 'CacheControl': 'public, max-age=86400'})
+            os.unlink(tmp.name)
+        logger.info("R2: %d index CSVs uploaded", sum(1 for v in index_data.values() if v))
+    except Exception:
+        logger.exception("R2 index upload failed")
 
 
 if __name__ == '__main__':
-    main()
+    refresh_indices()
