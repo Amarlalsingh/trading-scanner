@@ -8,7 +8,7 @@ type Horizon = '1W' | '1M' | '3M' | '6M' | '1Y' | '5Y' | 'ALL'
 type CandleInterval = '1D' | '1W' | '1M'
 
 const HORIZON_DAYS: Record<Horizon, number> = {
-  '1W': 7, '1M': 30, '3M': 90, '6M': 180, '1Y': 365, '5Y': 1825, 'ALL': 50000,
+  '1W': 5, '1M': 22, '3M': 66, '6M': 132, '1Y': 260, '5Y': 1300, 'ALL': 50000,
 }
 
 const DEFAULT_PERIODS = [10, 20, 50, 100, 200]
