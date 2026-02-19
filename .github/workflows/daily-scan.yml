@@ -3,7 +3,7 @@ name: Daily Sync & Scan
 on:
   schedule:
     - cron: '15 3 * * 1-5'   # 03:15 UTC = 08:45 IST — morning refresh (results + watchlist fundamentals)
-    - cron: '0 4 * * 6'      # 04:00 UTC = 09:30 IST Saturday — weekly all-stock fundamentals
+    # - cron: '0 4 * * 6'      # DISABLED: weekly all-stock fundamentals (rate-limited)
     - cron: '30 11 * * 1-5'  # 11:30 UTC = 17:00 IST — sync attempt 1
     - cron: '30 12 * * 1-5'  # 12:30 UTC = 18:00 IST — sync attempt 2
     - cron: '30 13 * * 1-5'  # 13:30 UTC = 19:00 IST — sync attempt 3
@@ -33,27 +33,27 @@ jobs:
         working-directory: backend-python
         run: python scripts/refresh_results.py
 
-  weekly-fundamentals:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 6'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v4
-        with:
-          python-version: '3.10'
-      - name: Install dependencies
-        run: |
-          pip install -r backend-python/requirements.txt
-          pip install lxml html5lib
-      - name: Refresh all-stock fundamentals (Yahoo Finance)
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
-        working-directory: backend-python
-        run: |
-          python scripts/refresh_fundamentals_yf.py
-          python scripts/refresh_screener.py
+  # weekly-fundamentals:
+  #   if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 6'
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-python@v4
+  #       with:
+  #         python-version: '3.10'
+  #     - name: Install dependencies
+  #       run: |
+  #         pip install -r backend-python/requirements.txt
+  #         pip install lxml html5lib
+  #     - name: Refresh all-stock fundamentals (Yahoo Finance)
+  #       env:
+  #         SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  #         SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  #         EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
+  #       working-directory: backend-python
+  #       run: |
+  #         python scripts/refresh_fundamentals_yf.py
+  #         python scripts/refresh_screener.py
 
   daily-sync:
     if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["30 11 * * 1-5","30 12 * * 1-5","30 13 * * 1-5","30 14 * * 1-5"]'), github.event.schedule)
