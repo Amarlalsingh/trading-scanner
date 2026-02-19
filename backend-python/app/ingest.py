@@ -99,7 +99,7 @@ def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: di
         else:
             cutoff = None
         if cutoff:
-            df = df[df["date"] > cutoff]
+            df = df[df["date"] >= cutoff]  # include the cutoff date itself
 
     if df.empty:
         return 0
