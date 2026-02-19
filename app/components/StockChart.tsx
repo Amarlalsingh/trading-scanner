@@ -106,7 +106,7 @@ const R2_PUBLIC_URL = process.env.NEXT_PUBLIC_R2_URL || 'https://trading-scanner
 async function fetchAllCandles(symbol: string, maxRows: number) {
   // Try R2 CSV first (fast, full history), fall back to Supabase
   try {
-    const url = `${R2_PUBLIC_URL}/candles/${symbol.toLowerCase()}.csv`
+    const url = `${R2_PUBLIC_URL}/candles/${symbol.toLowerCase()}.csv?d=${new Date().toISOString().slice(0,10)}`
     const res = await fetch(url)
     if (!res.ok) throw new Error(`R2 ${res.status}`)
     const text = await res.text()
