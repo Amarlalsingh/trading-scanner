@@ -249,7 +249,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
   const [showPatterns, setShowPatterns] = useState(true)
   const [showSR, setShowSR] = useState(false)
-  const patternSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+  const patternSeriesRef = useRef<{series: ISeriesApi<'Line'>; pattern: string}[]>([])
   const overlaySeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const srSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const surferEmaSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
@@ -284,6 +284,17 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
   // Redraw user lines after data loads
   useEffect(() => { if (!loading) drawUserLines() }, [loading, symbol, drawUserLines])
+
+  // Toggle pattern visibility when active signal changes
+  useEffect(() => {
+    if (!showPatterns) return
+    for (const { series, pattern } of patternSeriesRef.current) {
+      try {
+        const visible = !activeSignalPattern || pattern === activeSignalPattern
+        series.applyOptions({ visible })
+      } catch {}
+    }
+  }, [activeSignalPattern, showPatterns])
 
   // Chart click handler for drawing tools
   useEffect(() => {
@@ -516,23 +527,22 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
           .sort((a: any, b: any) => a.date.localeCompare(b.date))
           .filter((p: any, i: number, arr: any[]) => !i || p.date !== arr[i - 1].date)
 
-        const addPatternLine = (data: any[], opts: any) => {
+        const addPatternLine = (data: any[], opts: any, patternName: string) => {
           const l = chart.addLineSeries({ ...opts, priceLineVisible: false, lastValueVisible: false, visible: showPatterns,
             autoscaleInfoProvider: () => null })
           l.setData(data)
-          patternSeriesRef.current.push(l)
+          patternSeriesRef.current.push({series: l, pattern: patternName})
         }
 
         for (const s of sigs) {
           try {
-            // Only draw the active signal's pattern (if one is selected)
-            if (activeSignalPattern && (s as any).pattern !== activeSignalPattern) continue
+            const patName = (s as any).pattern || ''
             // Pattern curve (cup shape, triangle edges, etc.)
             const rawPts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points
             const pts = cleanPts(rawPts || [])
             if (pts?.length >= 2) {
               addPatternLine(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 })
+                { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 }, patName)
             }
 
             // Breakout/trendline/resistance line — dotted for 52W Breakout, solid for others
@@ -540,7 +550,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             if (blPts?.length >= 2) {
               const is52W = (s as any).pattern?.includes('52W')
               addPatternLine(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: is52W ? '#06b6d466' : '#06b6d4', lineWidth: is52W ? 1 : 2, lineStyle: is52W ? LineStyle.Dotted : LineStyle.Solid, crosshairMarkerVisible: false })
+                { color: is52W ? '#06b6d466' : '#06b6d4', lineWidth: is52W ? 1 : 2, lineStyle: is52W ? LineStyle.Dotted : LineStyle.Solid, crosshairMarkerVisible: false }, patName)
             }
           } catch {}
         }
@@ -620,7 +630,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         <button onClick={() => {
           setShowPatterns(v => {
             const next = !v
-            patternSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
+            patternSeriesRef.current.forEach(s => { try { s.series.applyOptions({ visible: next }) } catch {} })
             surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
             return next
           })
