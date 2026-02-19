@@ -165,14 +165,26 @@ def _is_etf_or_index(symbol: str) -> bool:
             any(s.startswith(x) for x in _SKIP_PREFIXES))
 
 
-async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None, local_csv: Optional[str] = None):
+async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
+                                local_csv: Optional[str] = None,
+                                adjusted_df: Optional[pd.DataFrame] = None):
     """Detect patterns, enrich with confirmations, store as signals.
     
-    If local_csv is provided, read from file instead of Supabase (faster for bulk scans).
+    Priority: adjusted_df (from ingest, already split-adjusted) > local_csv > Supabase.
     """
     if _is_etf_or_index(symbol):
         return
-    if local_csv:
+
+    if adjusted_df is not None:
+        df = adjusted_df.copy()
+        df.columns = [c.strip().lower() for c in df.columns]
+        df['ts'] = pd.to_datetime(df['date'])
+        for col in ('open', 'high', 'low', 'close', 'volume'):
+            df[col] = pd.to_numeric(df[col], errors='coerce')
+        df = df.dropna(subset=['ts', 'close']).sort_values('ts').reset_index(drop=True)
+        if len(df) > 500:
+            df = df.iloc[-500:]
+    elif local_csv:
         try:
             df = pd.read_csv(local_csv)
             df.columns = [c.strip().lower() for c in df.columns]
@@ -180,12 +192,12 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
             for col in ('open', 'high', 'low', 'close', 'volume'):
                 df[col] = pd.to_numeric(df[col], errors='coerce')
             df = df.dropna(subset=['ts', 'close']).sort_values('ts').reset_index(drop=True)
-            if len(df) > 300:
-                df = df.iloc[-300:]
+            if len(df) > 500:
+                df = df.iloc[-500:]
         except Exception:
             return
     else:
-        candles = get_candles_for_symbol(symbol, days=300)
+        candles = get_candles_for_symbol(symbol, days=500)
         if not candles:
             return
         df = pd.DataFrame(candles)
@@ -195,28 +207,6 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
     # Use latest candle date as detected_on (not today — data might be stale)
     if not target_date:
         target_date = str(df['ts'].iloc[-1].date())
-
-    # Detect and adjust stock splits: >40% single-day price drop
-    # NOTE: Only checks the in-memory window (last 300 rows from CSV).
-    # Full-history split adjustment is handled by ingest.py after ingestion.
-    COMMON_RATIOS = [1.5, 5/3, 2, 3, 4, 5, 10]  # 3:2, 5:3, 2:1, 3:1, 4:1, 5:1, 10:1
-    pct_change = df['close'].pct_change()
-    splits = df.index[pct_change < -0.40]
-    for split_idx in splits:
-        raw_ratio = df['close'].iloc[split_idx - 1] / df['close'].iloc[split_idx]
-        if raw_ratio < 1.4:
-            continue  # already adjusted or not a real split
-        # Snap to nearest common split ratio
-        ratio = min(COMMON_RATIOS, key=lambda r: abs(r - raw_ratio))
-        if abs(ratio - raw_ratio) / ratio > 0.15:
-            ratio = round(raw_ratio, 1)  # unusual ratio, use raw
-        split_date = str(df['ts'].iloc[split_idx].date())
-        logger.info(f"{symbol}: split detected on {split_date}, ratio={ratio:.1f}x — adjusting historical data")
-
-        # Adjust in-memory
-        for col in ['open', 'high', 'low', 'close']:
-            df.loc[:split_idx - 1, col] = (df.loc[:split_idx - 1, col] / ratio).astype(float)
-        df.loc[:split_idx - 1, 'volume'] = (df.loc[:split_idx - 1, 'volume'] * ratio).astype(int)
 
     if len(df) < 20:
         return

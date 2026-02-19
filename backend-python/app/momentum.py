@@ -22,6 +22,8 @@ def check_trend_template(df: pd.DataFrame) -> Dict:
         return {'passes': False, 'rules': {}}
 
     close = df['close']
+    high = df['high']
+    low = df['low']
     current = float(close.iloc[-1])
 
     sma50 = float(close.rolling(50).mean().iloc[-1])
@@ -29,8 +31,8 @@ def check_trend_template(df: pd.DataFrame) -> Dict:
     sma200 = float(close.rolling(200).mean().iloc[-1])
     sma200_1m_ago = float(close.rolling(200).mean().iloc[-20])
 
-    low_52w = float(close.iloc[-252:].min()) if len(close) >= 252 else float(close.min())
-    high_52w = float(close.iloc[-252:].max()) if len(close) >= 252 else float(close.max())
+    low_52w = float(low.iloc[-252:].min()) if len(close) >= 252 else float(low.min())
+    high_52w = float(high.iloc[-252:].max()) if len(close) >= 252 else float(high.max())
 
     rules = {
         '1_above_150_200': current > sma150 and current > sma200,

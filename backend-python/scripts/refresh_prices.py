@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh prices table with today + yesterday close from EOD2 CSVs."""
+"""Refresh prices table with today + yesterday close from R2 adjusted CSVs."""
 import logging
 import os
 import sys
@@ -17,7 +17,7 @@ logger = logging.getLogger('refresh_prices')
 
 def main():
     import pandas as pd
-    from app.ingest import EOD2_DAILY_DIR
+    from app.ingest import EOD2_DAILY_DIR, _read_eod2_csv, _adjust_splits
     from app.supabase_client import get_supabase_client
 
     sb = get_supabase_client()
@@ -27,6 +27,7 @@ def main():
     SKIP_CONTAINS = ('LIQUID', 'NIFTY', 'SENSEX', 'BBETF', 'BSLSEN')
     SKIP_PREFIXES = ('NIFTY', 'NIF100', 'NIF50', 'NEXT50', 'NEXT30')
 
+    # Try to read from R2 first (adjusted data), fall back to EOD2 with adjustment
     rows = []
     for fname in sorted(os.listdir(eod2_dir)):
         if not fname.lower().endswith('.csv'):
@@ -38,14 +39,16 @@ def main():
             continue
 
         try:
-            df = pd.read_csv(os.path.join(eod2_dir, fname), usecols=[0, 4])
-            df.columns = ['date', 'close']
-            df = df.dropna().tail(2)
+            # Read and split-adjust to get accurate close values
+            df = _read_eod2_csv(os.path.join(eod2_dir, fname))
             if len(df) < 1:
                 continue
-            close = float(df['close'].iloc[-1])
-            prev_close = float(df['close'].iloc[-2]) if len(df) >= 2 else close
-            ts = str(pd.to_datetime(df['date'].iloc[-1]).date())
+            df = _adjust_splits(df, sym)
+            df = df.sort_values('date')
+            last = df.tail(2)
+            close = float(last['close'].iloc[-1])
+            prev_close = float(last['close'].iloc[-2]) if len(last) >= 2 else close
+            ts = str(last['date'].iloc[-1])
             rows.append({'symbol': sym, 'close': close, 'prev_close': prev_close, 'ts': ts})
         except Exception:
             continue
