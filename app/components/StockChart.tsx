@@ -302,7 +302,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         setDrawMode('none')
       } else if (drawMode === 'measure') {
         setMeasurePoints(prev => {
-          if (prev.length === 0) return [{ price: roundedPrice, time: param.time as string, idx: dataIdx }]
+          if (prev.length === 0) return [{ price: roundedPrice, time: param.time as string, idx: 0 }]
           const a = prev[0].price, b = roundedPrice
           const diff = b - a
           const pct = ((b - a) / a * 100).toFixed(1)
