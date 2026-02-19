@@ -252,6 +252,85 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const overlaySeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const srSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const surferEmaSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+  const userLineSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+  const [drawMode, setDrawMode] = useState<'none' | 'hline' | 'measure'>('none')
+  const [measurePoints, setMeasurePoints] = useState<{ price: number; time: string; idx: number }[]>([])
+  const [measureResult, setMeasureResult] = useState<string | null>(null)
+
+  // Load/save user horizontal lines from localStorage
+  const getUserLines = (sym: string): number[] => {
+    try { return JSON.parse(localStorage.getItem(`hlines_${sym}`) || '[]') } catch { return [] }
+  }
+  const saveUserLines = (sym: string, lines: number[]) => {
+    localStorage.setItem(`hlines_${sym}`, JSON.stringify(lines))
+  }
+
+  const drawUserLines = useCallback(() => {
+    const chart = chartRef.current
+    const candles = candlesRef.current
+    if (!chart || !candles.length) return
+    userLineSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+    userLineSeriesRef.current = []
+    const lines = getUserLines(symbol)
+    for (const price of lines) {
+      const s = addHL(chart, candles, price, '#f59e0b')
+      if (s) {
+        s.applyOptions({ lastValueVisible: true, title: `${price}` })
+        userLineSeriesRef.current.push(s)
+      }
+    }
+  }, [symbol])
+
+  // Redraw user lines after data loads
+  useEffect(() => { if (!loading) drawUserLines() }, [loading, symbol, drawUserLines])
+
+  // Chart click handler for drawing tools
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart || drawMode === 'none') return
+
+    const handler = (param: any) => {
+      if (!param.point || !param.time) return
+      const price = chart.priceScale('right')
+      // Get price from coordinate
+      const cs = chart.timeScale()
+      // Use seriesPrice from the candlestick series
+      const allSeries = candlesRef.current
+      if (!allSeries.length) return
+
+      // Find the candle at clicked time
+      const timeStr = typeof param.time === 'string' ? param.time :
+        `${param.time.year}-${String(param.time.month).padStart(2,'0')}-${String(param.time.day).padStart(2,'0')}`
+      const candle = allSeries.find((c: any) => c.ts === timeStr)
+      if (!candle) return
+
+      if (drawMode === 'hline') {
+        // Add horizontal line at the candle's close price
+        const clickPrice = candle.close
+        const lines = getUserLines(symbol)
+        lines.push(Math.round(clickPrice * 100) / 100)
+        saveUserLines(symbol, lines)
+        drawUserLines()
+        setDrawMode('none')
+      } else if (drawMode === 'measure') {
+        const pt = { price: candle.close, time: timeStr, idx: allSeries.indexOf(candle) }
+        setMeasurePoints(prev => {
+          if (prev.length === 0) return [pt]
+          // Second click — compute result
+          const a = prev[0], b = pt
+          const diff = b.price - a.price
+          const pct = ((b.price - a.price) / a.price * 100).toFixed(1)
+          const bars = Math.abs(b.idx - a.idx)
+          setMeasureResult(`${diff >= 0 ? '+' : ''}${diff.toFixed(1)} (${pct}%) · ${bars} bars`)
+          setDrawMode('none')
+          return []
+        })
+      }
+    }
+
+    chart.subscribeClick(handler)
+    return () => chart.unsubscribeClick(handler)
+  }, [drawMode, symbol, drawUserLines])
 
   // Fetch and draw S/R levels
   useEffect(() => {
@@ -571,6 +650,30 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
           </svg>
           S/R
         </button>
+        <div className="w-px h-4 bg-gray-800" />
+        <button onClick={() => { setDrawMode(d => d === 'hline' ? 'none' : 'hline'); setMeasureResult(null) }}
+          title="Draw horizontal line (click on chart)"
+          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${drawMode === 'hline' ? 'text-yellow-400 bg-yellow-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          ─ Line
+        </button>
+        <button onClick={() => { setDrawMode(d => d === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setMeasureResult(null) }}
+          title="Measure: click two candles"
+          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          📏 Measure
+        </button>
+        {getUserLines(symbol).length > 0 && (
+          <button onClick={() => { saveUserLines(symbol, []); drawUserLines() }}
+            title="Clear all lines"
+            className="px-1.5 py-0.5 rounded text-[11px] text-red-400/60 hover:text-red-400 transition">
+            ✕ Clear
+          </button>
+        )}
+        {measureResult && (
+          <span className="text-[11px] font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded">{measureResult}</span>
+        )}
+        {drawMode !== 'none' && (
+          <span className="text-[10px] text-gray-500 animate-pulse">Click on chart...</span>
+        )}
       </div>
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
