@@ -137,24 +137,7 @@ async function fetchAllCandles(symbol: string, maxRows: number) {
     if (candles.length) return candles
   } catch {}
 
-  // Fallback: Supabase
-  const all: any[] = []
-  const pageSize = 1000
-  let fetched = 0
-  while (fetched < maxRows) {
-    const limit = Math.min(pageSize, maxRows - fetched)
-    const { data } = await supabase.from('daily_candles')
-      .select('ts, open, high, low, close, volume')
-      .eq('symbol', symbol)
-      .order('ts', { ascending: false })
-      .range(fetched, fetched + limit - 1)
-    if (!data?.length) break
-    all.push(...data)
-    fetched += data.length
-    if (data.length < limit) break
-  }
-  all.reverse()
-  return all
+  return []
 }
 
 // ── MA Settings Popover ────────────────────────────────

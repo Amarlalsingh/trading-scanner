@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 
 import pandas as pd
 
-from .supabase_client import get_supabase_client, upsert_daily_candles, get_last_candle_date
+from .supabase_client import get_supabase_client
 
 logger = logging.getLogger("ingest")
 
