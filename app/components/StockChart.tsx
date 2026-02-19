@@ -104,9 +104,15 @@ function aggregateCandles(candles: any[], interval: CandleInterval) {
 const R2_PUBLIC_URL = process.env.NEXT_PUBLIC_R2_URL || 'https://trading-scanner.amarlalsingh1503.workers.dev'
 
 async function fetchAllCandles(symbol: string, maxRows: number) {
+  // Determine R2 path: indices use 'indices/' prefix, stocks use 'candles/'
+  const isIndex = symbol.includes(' ') || symbol.startsWith('Nifty') || symbol.startsWith('NIFTY') || symbol === 'India VIX'
+  const r2Key = isIndex
+    ? `indices/${symbol.toLowerCase().replace(/ /g, '-')}.csv`
+    : `candles/${symbol.toLowerCase()}.csv`
+
   // Try R2 CSV first (fast, full history), fall back to Supabase
   try {
-    const url = `${R2_PUBLIC_URL}/candles/${symbol.toLowerCase()}.csv?d=${new Date().toISOString().slice(0,10)}`
+    const url = `${R2_PUBLIC_URL}/${r2Key}?d=${new Date().toISOString().slice(0,10)}`
     const res = await fetch(url)
     if (!res.ok) throw new Error(`R2 ${res.status}`)
     const text = await res.text()

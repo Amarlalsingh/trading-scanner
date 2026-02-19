@@ -79,7 +79,7 @@ function Dashboard() {
   const [signals, setSignals] = useState<SignalDetail[]>([])
   const [activeSignals, setActiveSignals] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS'>('WATCHLIST')
+  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS' | 'INDICES'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
   const [search, setSearch] = useState('')
   const [panelOpen, setPanelOpen] = useState(true)
@@ -185,6 +185,45 @@ function Dashboard() {
   }, [router])
   const [signalStocksLoaded, setSignalStocksLoaded] = useState(false)
   const [signalLoading, setSignalLoading] = useState(false)
+  const [indices, setIndices] = useState<StockRow[]>([])
+  const [indicesLoaded, setIndicesLoaded] = useState(false)
+
+  const TRACKED_INDICES = [
+    'Nifty 50', 'Nifty Bank', 'Nifty IT', 'Nifty Pharma', 'Nifty Auto',
+    'Nifty Metal', 'Nifty FMCG', 'Nifty Energy', 'Nifty Realty',
+    'Nifty Infrastructure', 'Nifty Financial Services', 'Nifty Next 50',
+    'Nifty 500', 'NIFTY Midcap 100', 'NIFTY Smallcap 100', 'India VIX',
+  ]
+
+  useEffect(() => {
+    if (filter === 'INDICES' && !indicesLoaded) {
+      loadIndices()
+    }
+  }, [filter])
+
+  const loadIndices = async () => {
+    try {
+      const rows: StockRow[] = []
+      for (const name of TRACKED_INDICES) {
+        const { data } = await supabase.from('indices')
+          .select('date,close').eq('name', name).order('date', { ascending: false }).limit(2)
+        if (!data?.length) continue
+        const close = data[0].close
+        const prev = data.length >= 2 ? data[1].close : close
+        const change = prev ? ((close - prev) / prev) * 100 : null
+        rows.push({
+          symbol: name,
+          score: null, signal: null, insight_code: null,
+          price: close,
+          change_pct: change ? Math.round(change * 100) / 100 : null,
+          status: null, surfer_status: null, is_surfer: false,
+          urgency: 0, market_cap: null, pe_ratio: null, fundamental_score: null,
+        })
+      }
+      setIndices(rows)
+      setIndicesLoaded(true)
+    } catch (e) { console.error(e) }
+  }
 
   useEffect(() => {
     if (filter !== 'WATCHLIST' && !signalStocksLoaded && !signalLoading) {
@@ -302,15 +341,16 @@ function Dashboard() {
   }
 
   // Filter + sort
-  const filtered = stocks
+  const filtered = (filter === 'INDICES' ? indices : stocks)
     .filter(s => {
+      if (filter === 'INDICES') return true
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
       if (filter === 'BUY') return s.signal === 'BUY'
       if (filter === 'SELL') return s.signal === 'SELL'
       if (filter === 'SURFERS') return s.is_surfer
-      // ALL = stocks with signal + fundamental filter (pass through if data missing)
+      // ALL = stocks with signal + fundamental filter
       if (s.signal === null) return false
-      const mcapOk = s.market_cap === null || s.market_cap >= 2_000_000_000 // 200 Cr
+      const mcapOk = s.market_cap === null || s.market_cap >= 2_000_000_000
       const peOk = s.pe_ratio === null || s.pe_ratio > 0
       return mcapOk && peOk
     })
@@ -381,6 +421,7 @@ function Dashboard() {
             <select value={filter} onChange={e => setFilter(e.target.value as any)}
               className="flex-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1 text-xs text-gray-700 dark:text-gray-300 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500">
               <option value="WATCHLIST">★ Watchlist</option>
+              <option value="INDICES">📊 Indices</option>
               <option value="ALL">All</option>
               <option value="BUY">Buy</option>
               <option value="SELL">Sell</option>
