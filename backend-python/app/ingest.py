@@ -86,58 +86,73 @@ def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: di
     df = _read_eod2_csv(csv_path)
     if df.empty:
         return 0
+    df = df.sort_values("date")
 
-    # Determine cutoff for incremental upload
+    # Get cutoff date (last date already in R2)
     cutoff = None
     if not full and last_dates and '_latest' in last_dates:
         cutoff = pd.to_datetime(last_dates['_latest']).date()
 
-    # Only check for splits in new data (since cutoff), not entire history
+    # Get new rows only
     if cutoff:
-        new_rows = df[df["date"] >= cutoff]
-        # Check if the transition from old→new has a split-like drop
-        pre_cutoff = df[df["date"] < cutoff]
-        if not pre_cutoff.empty and not new_rows.empty:
-            last_old = float(pre_cutoff['close'].iloc[-1])
-            first_new = float(new_rows['close'].iloc[0])
-            has_recent_split = (first_new / last_old) < 0.70
-        else:
-            has_recent_split = False
-        if not has_recent_split:
-            has_recent_split = (new_rows['close'].pct_change() < -0.30).any() if len(new_rows) > 1 else False
+        new_rows = df[df["date"] > cutoff]
     else:
-        has_recent_split = False
+        new_rows = df
 
-    if has_recent_split or full:
-        # Split detected in new data — adjust full history and re-upload
-        df = _adjust_splits(df, symbol)
-        df = df.sort_values("date")
-        try:
-            from .r2_storage import upload_csv, ACCESS_KEY
-            if ACCESS_KEY:
+    if new_rows.empty:
+        return 0
+
+    # Detect split: compare last old close vs first new close
+    has_split = False
+    if cutoff and not new_rows.empty:
+        old_rows = df[df["date"] <= cutoff]
+        if not old_rows.empty:
+            last_close = float(old_rows['close'].iloc[-1])
+            first_close = float(new_rows['close'].iloc[0])
+            if last_close > 0 and (first_close / last_close) < 0.70:
+                has_split = True
+                logger.info("%s: split detected (%.2f → %.2f)", symbol, last_close, first_close)
+
+    try:
+        from .r2_storage import upload_csv, download_csv, ACCESS_KEY
+        if not ACCESS_KEY:
+            return len(new_rows)
+
+        if has_split or full:
+            # Split or full: adjust entire history and reupload
+            adjusted = _adjust_splits(df, symbol)
+            adjusted = adjusted.sort_values("date")
+            import tempfile
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False) as tmp:
+                adjusted.to_csv(tmp.name, index=False)
+                upload_csv(symbol, tmp.name)
+            os.unlink(tmp.name)
+        else:
+            # No split: download existing R2 file, append new rows, reupload
+            r2_path = download_csv(symbol)
+            if r2_path:
+                existing = pd.read_csv(r2_path)
+                existing.columns = [c.strip().lower() for c in existing.columns]
+                # Prepare new rows for append
+                append_df = new_rows[["date", "open", "high", "low", "close", "volume"]].copy()
+                append_df["date"] = append_df["date"].astype(str)
+                combined = pd.concat([existing, append_df], ignore_index=True)
+                combined.to_csv(r2_path, index=False)
+                upload_csv(symbol, r2_path)
+                os.unlink(r2_path)
+            else:
+                # First time — upload full adjusted CSV
+                adjusted = _adjust_splits(df, symbol)
+                adjusted = adjusted.sort_values("date")
                 import tempfile
                 with tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False) as tmp:
-                    df.to_csv(tmp.name, index=False)
+                    adjusted.to_csv(tmp.name, index=False)
                     upload_csv(symbol, tmp.name)
-                import os as _os
-                _os.unlink(tmp.name)
-        except Exception:
-            pass
-    else:
-        # Normal incremental: just upload the raw CSV (EOD2 handles splits natively)
-        if cutoff:
-            df = df[df["date"] >= cutoff]
-        if df.empty:
-            return 0
-        df = df.sort_values("date")
-        try:
-            from .r2_storage import upload_csv, ACCESS_KEY
-            if ACCESS_KEY:
-                upload_csv(symbol, csv_path)
-        except Exception:
-            pass
+                os.unlink(tmp.name)
+    except Exception:
+        logger.exception("R2 upload failed: %s", symbol)
 
-    return len(df)
+    return len(new_rows)
 
 
 def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, limit: Optional[int] = None):

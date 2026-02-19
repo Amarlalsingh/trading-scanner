@@ -40,6 +40,19 @@ def upload_csv(symbol: str, csv_path: str) -> bool:
         return False
 
 
+def download_csv(symbol: str) -> str | None:
+    """Download a symbol's CSV from R2 to a temp file. Returns path or None."""
+    try:
+        import tempfile
+        key = f'candles/{symbol.lower()}.csv'
+        tmp = tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False)
+        tmp.close()
+        get_r2_client().download_file(BUCKET, key, tmp.name)
+        return tmp.name
+    except Exception:
+        return None
+
+
 def candle_url(symbol: str) -> str:
     """Public URL for a symbol's CSV."""
     return f'{PUBLIC_URL}/candles/{symbol.lower()}.csv'
