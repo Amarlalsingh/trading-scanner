@@ -87,18 +87,17 @@ def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: di
     if df.empty:
         return 0
 
-    # Detect splits before adjusting
+    # Detect and adjust splits in-memory
     has_split = (df['close'].pct_change() < -0.30).any()
     df = _adjust_splits(df, symbol)
 
-    # If split detected, upsert ALL rows (adjusted) to fix historical data in DB
-    if not full and not has_split:
-        # Use cached last date if available, otherwise fetch per-symbol
+    # Determine cutoff for incremental upload
+    upload_full = full or has_split  # on split: re-upload full adjusted history
+    if not upload_full:
         if last_dates and '_latest' in last_dates:
             cutoff = pd.to_datetime(last_dates['_latest']).date()
         else:
-            last = get_last_candle_date(symbol)
-            cutoff = pd.to_datetime(last).date() if last else None
+            cutoff = None
         if cutoff:
             df = df[df["date"] > cutoff]
 
@@ -106,25 +105,27 @@ def ingest_symbol(symbol: str, csv_path: str, full: bool = False, last_dates: di
         return 0
 
     df = df.sort_values("date")
-    records = df.to_dict("records")
 
-    # Batch upsert (500 rows at a time)
-    for i in range(0, len(records), 500):
-        upsert_daily_candles(symbol, records[i : i + 500])
-
-    # After ingesting, check full DB history for splits (catches splits older than CSV window)
-    if has_split:
-        adjust_splits_in_db(symbol)
-
-    # Upload updated CSV to R2 (async-safe: runs after DB upsert)
+    # Upload to R2 — if split adjusted, write temp CSV with adjusted data
     try:
         from .r2_storage import upload_csv, ACCESS_KEY
         if ACCESS_KEY:
-            upload_csv(symbol, csv_path)
+            if has_split:
+                # Write adjusted data to temp file and upload full history
+                import tempfile
+                full_df = _read_eod2_csv(csv_path)
+                full_df = _adjust_splits(full_df, symbol)
+                with tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False) as tmp:
+                    full_df.to_csv(tmp.name, index=False)
+                    upload_csv(symbol, tmp.name)
+                import os as _os
+                _os.unlink(tmp.name)
+            else:
+                upload_csv(symbol, csv_path)
     except Exception:
-        pass  # R2 upload failure never blocks ingestion
+        pass
 
-    return len(records)
+    return len(df)
 
 
 def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False, limit: Optional[int] = None):
