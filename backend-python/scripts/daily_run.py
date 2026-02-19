@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Daily runner: ingest EOD2 data then run scanner insights.
+"""Daily runner: single entry point for all daily data operations.
 
-Usage:
-  python3 backend-python/scripts/daily_run.py
-  python3 backend-python/scripts/daily_run.py --limit 50
-  python3 backend-python/scripts/daily_run.py --skip-eod2-sync --symbols RELIANCE TCS
+Flow:
+  1. Sync EOD2 (fetch latest NSE data)
+  2. Ingest stocks → R2 (split-adjusted CSVs)
+  3. Ingest indices → Supabase + R2
+  4. Refresh prices table (today/yesterday close)
+  5. Refresh market data (sector performance, relative strength)
+  6. Run scanner (patterns, S/R, signals)
+  7. Send WhatsApp digest
 """
 import argparse
 import asyncio
@@ -23,6 +27,49 @@ from app.supabase_client import get_supabase_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("daily_run")
+
+
+def refresh_prices(adjusted_data: dict):
+    """Store today's close + prev close in prices table using adjusted data."""
+    sb = get_supabase_client()
+    rows = []
+    for symbol, df in adjusted_data.items():
+        if len(df) < 1:
+            continue
+        df = df.sort_values('date')
+        close = float(df['close'].iloc[-1])
+        prev_close = float(df['close'].iloc[-2]) if len(df) >= 2 else close
+        ts = str(df['date'].iloc[-1])
+        rows.append({'symbol': symbol, 'close': close, 'prev_close': prev_close, 'ts': ts})
+
+    if rows:
+        for i in range(0, len(rows), 500):
+            sb.table('prices').upsert(rows[i:i+500], on_conflict='symbol').execute()
+        logger.info("Prices: %d stocks updated", len(rows))
+
+
+def refresh_market():
+    """Compute sector performance + relative strength, store in market_cache."""
+    from app.market_data import get_sector_performance, get_relative_strength
+    sb = get_supabase_client()
+
+    # Sector performance (reads from indices table)
+    sectors = get_sector_performance()
+    if sectors:
+        rows = [{'sector': s['sector'], 'data': s} for s in sectors]
+        sb.table('market_cache').upsert(rows, on_conflict='sector').execute()
+        logger.info("Sectors: %d stored", len(sectors))
+
+    # Relative strength for watchlist + any stocks with signals
+    wl = sb.table('watchlist').select('symbol').execute()
+    symbols = [r['symbol'] for r in wl.data] if wl.data else []
+    if symbols:
+        strength = get_relative_strength(symbols)
+        for s in strength:
+            s['_type'] = 'strength'
+        rows = [{'sector': f"_rs_{s['symbol']}", 'data': s} for s in strength]
+        sb.table('market_cache').upsert(rows, on_conflict='sector').execute()
+        logger.info("Strength: %d entries stored", len(strength))
 
 
 def main():
@@ -52,20 +99,26 @@ def main():
             logger.warning("EOD2 data is stale (%s, cutoff %s) — skipping", last_date, cutoff)
             return
 
-    # Step 2: Ingest stocks → R2 (returns adjusted dataframes)
+    # Step 2: Ingest stocks → R2
     from app.ingest import ingest_daily_data
     adjusted_data = ingest_daily_data(symbols=args.symbols, limit=args.limit)
 
-    # Step 2b: Ingest indices → Supabase + R2
+    # Step 3: Ingest indices → Supabase + R2
     from scripts.refresh_indices import refresh_indices
     refresh_indices()
+
+    # Step 4: Refresh prices (using adjusted data — no re-reading CSVs)
+    if adjusted_data:
+        refresh_prices(adjusted_data)
+
+    # Step 5: Refresh market data (sectors + RS — reads from indices table)
+    refresh_market()
 
     if args.skip_scanner:
         return
 
-    # Step 3: Run scanner using adjusted data from ingest (single source of truth)
+    # Step 6: Run scanner
     from app.scanner import run_scanner_for_symbol
-
     ok, failed = 0, 0
     for symbol, adj_df in adjusted_data.items():
         try:
@@ -74,10 +127,9 @@ def main():
         except Exception:
             logger.exception("Scanner failed: %s", symbol)
             failed += 1
-
     logger.info("Scanner done: %d ok, %d failed", ok, failed)
 
-    # Step 4: Send WhatsApp digest
+    # Step 7: WhatsApp digest
     try:
         sb = get_supabase_client()
         today = __import__('datetime').date.today().isoformat()
@@ -86,7 +138,6 @@ def main():
 
         wl = sb.table('watchlist').select('symbol').execute()
         wl_symbols = [row['symbol'] for row in wl.data] if wl.data else []
-
         news = {}
         if wl_symbols:
             from app.news import fetch_news_for_symbols

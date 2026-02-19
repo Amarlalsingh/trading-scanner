@@ -73,62 +73,53 @@ def get_delivery_pct(symbol: str, days: int = 5) -> Dict:
 # ── 2. SECTOR STRENGTH ─────────────────────────────────
 
 def get_sector_performance(weeks: int = 4) -> List[Dict]:
-    """Get week-over-week performance for all sectoral indices."""
-    idx_dir = _get_index_dir()
-    if not idx_dir:
-        return []
+    """Get week-over-week performance for sectoral indices from Supabase indices table."""
+    from .supabase_client import get_supabase_client
+    sb = get_supabase_client()
 
-    files = sorted(glob(os.path.join(idx_dir, "ind_close_all_*.csv")))
-    if not files:
-        return []
+    sectors = [
+        'Nifty 50', 'NIFTY Midcap 100', 'NIFTY Smallcap 100', 'Nifty Bank',
+        'Nifty Financial Services', 'Nifty IT', 'Nifty Pharma', 'Nifty Metal',
+        'Nifty Auto', 'Nifty Energy', 'Nifty Infrastructure', 'Nifty FMCG',
+        'Nifty Realty',
+    ]
 
-    # Read latest and N weeks ago
-    latest_df = pd.read_csv(files[-1])
-    latest_df.columns = [c.strip() for c in latest_df.columns]
-
-    # Sectors we care about
-    sectors_file = os.path.join(EOD2_ROOT, "data", "sectors.csv")
-    if not os.path.isfile(sectors_file):
-        return []
-    sector_names = [s.strip() for s in open(sectors_file).readlines() if s.strip()]
+    # Need ~weeks*5 trading days of data
+    days_needed = weeks * 5 + 5
 
     results = []
-    for sector in sector_names:
-        row = latest_df[latest_df['Index Name'] == sector]
-        if row.empty:
-            continue
-
-        current_close = float(row.iloc[0]['Closing Index Value'])
-        current_pe = row.iloc[0].get('P/E', '')
-        current_change = row.iloc[0].get('Change(%)', 0)
-
-        # Find weekly changes
-        weekly_changes = []
-        for w in range(1, weeks + 1):
-            idx = max(0, len(files) - 1 - (w * 5))  # ~5 trading days per week
-            if idx < 0 or idx >= len(files):
+    for sector in sectors:
+        try:
+            r = sb.table('indices').select('date,close').eq('name', sector).order('date', desc=True).limit(days_needed).execute()
+            if not r.data or len(r.data) < 2:
                 continue
-            try:
-                old_df = pd.read_csv(files[idx])
-                old_df.columns = [c.strip() for c in old_df.columns]
-                old_row = old_df[old_df['Index Name'] == sector]
-                if not old_row.empty:
-                    old_close = float(old_row.iloc[0]['Closing Index Value'])
+            rows = sorted(r.data, key=lambda x: x['date'])
+            current_close = float(rows[-1]['close'])
+
+            # Weekly changes: 1w ago, 2w ago, etc.
+            weekly_changes = []
+            for w in range(1, weeks + 1):
+                idx = max(0, len(rows) - 1 - (w * 5))
+                old_close = float(rows[idx]['close'])
+                if old_close > 0:
                     pct = (current_close - old_close) / old_close * 100
                     weekly_changes.append(round(pct, 1))
-            except Exception:
-                continue
 
-        results.append({
-            'sector': sector,
-            'close': round(current_close, 1),
-            'daily_change': float(current_change) if current_change else 0,
-            'pe': float(current_pe) if current_pe and str(current_pe).replace('.', '').isdigit() else None,
-            'weekly_changes': weekly_changes,  # [1w, 2w, 3w, 4w]
-            'avg_weekly': round(sum(weekly_changes) / len(weekly_changes), 1) if weekly_changes else 0,
-        })
+            # Daily change
+            prev_close = float(rows[-2]['close']) if len(rows) >= 2 else current_close
+            daily_change = round((current_close - prev_close) / prev_close * 100, 1) if prev_close > 0 else 0
 
-    # Sort by average weekly performance
+            results.append({
+                'sector': sector,
+                'close': round(current_close, 1),
+                'daily_change': daily_change,
+                'pe': None,
+                'weekly_changes': weekly_changes,
+                'avg_weekly': round(sum(weekly_changes) / len(weekly_changes), 1) if weekly_changes else 0,
+            })
+        except Exception:
+            continue
+
     results.sort(key=lambda r: r['avg_weekly'], reverse=True)
     return results
 
