@@ -62,18 +62,18 @@ def main():
     if not args.skip_eod2_sync:
         run_eod2_sync()
 
-    # Verify today's data exists before ingesting
+    # Verify EOD2 data is reasonably fresh (within last 3 days to handle weekends/holidays)
     from app.ingest import EOD2_DAILY_DIR
-    from datetime import date
+    from datetime import date, timedelta
     eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
     test_file = os.path.join(eod2_dir, "bse.csv")
     if os.path.isfile(test_file):
         import pandas as pd
         last_line = pd.read_csv(test_file, usecols=[0]).iloc[-1, 0]
-        last_date = str(pd.to_datetime(last_line).date())
-        today = date.today().isoformat()
-        if last_date < today:
-            logger.warning("EOD2 data is stale (%s, expected %s) — skipping ingest & scanner", last_date, today)
+        last_date = pd.to_datetime(last_line).date()
+        cutoff = date.today() - timedelta(days=3)
+        if last_date < cutoff:
+            logger.warning("EOD2 data is stale (%s, cutoff %s) — skipping ingest & scanner", last_date, cutoff)
             return
 
     from app.ingest import ingest_daily_data
