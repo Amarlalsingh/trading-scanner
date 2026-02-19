@@ -31,33 +31,28 @@ async def health():
 
 @app.get("/api/ohlc")
 async def get_ohlc(symbol: str, days: int = 365):
-    r = sb().table("daily_candles") \
-        .select("ts,open,high,low,close,volume") \
-        .eq("symbol", symbol.upper()) \
-        .order("ts", desc=True).limit(days).execute()
-    if not r.data:
+    from app.supabase_client import get_candles_for_symbol
+    candles = get_candles_for_symbol(symbol.upper(), days=days)
+    if not candles:
         raise HTTPException(404, f"No data for {symbol}")
     return [{"time": c["ts"], "open": c["open"], "high": c["high"],
              "low": c["low"], "close": c["close"], "volume": c["volume"]}
-            for c in reversed(r.data)]
+            for c in candles]
 
-# ── Quote (latest candle) ──────────────────────────────
 
 @app.get("/api/quote/{symbol}")
 async def get_quote(symbol: str):
-    r = sb().table("daily_candles") \
-        .select("*").eq("symbol", symbol.upper()) \
-        .order("ts", desc=True).limit(2).execute()
+    r = sb().table("prices").select("*").eq("symbol", symbol.upper()).limit(1).execute()
     if not r.data:
         raise HTTPException(404, f"No data for {symbol}")
-    latest = r.data[0]
-    prev = r.data[1] if len(r.data) > 1 else latest
-    change = latest["close"] - prev["close"]
-    pct = (change / prev["close"] * 100) if prev["close"] else 0
+    p = r.data[0]
+    change = p["close"] - p["prev_close"] if p.get("prev_close") else 0
+    pct = (change / p["prev_close"] * 100) if p.get("prev_close") else 0
     return {
-        "symbol": symbol.upper(), "date": latest["ts"],
-        "price": latest["close"], "open": latest["open"],
-        "high": latest["high"], "low": latest["low"],
+        "symbol": symbol.upper(), "date": p.get("ts"),
+        "price": p["close"],
+        "change": round(change, 2), "change_pct": round(pct, 2),
+    }
         "volume": latest["volume"],
         "change": round(change, 2), "change_percent": round(pct, 2),
     }

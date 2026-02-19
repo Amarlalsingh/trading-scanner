@@ -194,7 +194,7 @@ def main():
     sb = get_supabase_client()
 
     # Get symbols from Supabase
-    r = sb.table('daily_candles').select('symbol').order('symbol').limit(5000).execute()
+    r = sb.table('signals').select('symbol').order('symbol').limit(5000).execute()
     symbols = sorted({row['symbol'] for row in r.data}) if r.data else []
     logger.info("Fetching Screener data for %d symbols", len(symbols))
 

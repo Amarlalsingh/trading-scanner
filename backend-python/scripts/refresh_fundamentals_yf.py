@@ -57,8 +57,8 @@ def main():
     except Exception:
         symbols = []
     if not symbols:
-        # Fallback: get distinct symbols from Supabase
-        r = sb.table('daily_candles').select('symbol').order('symbol').limit(5000).execute()
+        # Fallback: get distinct symbols from signals table
+        r = sb.table('signals').select('symbol').order('symbol').limit(5000).execute()
         symbols = list({row['symbol'] for row in r.data}) if r.data else []
 
     logger.info("Fetching fundamentals for %d symbols", len(symbols))
