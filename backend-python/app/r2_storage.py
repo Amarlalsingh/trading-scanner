@@ -53,6 +53,23 @@ def download_csv(symbol: str) -> str | None:
         return None
 
 
+def upload_cache_version():
+    """Write a timestamp to R2 that frontend uses as cache buster."""
+    try:
+        import tempfile, time
+        ts = str(int(time.time()))
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as tmp:
+            tmp.write(ts)
+        get_r2_client().upload_file(
+            tmp.name, BUCKET, 'cache_version.txt',
+            ExtraArgs={'ContentType': 'text/plain', 'CacheControl': 'no-cache'},
+        )
+        import os; os.unlink(tmp.name)
+        return ts
+    except Exception:
+        return None
+
+
 def candle_url(symbol: str) -> str:
     """Public URL for a symbol's CSV."""
     return f'{PUBLIC_URL}/candles/{symbol.lower()}.csv'

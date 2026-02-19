@@ -114,6 +114,14 @@ def main():
     # Step 5: Refresh market data (sectors + RS — reads from indices table)
     refresh_market()
 
+    # Bust CDN cache — write new version so frontend fetches fresh CSVs
+    try:
+        from app.r2_storage import upload_cache_version
+        upload_cache_version()
+        logger.info("Cache version updated")
+    except Exception:
+        pass
+
     if args.skip_scanner:
         return
 
