@@ -239,6 +239,7 @@ function MAToggle({ type, config, onChange }: {
 export default function StockChart({ symbol, overlayLines, activeSignalPattern }: { symbol: string; overlayLines?: { price: number; color: string; label: string }[]; activeSignalPattern?: string }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const candlesRef = useRef<any[]>([])
   const maSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const [loading, setLoading] = useState(true)
@@ -290,38 +291,28 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     if (!chart || drawMode === 'none') return
 
     const handler = (param: any) => {
-      if (!param.point || !param.time) return
-      const price = chart.priceScale('right')
-      // Get price from coordinate
-      const cs = chart.timeScale()
-      // Use seriesPrice from the candlestick series
-      const allSeries = candlesRef.current
-      if (!allSeries.length) return
+      if (!param.point) return
+      const cs = candleSeriesRef.current
+      if (!cs) return
 
-      // Find the candle at clicked time
-      const timeStr = typeof param.time === 'string' ? param.time :
-        `${param.time.year}-${String(param.time.month).padStart(2,'0')}-${String(param.time.day).padStart(2,'0')}`
-      const candle = allSeries.find((c: any) => c.ts === timeStr)
-      if (!candle) return
+      // Convert Y pixel to price
+      const clickPrice = cs.coordinateToPrice(param.point.y)
+      if (clickPrice === null || !isFinite(clickPrice)) return
+      const roundedPrice = Math.round(clickPrice * 100) / 100
 
       if (drawMode === 'hline') {
-        // Add horizontal line at the candle's close price
-        const clickPrice = candle.close
         const lines = getUserLines(symbol)
-        lines.push(Math.round(clickPrice * 100) / 100)
+        lines.push(roundedPrice)
         saveUserLines(symbol, lines)
         drawUserLines()
         setDrawMode('none')
       } else if (drawMode === 'measure') {
-        const pt = { price: candle.close, time: timeStr, idx: allSeries.indexOf(candle) }
         setMeasurePoints(prev => {
-          if (prev.length === 0) return [pt]
-          // Second click — compute result
-          const a = prev[0], b = pt
-          const diff = b.price - a.price
-          const pct = ((b.price - a.price) / a.price * 100).toFixed(1)
-          const bars = Math.abs(b.idx - a.idx)
-          setMeasureResult(`${diff >= 0 ? '+' : ''}${diff.toFixed(1)} (${pct}%) · ${bars} bars`)
+          if (prev.length === 0) return [{ price: roundedPrice }]
+          const a = prev[0].price, b = roundedPrice
+          const diff = b - a
+          const pct = ((b - a) / a * 100).toFixed(1)
+          setMeasureResult(`₹${a} → ₹${b} | ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} (${pct}%)`)
           setDrawMode('none')
           return []
         })
@@ -469,6 +460,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         borderUpColor: '#22c55e', borderDownColor: '#ef4444',
         wickUpColor: '#22c55e99', wickDownColor: '#ef444499',
       })
+      candleSeriesRef.current = cs
       const vs = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'volume' })
       chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } })
 
