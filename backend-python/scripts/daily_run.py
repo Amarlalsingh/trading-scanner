@@ -133,6 +133,18 @@ def main():
         except Exception:
             logger.exception("Breadth computation failed")
 
+    # Step 5c: Full-universe RS top 50 (uses adjusted data)
+    if adjusted_data:
+        try:
+            from app.market_data import compute_full_universe_rs
+            top_rs = compute_full_universe_rs(adjusted_data, top_n=50)
+            if top_rs:
+                sb = get_supabase_client()
+                sb.table('market_cache').upsert({'sector': '_top_rs', 'data': top_rs}, on_conflict='sector').execute()
+                logger.info("Top RS: %d stocks stored (best: %s RS %.1f)", len(top_rs), top_rs[0]['symbol'], top_rs[0]['rs'])
+        except Exception:
+            logger.exception("Full-universe RS failed")
+
     # Bust CDN cache — write new version so frontend fetches fresh CSVs
     try:
         from app.r2_storage import upload_cache_version

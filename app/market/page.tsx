@@ -5,16 +5,19 @@ import { supabase } from '../lib/supabase'
 import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
-interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number } }
-
+interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number }; sector?: string }
 interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number; date?: string }
+
+type StrengthFilter = 'all' | 'watchlist' | string  // string = sector name
 
 export default function Market() {
   const [sectors, setSectors] = useState<Sector[]>([])
-  const [stocks, setStocks] = useState<StockRS[]>([])
+  const [watchlistRS, setWatchlistRS] = useState<StockRS[]>([])
+  const [topRS, setTopRS] = useState<StockRS[]>([])
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
   const [tab, setTab] = useState<'sectors' | 'strength'>('sectors')
+  const [rsFilter, setRsFilter] = useState<StrengthFilter>('all')
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -24,24 +27,33 @@ export default function Market() {
         if (data) {
           const breadthRow = data.find(r => r.sector === '_breadth')
           if (breadthRow) setBreadth(breadthRow.data as Breadth)
-          // Breadth history: _breadth_YYYY-MM-DD rows, sorted by date desc, take last 4 weeks
           const histRows = data.filter(r => r.sector.startsWith('_breadth_'))
             .map(r => r.data as Breadth)
             .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-            .slice(0, 20)  // ~4 weeks of trading days
+            .slice(0, 20)
           setBreadthHistory(histRows)
+          const topRsRow = data.find(r => r.sector === '_top_rs')
+          if (topRsRow) setTopRS(topRsRow.data as StockRS[])
           const sectorRows = data.filter(r => !r.sector.startsWith('_')).map(r => r.data as Sector)
           const strengthRows = data.filter(r => r.sector.startsWith('_rs_')).map(r => r.data as StockRS)
           sectorRows.sort((a, b) => b.avg_weekly - a.avg_weekly)
           strengthRows.sort((a, b) => b.rs - a.rs)
           setSectors(sectorRows)
-          setStocks(strengthRows)
+          setWatchlistRS(strengthRows)
         }
       } catch (e) { console.error(e) }
       finally { setLoading(false) }
     }
     load()
   }, [])
+
+  // Derive sector list from top RS data
+  const rsSectors = Array.from(new Set(topRS.map(s => s.sector).filter(Boolean))).sort() as string[]
+
+  // Filter RS stocks based on dropdown
+  const filteredRS = rsFilter === 'watchlist' ? watchlistRS
+    : rsFilter === 'all' ? topRS
+    : topRS.filter(s => s.sector === rsFilter)
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
 
@@ -62,11 +74,10 @@ export default function Market() {
       </div>
 
       {breadth && (() => {
-        const health = breadth.above_200_pct >= 60 ? 'bull' : breadth.above_200_pct >= 40 ? 'yellow-400' : 'bear'
         const healthBg = breadth.above_200_pct >= 60 ? 'bg-bull/10 border-bull/20' : breadth.above_200_pct >= 40 ? 'bg-yellow-500/10 border-yellow-500/20' : 'bg-bear/10 border-bear/20'
         return (
           <div className={`rounded-lg border p-3 mb-4 flex flex-wrap gap-x-6 gap-y-1 text-sm ${healthBg}`}>
-            <span className={`font-semibold text-${health}`}>
+            <span className="font-semibold">
               {breadth.above_200_pct >= 60 ? '🟢' : breadth.above_200_pct >= 40 ? '🟡' : '🔴'} Market Breadth
             </span>
             <span><span className="text-gray-500">Above 200 SMA</span> <span className="font-mono font-bold">{breadth.above_200_pct}%</span> <span className="text-gray-600 text-xs">({breadth.above_200_sma}/{breadth.total})</span></span>
@@ -77,7 +88,6 @@ export default function Market() {
       })()}
 
       {breadthHistory.length >= 2 && (() => {
-        // Show weekly snapshots (pick every 5th day ≈ weekly, or just last 5 entries if < 20)
         const weekly = breadthHistory.filter((_, i) => i % 5 === 0).slice(0, 5).reverse()
         if (weekly.length < 2) return null
         const oldest = weekly[0]
@@ -121,14 +131,26 @@ export default function Market() {
             </div>
           ))}
         </div>
-      ) : tab === 'strength' ? (
+      ) : (
         <div className="space-y-2">
-          <p className="text-xs text-gray-500 mb-3">Watchlist stocks ranked by relative strength vs Nifty 50. Higher RS = outperforming the market.</p>
-          {stocks.map((s, i) => (
+          <div className="flex items-center gap-3 mb-3">
+            <p className="text-xs text-gray-500">Stocks ranked by relative strength vs Nifty 50.</p>
+            <div className="flex-1" />
+            <select value={rsFilter} onChange={e => setRsFilter(e.target.value)}
+              className="text-xs bg-gray-800 border border-gray-700 rounded px-2 py-1 text-gray-300">
+              <option value="all">🔥 Top RS (All)</option>
+              <option value="watchlist">⭐ Watchlist</option>
+              {rsSectors.map(s => <option key={s} value={s}>🏭 {s}</option>)}
+            </select>
+          </div>
+          {filteredRS.length === 0 && <p className="text-center text-gray-600 py-8">No data{rsFilter !== 'all' ? ' for this filter' : ''}</p>}
+          {filteredRS.map((s, i) => (
             <div key={i} className="flex items-center gap-3 p-3 bg-surface rounded-lg border border-gray-800">
-              <span className="text-sm font-semibold min-w-[100px]">
+              <span className="text-gray-600 text-xs font-mono w-5 text-right">{i + 1}</span>
+              <span className="text-sm font-semibold min-w-[90px]">
                 <Link href={`/stock/${s.symbol}`} className="hover:text-blue-400 transition">{s.symbol}</Link>
               </span>
+              {s.sector && <span className="text-[10px] text-gray-600 min-w-[60px] truncate">{s.sector}</span>}
               <span className="font-mono text-sm min-w-[70px] text-right">₹{s.price.toLocaleString('en-IN')}</span>
               <div className="flex gap-2 flex-1">
                 {Object.entries(s.changes).map(([period, pct]) => (
@@ -143,7 +165,7 @@ export default function Market() {
             </div>
           ))}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }

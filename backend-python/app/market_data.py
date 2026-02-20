@@ -194,6 +194,64 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
     return results
 
 
+def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: int = 50) -> List[Dict]:
+    """Compute RS for ALL stocks using already-loaded adjusted data. Returns top N.
+    Also fetches sector from fundamentals table for sector-wise grouping."""
+    from .supabase_client import get_supabase_client
+    sb = get_supabase_client()
+
+    # Nifty 50 change
+    nifty_change = 0
+    try:
+        r = sb.table('indices').select('date,close').eq('name', 'Nifty 50').order('date', desc=True).limit(period_days + 5).execute()
+        if r.data and len(r.data) >= 2:
+            n_now = float(r.data[0]['close'])
+            n_old = float(r.data[-1]['close'])
+            nifty_change = (n_now - n_old) / n_old * 100
+    except Exception:
+        pass
+
+    # Sector lookup
+    sectors = {}
+    try:
+        r = sb.table('fundamentals').select('symbol,sector').execute()
+        sectors = {row['symbol']: row.get('sector') or '' for row in (r.data or [])}
+    except Exception:
+        pass
+
+    results = []
+    for symbol, df in adjusted_data.items():
+        df = df.sort_values('date')
+        if len(df) < period_days:
+            continue
+        try:
+            current = float(df['close'].iloc[-1])
+            old = float(df['close'].iloc[-period_days])
+            stock_change = (current - old) / old * 100
+            rs = stock_change - nifty_change
+
+            changes = {}
+            for p, label in [(5, '1w'), (20, '1m'), (60, '3m')]:
+                if len(df) >= p:
+                    c = (current - float(df['close'].iloc[-p])) / float(df['close'].iloc[-p]) * 100
+                    changes[label] = round(c, 1)
+
+            results.append({
+                'symbol': symbol,
+                'price': round(current, 1),
+                'rs': round(rs, 1),
+                'stock_change': round(stock_change, 1),
+                'nifty_change': round(nifty_change, 1),
+                'changes': changes,
+                'sector': sectors.get(symbol, ''),
+            })
+        except Exception:
+            continue
+
+    results.sort(key=lambda r: r['rs'], reverse=True)
+    return results[:top_n]
+
+
 # ── 4. MARKET BREADTH ──────────────────────────────────
 
 def compute_market_breadth(adjusted_data: dict) -> Dict:
