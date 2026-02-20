@@ -221,25 +221,27 @@ export default function Market() {
           {filteredRS.map((s, i) => (
             <Link key={i} href={`/stock/${s.symbol}`}
               className="card-glow block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 transition hover:border-accent/20">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-4">
                 <div className="min-w-[70px]">
                   <div className="text-sm font-medium">{s.symbol}</div>
                   {s.sector && <div className="text-[10px] text-[var(--text-muted)] truncate max-w-[70px] opacity-60">{s.sector}</div>}
                 </div>
-                <div className="flex gap-3 flex-1 justify-end text-[11px] font-mono tabular-nums">
-                  {(['1w', '1m', '3m'] as const).map(period => {
-                    const pct = s.changes[period]
-                    return pct != null ? (
-                      <div key={period} className="text-right">
-                        <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
-                        <div className={pct >= 0 ? 'text-bull' : 'text-bear'}>{pct >= 0 ? '+' : ''}{pct}%</div>
-                      </div>
-                    ) : null
-                  })}
+                <div className="flex-1" />
+                {(['1w', '1m', '3m'] as const).map(period => {
+                  const pct = s.changes[period]
+                  return pct != null ? (
+                    <div key={period} className="text-right w-[48px]">
+                      <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
+                      <div className={`text-[11px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
+                    </div>
+                  ) : null
+                })}
+                <div className="text-right w-[50px]">
+                  <div className="text-[8px] text-[var(--text-muted)] uppercase">RS</div>
+                  <div className={`text-sm font-mono font-semibold tabular-nums ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>
+                    {s.rs >= 0 ? '+' : ''}{s.rs}
+                  </div>
                 </div>
-                <span className={`font-mono text-sm font-semibold min-w-[45px] text-right tabular-nums ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>
-                  {s.rs >= 0 ? '+' : ''}{s.rs}
-                </span>
               </div>
               <div className="mt-2 h-1 bg-[var(--surface-light)] rounded-full overflow-hidden">
                 <div className={`h-full rounded-full transition-all duration-500 ${s.rs >= 0 ? 'bg-bull/30' : 'bg-bear/30'}`}
