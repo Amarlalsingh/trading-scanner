@@ -847,8 +847,6 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                 status = 'BREAKOUT'
             elif distance_pct > -3:
                 status = 'NEAR_BREAKOUT'
-            elif distance_pct > -15:
-                status = 'FORMING'
             else:
                 continue
 
@@ -980,8 +978,6 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                 status = 'BREAKDOWN'
             elif distance_pct < 3:
                 status = 'NEAR_BREAKDOWN'
-            elif distance_pct < 15:
-                status = 'FORMING'
             else:
                 continue
 
