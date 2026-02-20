@@ -23,7 +23,7 @@ jobs:
         run: |
           pip install -r backend-python/requirements.txt
           pip install lxml html5lib
-      - name: Refresh result calendar + fundamentals + notify
+      - name: Refresh result calendar + notify
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -31,9 +31,7 @@ jobs:
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
         working-directory: backend-python
-        run: |
-          python scripts/refresh_fundamentals_nse.py
-          python scripts/refresh_results.py
+        run: python scripts/refresh_results.py
 
   weekly-fundamentals:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 6'
