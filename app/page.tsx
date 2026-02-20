@@ -741,7 +741,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
           {stock.price && <span className="font-mono">₹{stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>}
           {stock.change_pct !== null && (
             <span className={stock.change_pct >= 0 ? 'text-bull/70' : 'text-bear/70'}>
-              {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
+              {stock.change_pct.toFixed(1)}%
             </span>
           )}
           {stock.fundamental_score != null && stock.fundamental_score > 0 && (

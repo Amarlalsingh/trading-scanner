@@ -22,13 +22,13 @@ function IndexRow({ s }: { s: Sector }) {
         <div className="text-right">
           <div className="text-[8px] text-[var(--text-muted)]">1D</div>
           <div className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
-            {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
+            {s.daily_change}%
           </div>
         </div>
         <div className="text-right">
-          <div className="text-[8px] text-[var(--text-muted)]">Avg/W</div>
-          <div className={`font-mono text-[11px] font-semibold tabular-nums ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
-            {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
+          <div className="text-[8px] text-[var(--text-muted)]">1W</div>
+          <div className={`font-mono text-[11px] font-semibold tabular-nums ${(s.weekly_changes?.[0] ?? 0) >= 0 ? 'text-bull' : 'text-bear'}`}>
+            {s.weekly_changes?.[0] ?? 0}%
           </div>
         </div>
         {s.momentum != null && s.momentum !== 0 && (
@@ -221,7 +221,7 @@ export default function Market() {
     <div>
       <div className="flex items-center gap-2 mb-3">
         <span className="text-sm font-semibold">{filterLabel}</span>
-        <span className="text-[10px] text-[var(--text-muted)]">{filteredRS.length} stocks</span>
+        <span className="text-[10px] text-[var(--text-muted)]">{filteredRS.length} stocks · RS = outperformance vs Nifty (60d)</span>
       </div>
       {filteredRS.length === 0 ? (
         <p className="text-center text-[var(--text-muted)] py-12 text-xs">No data</p>
@@ -241,14 +241,14 @@ export default function Market() {
                   return pct != null ? (
                     <div key={period} className="text-right w-[48px]">
                       <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
-                      <div className={`text-[11px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
+                      <div className={`text-[11px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
                     </div>
                   ) : null
                 })}
                 <div className="text-right w-[50px]">
-                  <div className="text-[8px] text-[var(--text-muted)] uppercase">RS</div>
+                  <div className="text-[8px] text-[var(--text-muted)]">RS</div>
                   <div className={`text-sm font-mono font-semibold tabular-nums ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>
-                    {s.rs >= 0 ? '+' : ''}{s.rs}
+                    {s.rs}
                   </div>
                 </div>
               </div>
