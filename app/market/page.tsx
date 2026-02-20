@@ -77,14 +77,96 @@ export default function Market() {
 
   const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter.replace(/^(Nifty |NIFTY )/, '')
 
-  const handleSectorClick = (sectorName: string) => {
-    setRsFilter(prev => prev === sectorName ? 'all' : sectorName)
+  const handleFilterClick = (filter: StrengthFilter) => {
+    setRsFilter(prev => prev === filter ? 'all' : filter)
     setMobileTab('strength')
   }
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
 
-  // Shared components
+  // Filter button component
+  const FilterBtn = ({ filter, label, count }: { filter: StrengthFilter; label: string; count?: number }) => {
+    const isActive = rsFilter === filter
+    return (
+      <button onClick={() => handleFilterClick(filter)}
+        className={`w-full text-left rounded-xl border p-2.5 transition text-sm ${
+          isActive ? 'border-accent/30 bg-accent/5' : 'border-[var(--border)] bg-[var(--surface)] card-glow'
+        }`}>
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{label}</span>
+          {count != null && <span className="text-[10px] text-[var(--text-muted)]">{count}</span>}
+        </div>
+      </button>
+    )
+  }
+
+  // Left panel navigation
+  const navPanel = (
+    <div className="space-y-3">
+      {/* Quick filters */}
+      <div className="space-y-1">
+        <FilterBtn filter="all" label="🔥 All" count={topRS.length} />
+        <FilterBtn filter="watchlist" label="⭐ Watchlist" count={watchlistRS.length} />
+      </div>
+
+      {/* Sectors from RS data */}
+      {rsSectors.length > 0 && (
+        <div>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1">Sectors</div>
+          <div className="space-y-1">
+            {rsSectors.map(sec => {
+              const isActive = rsFilter === sec
+              const stocks = sectorRS[sec] || []
+              return (
+                <button key={sec} onClick={() => handleFilterClick(sec)}
+                  className={`w-full text-left rounded-xl border p-2.5 transition ${
+                    isActive ? 'border-accent/30 bg-accent/5' : 'border-[var(--border)] bg-[var(--surface)] card-glow'
+                  }`}>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium flex-1">{sec}</span>
+                    <span className="text-[10px] text-[var(--text-muted)]">{stocks.length}</span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Index performance (collapsible context) */}
+      {sectors.length > 0 && (
+        <details className="group">
+          <summary className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1 cursor-pointer list-none flex items-center gap-1">
+            Index Performance <span className="text-[8px] opacity-50 group-open:rotate-90 transition">▶</span>
+          </summary>
+          <div className="space-y-1 mt-1">
+            {sectors.map((s, i) => {
+              const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
+              return (
+                <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs flex-1">{name}</span>
+                    <span className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
+                      {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
+                    </span>
+                    <span className={`font-mono text-[11px] font-semibold tabular-nums ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
+                      {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
+                    </span>
+                    {s.momentum != null && s.momentum !== 0 && (
+                      <span className={`text-[9px] ${s.momentum > 0 ? 'text-bull/60' : 'text-bear/60'}`}>
+                        {s.momentum > 0 ? '↑' : '↓'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </details>
+      )}
+    </div>
+  )
+
   const breadthBar = breadth && (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex items-center gap-2 mb-3">
@@ -113,57 +195,11 @@ export default function Market() {
     </div>
   )
 
-  const sectorsList = (
-    <div className="space-y-1">
-      {sectors.map((s, i) => {
-        const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
-        const isActive = rsFilter === s.sector
-        return (
-          <button key={i} onClick={() => handleSectorClick(s.sector)}
-            className={`card-glow w-full text-left rounded-xl border p-3 transition ${
-              isActive ? 'border-accent/30 bg-accent/5' : 'border-[var(--border)] bg-[var(--surface)]'
-            }`}>
-            <div className="flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <span className="text-sm font-medium">{name}</span>
-                <span className="text-[10px] text-[var(--text-muted)] font-mono ml-2">{s.close.toLocaleString('en-IN')}</span>
-              </div>
-              <span className={`font-mono text-xs tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
-                {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
-              </span>
-              <span className={`font-mono text-xs font-semibold tabular-nums min-w-[45px] text-right ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
-                {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
-              </span>
-              {s.momentum != null && s.momentum !== 0 && (
-                <span className={`text-[9px] ${s.momentum > 0 ? 'text-bull/60' : 'text-bear/60'}`}>
-                  {s.momentum > 0 ? '↑' : '↓'}
-                </span>
-              )}
-            </div>
-            {/* Mini weekly sparkline */}
-            <div className="flex gap-0.5 mt-2">
-              {s.weekly_changes.map((w, j) => (
-                <div key={j} className={`flex-1 h-1 rounded-full ${w >= 0 ? 'bg-bull/30' : 'bg-bear/30'}`} />
-              ))}
-            </div>
-          </button>
-        )
-      })}
-    </div>
-  )
-
   const strengthList = (
     <div>
       <div className="flex items-center gap-2 mb-3">
         <span className="text-sm font-semibold">{filterLabel}</span>
         <span className="text-[10px] text-[var(--text-muted)]">{filteredRS.length} stocks</span>
-        <div className="flex-1" />
-        <select value={rsFilter} onChange={e => setRsFilter(e.target.value)}
-          className="text-[10px] bg-[var(--surface)] border border-[var(--border)] rounded-lg px-2 py-1 text-[var(--text-muted)] focus:outline-none">
-          <option value="all">All</option>
-          <option value="watchlist">Watchlist</option>
-          {rsSectors.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
       </div>
       {filteredRS.length === 0 ? (
         <p className="text-center text-[var(--text-muted)] py-12 text-xs">No data</p>
@@ -215,8 +251,7 @@ export default function Market() {
           </div>
           {breadthBar}
           <div className="mt-4">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2 px-1">Sectors</div>
-            {sectorsList}
+            {navPanel}
           </div>
         </div>
         {/* Right panel */}
@@ -246,7 +281,7 @@ export default function Market() {
           {mobileTab === 'sectors' ? (
             <>
               {breadthBar}
-              <div className="mt-3">{sectorsList}</div>
+              <div className="mt-3">{navPanel}</div>
             </>
           ) : strengthList}
         </div>
