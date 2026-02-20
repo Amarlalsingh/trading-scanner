@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense, Component, ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from './lib/supabase'
+import { fetchCDN } from './lib/cdn'
 import { usePrefs } from './lib/prefs'
 import StockChart from './components/StockChart'
 import { ArrowUpIcon, ArrowDownIcon, StarIcon } from '@heroicons/react/24/solid'
@@ -185,6 +186,35 @@ function Dashboard() {
     return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
   }, [])
 
+  // CDN data cache — loaded once, used for all stock lookups
+  const cdnPrices = useRef<Map<string, any>>(new Map())
+  const cdnSignals = useRef<Map<string, any[]>>(new Map())
+  const cdnFundamentals = useRef<Map<string, any>>(new Map())
+  const cdnLoaded = useRef(false)
+
+  const loadCDNData = async () => {
+    if (cdnLoaded.current) return
+    try {
+      const [prices, signals, funds] = await Promise.all([
+        fetchCDN<any[]>('api/prices.json'),
+        fetchCDN<any[]>('api/signals.json'),
+        fetchCDN<any[]>('api/fundamentals.json'),
+      ])
+      for (const p of prices) cdnPrices.current.set(p.symbol, p)
+      for (const s of signals) {
+        const arr = cdnSignals.current.get(s.symbol) || []
+        arr.push(s)
+        cdnSignals.current.set(s.symbol, arr)
+      }
+      for (const f of funds) cdnFundamentals.current.set(f.symbol, f)
+      cdnLoaded.current = true
+    } catch {
+      // CDN failed — fetchStockRows will fall back to Supabase
+    }
+  }
+
+  useEffect(() => { loadCDNData() }, [])
+
   useEffect(() => { fetchStocks() }, [])
 
   // Live prices from Yahoo Finance during market hours
@@ -221,11 +251,20 @@ function Dashboard() {
     if (selected) { setActiveSignals(new Set()); fetchSignals(selected) }
   }, [selected])
 
-  // Fetch symbols that have recent signals (last 30 days)
   const getSignalSymbols = async () => {
+    await loadCDNData()
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
 
-    // Fetch only distinct symbols with signals — much fewer rows than all signal records
+    if (cdnLoaded.current) {
+      const symbols = new Map<string, string>()
+      cdnSignals.current.forEach((sigs, sym) => {
+        const recent = sigs.find(s => s.detected_on >= since)
+        if (recent) symbols.set(sym, recent.signal_type)
+      })
+      return symbols
+    }
+
+    // Fallback to Supabase
     const symbols = new Map<string, string>()
     let from = 0
     const PAGE = 1000
@@ -240,7 +279,6 @@ function Dashboard() {
       if (data.length < PAGE) break
       from += PAGE
     }
-    console.log(`getSignalSymbols: ${symbols.size} unique symbols from ${from + (symbols.size > 0 ? 1 : 0)} rows`)
     return symbols
   }
 
@@ -340,23 +378,33 @@ function Dashboard() {
   const fetchStockRows = async (symbols: string[]): Promise<StockRow[]> => {
     if (!symbols.length) return []
 
-    // Fetch prices (today + yesterday close)
-    const { data: priceData } = await supabase.from('prices')
-      .select('symbol, close, prev_close')
-      .in('symbol', symbols)
+    await loadCDNData()
 
-    const priceMap = new Map<string, { close: number; prev_close: number }>()
-    for (const p of priceData || []) priceMap.set(p.symbol, p)
+    let priceData: any[], signalData: any[], fundData: any[]
 
-    const { data: signals } = await supabase.from('signals')
-      .select('symbol, signal_type, pattern, confidence, drawing, buy_price')
-      .in('symbol', symbols)
-      .order('confidence', { ascending: false })
-      .limit(symbols.length * 3)
+    if (cdnLoaded.current) {
+      // Use CDN data — filter in memory
+      priceData = symbols.map(s => cdnPrices.current.get(s)).filter(Boolean)
+      signalData = symbols.flatMap(s => cdnSignals.current.get(s) || [])
+      fundData = symbols.map(s => cdnFundamentals.current.get(s)).filter(Boolean)
+    } else {
+      // Fallback to Supabase
+      const [p, s, f] = await Promise.all([
+        supabase.from('prices').select('symbol, close, prev_close').in('symbol', symbols),
+        supabase.from('signals').select('symbol, signal_type, pattern, confidence, drawing, buy_price').in('symbol', symbols).order('confidence', { ascending: false }).limit(symbols.length * 3),
+        supabase.from('fundamentals').select('symbol, market_cap, pe_ratio, fundamental_score').in('symbol', symbols),
+      ])
+      priceData = p.data || []
+      signalData = s.data || []
+      fundData = f.data || []
+    }
+
+    const priceMap = new Map<string, any>()
+    for (const p of priceData) priceMap.set(p.symbol, p)
 
     const patternMap = new Map<string, any>()
     const surferMap = new Map<string, any>()
-    for (const s of signals || []) {
+    for (const s of signalData) {
       if (s.pattern?.startsWith('Surfer')) {
         if (!surferMap.has(s.symbol)) surferMap.set(s.symbol, s)
       } else {
@@ -364,12 +412,8 @@ function Dashboard() {
       }
     }
 
-    const { data: fundData } = await supabase.from('fundamentals')
-      .select('symbol, market_cap, pe_ratio, fundamental_score')
-      .in('symbol', symbols)
-
     const fundMap = new Map<string, any>()
-    for (const f of fundData || []) fundMap.set(f.symbol, f)
+    for (const f of fundData) fundMap.set(f.symbol, f)
 
     const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'ENTRY': 4, 'NEAR_BREAKOUT': 3, 'NEAR_EMA': 3, 'BREAKOUT_WEAK': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 5 }
 

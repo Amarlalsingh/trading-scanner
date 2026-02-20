@@ -72,6 +72,81 @@ def refresh_market():
         logger.info("Strength: %d entries stored", len(strength))
 
 
+def export_json_to_r2():
+    """Export shared data as JSON files to R2 CDN.
+    All files are overwritten daily — history is handled elsewhere:
+    - Price history: candle CSVs on R2
+    - Signal history: signal_history table
+    - Breadth history: _breadth_DATE rows included in market.json
+    """
+    import json, tempfile
+    from app.r2_storage import get_r2_client, BUCKET, ACCESS_KEY
+    if not ACCESS_KEY:
+        logger.warning("R2 not configured, skipping JSON export")
+        return
+
+    sb = get_supabase_client()
+    client = get_r2_client()
+
+    def upload_json(key: str, data):
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+            json.dump(data, f, default=str)
+            f.flush()
+            client.upload_file(f.name, BUCKET, key,
+                ExtraArgs={'ContentType': 'application/json', 'CacheControl': 'public, max-age=86400'})
+            os.unlink(f.name)
+
+    try:
+        # prices.json — all stock prices
+        r = sb.table('prices').select('*').execute()
+        upload_json('api/prices.json', r.data or [])
+        logger.info("R2 JSON: prices.json (%d rows)", len(r.data or []))
+
+        # signals.json — all active signals
+        r = sb.table('signals').select('*').execute()
+        upload_json('api/signals.json', r.data or [])
+        logger.info("R2 JSON: signals.json (%d rows)", len(r.data or []))
+
+        # fundamentals.json — all fundamentals
+        r = sb.table('fundamentals').select('*').execute()
+        upload_json('api/fundamentals.json', r.data or [])
+        logger.info("R2 JSON: fundamentals.json (%d rows)", len(r.data or []))
+
+        # market.json — sectors, RS, breadth (exclude _sr_ rows)
+        all_rows = []
+        offset = 0
+        while True:
+            r = sb.table('market_cache').select('sector, data').not_('sector', 'like', '_sr_%').range(offset, offset + 999).execute()
+            all_rows.extend(r.data or [])
+            if not r.data or len(r.data) < 1000:
+                break
+            offset += 1000
+        upload_json('api/market.json', all_rows)
+        logger.info("R2 JSON: market.json (%d rows)", len(all_rows))
+
+        # results.json — result calendar
+        r = sb.table('result_calendar').select('*').order('meeting_date').execute()
+        upload_json('api/results.json', r.data or [])
+        logger.info("R2 JSON: results.json (%d rows)", len(r.data or []))
+
+        # sr.json — support/resistance keyed by symbol
+        sr_data = {}
+        offset = 0
+        while True:
+            r = sb.table('market_cache').select('sector, data').like('sector', '_sr_%').range(offset, offset + 999).execute()
+            for row in (r.data or []):
+                sym = row['sector'].replace('_sr_', '')
+                sr_data[sym] = row['data']
+            if not r.data or len(r.data) < 1000:
+                break
+            offset += 1000
+        upload_json('api/sr.json', sr_data)
+        logger.info("R2 JSON: sr.json (%d symbols)", len(sr_data))
+
+    except Exception:
+        logger.exception("JSON export to R2 failed")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Daily ingest + scan")
     parser.add_argument("--limit", type=int)
@@ -150,14 +225,6 @@ def main():
         except Exception:
             logger.exception("Full-universe RS failed")
 
-    # Bust CDN cache — write new version so frontend fetches fresh CSVs
-    try:
-        from app.r2_storage import upload_cache_version
-        upload_cache_version()
-        logger.info("Cache version updated")
-    except Exception:
-        pass
-
     if args.skip_scanner:
         return
 
@@ -173,7 +240,18 @@ def main():
             failed += 1
     logger.info("Scanner done: %d ok, %d failed", ok, failed)
 
-    # Step 7: WhatsApp digest
+    # Step 7: Export JSON to R2 CDN
+    export_json_to_r2()
+
+    # Bust CDN cache — after all data (CSVs + JSONs) is written
+    try:
+        from app.r2_storage import upload_cache_version
+        upload_cache_version()
+        logger.info("Cache version updated")
+    except Exception:
+        pass
+
+    # Step 8: WhatsApp digest
     try:
         sb = get_supabase_client()
         today = __import__('datetime').date.today().isoformat()

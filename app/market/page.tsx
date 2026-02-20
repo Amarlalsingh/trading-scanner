@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../lib/supabase'
+import { fetchCDN } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
 
@@ -99,7 +100,11 @@ export default function Market() {
   useEffect(() => {
     const load = async () => {
       try {
-        const { data } = await supabase.from('market_cache').select('sector, data').not('sector', 'like', '_sr_%').order('sector')
+        const data = await fetchCDN<{ sector: string; data: any }[]>('api/market.json')
+          .catch(async (): Promise<{ sector: string; data: any }[]> => {
+            const r = await supabase.from('market_cache').select('sector, data').not('sector', 'like', '_sr_%').order('sector')
+            return (r.data || []) as any
+          })
         if (data) {
           const breadthRow = data.find(r => r.sector === '_breadth')
           if (breadthRow) {
@@ -146,18 +151,59 @@ export default function Market() {
     setMobileTab('stocks')
   }
 
+  // CDN data for preview (loaded once)
+  const cdnSignals = useRef<Map<string, any[]>>(new Map())
+  const cdnPrices = useRef<Map<string, any>>(new Map())
+  const cdnFunds = useRef<Map<string, any>>(new Map())
+  const cdnSR = useRef<Record<string, any>>({})
+  const cdnReady = useRef(false)
+
+  const ensureCDN = async () => {
+    if (cdnReady.current) return
+    try {
+      const [prices, signals, funds, sr] = await Promise.all([
+        fetchCDN<any[]>('api/prices.json'),
+        fetchCDN<any[]>('api/signals.json'),
+        fetchCDN<any[]>('api/fundamentals.json'),
+        fetchCDN<Record<string, any>>('api/sr.json'),
+      ])
+      for (const p of prices) cdnPrices.current.set(p.symbol, p)
+      for (const s of signals) {
+        const arr = cdnSignals.current.get(s.symbol) || []
+        arr.push(s)
+        cdnSignals.current.set(s.symbol, arr)
+      }
+      for (const f of funds) cdnFunds.current.set(f.symbol, f)
+      cdnSR.current = sr || {}
+      cdnReady.current = true
+    } catch {}
+  }
+
   const loadPreview = async (symbol: string) => {
     if (preview?.symbol === symbol) { setPreview(null); return }
     setPreviewLoading(true)
     try {
-      const [sigRes, priceRes, fundRes, srRes] = await Promise.all([
-        supabase.from('signals').select('*').eq('symbol', symbol).order('confidence', { ascending: false }),
-        supabase.from('prices').select('close,prev_close').eq('symbol', symbol).single(),
-        supabase.from('fundamentals').select('*').eq('symbol', symbol).single(),
-        supabase.from('market_cache').select('data').eq('sector', `_sr_${symbol}`).single(),
-      ])
-      const signals = sigRes.data || []
-      const price = priceRes.data
+      await ensureCDN()
+      let signals: any[], price: any, fund: any, sr: any[]
+
+      if (cdnReady.current) {
+        signals = (cdnSignals.current.get(symbol) || []).sort((a: any, b: any) => (b.confidence ?? 0) - (a.confidence ?? 0))
+        price = cdnPrices.current.get(symbol)
+        fund = cdnFunds.current.get(symbol)
+        sr = cdnSR.current[symbol] || []
+      } else {
+        const [sigRes, priceRes, fundRes, srRes] = await Promise.all([
+          supabase.from('signals').select('*').eq('symbol', symbol).order('confidence', { ascending: false }),
+          supabase.from('prices').select('close,prev_close').eq('symbol', symbol).single(),
+          supabase.from('fundamentals').select('*').eq('symbol', symbol).single(),
+          supabase.from('market_cache').select('data').eq('sector', `_sr_${symbol}`).single(),
+        ])
+        signals = sigRes.data || []
+        price = priceRes.data
+        fund = fundRes.data
+        sr = srRes.data?.data as any[] || []
+      }
+
       const conf = signals[0]?.confirmations
       setPreview({
         symbol,
@@ -167,8 +213,8 @@ export default function Market() {
         confirmations: conf,
         stage2_weeks: conf?.stage2_weeks,
         stage2_since: conf?.stage2_since,
-        fundamentals: fundRes.data,
-        sr_levels: srRes.data?.data as any[] || [],
+        fundamentals: fund,
+        sr_levels: sr,
       })
     } catch { setPreview(null) }
     finally { setPreviewLoading(false) }

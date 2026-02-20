@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { fetchCDN } from '../lib/cdn'
 import { supabase } from '../lib/supabase'
 import Link from 'next/link'
 
@@ -11,8 +12,9 @@ export default function Results() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    supabase.from('result_calendar').select('*').order('meeting_date')
-      .then(({ data }) => { setResults(data || []); setLoading(false) })
+    fetchCDN<ResultEntry[]>('api/results.json')
+      .catch(() => supabase.from('result_calendar').select('*').order('meeting_date').then(r => r.data || []))
+      .then(data => { setResults(data); setLoading(false) })
   }, [])
 
   const today = new Date().toISOString().slice(0, 10)
