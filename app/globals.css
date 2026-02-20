@@ -12,17 +12,26 @@
 }
 
 .dark {
-  --surface: #111827;
-  --surface-light: #1f2937;
-  --bg: #030712;
-  --text: #f3f4f6;
-  --text-muted: #9ca3af;
-  --border: #1f2937;
+  --surface: #0f1729;
+  --surface-light: #162036;
+  --bg: #0a0f1e;
+  --text: #e2e8f0;
+  --text-muted: #64748b;
+  --border: #1e293b;
 }
 
 body {
   background: var(--bg);
   color: var(--text);
+}
+
+/* Subtle card glow on hover */
+.card-glow {
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+.dark .card-glow:hover {
+  box-shadow: 0 0 20px rgba(96, 165, 250, 0.04);
+  border-color: rgba(96, 165, 250, 0.15);
 }
 
 .scrollbar-hide::-webkit-scrollbar { display: none; }
