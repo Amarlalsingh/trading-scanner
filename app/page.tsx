@@ -157,6 +157,7 @@ function Dashboard() {
   const [selected, setSelected] = useState<string | null>(() => searchParams.get('symbol'))
   const [signals, setSignals] = useState<SignalDetail[]>([])
   const [activeSignals, setActiveSignals] = useState<Set<number>>(new Set())
+  const [confTip, setConfTip] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS' | 'INDICES'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
@@ -652,9 +653,9 @@ function Dashboard() {
                           {sig.target_price && <div><span className="text-gray-500">Target</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
                           {sig.stop_loss && <div><span className="text-gray-500">Stop Loss</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
-                          {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span></div>}
+                          {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
                           <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
-                          {confidenceSummary(sig.confirmations) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-500 border-t border-gray-200 dark:border-gray-700/50 pt-1 mt-1">{(sig.confidence! * 100).toFixed(0)}% — {confidenceSummary(sig.confirmations)}</div>}
+                          {confTip === i && confidenceSummary(sig.confirmations) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-400 bg-gray-100 dark:bg-gray-700/30 rounded px-2 py-1">{confidenceSummary(sig.confirmations)}</div>}
                         </div>
                       )}
                     </div>
