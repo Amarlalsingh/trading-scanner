@@ -59,8 +59,8 @@ export default function Market() {
 
   // Filter RS stocks based on dropdown
   const filteredRS = rsFilter === 'watchlist' ? watchlistRS
-    : rsFilter === 'all' ? topRS
-    : sectorRS[rsFilter] || []
+    : rsFilter === 'all' ? topRS.slice(0, 10)
+    : (sectorRS[rsFilter] || []).slice(0, 10)
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
 
