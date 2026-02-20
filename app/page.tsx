@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense, Component, ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from './lib/supabase'
+import { usePrefs } from './lib/prefs'
 import StockChart from './components/StockChart'
 import { ArrowUpIcon, ArrowDownIcon, StarIcon } from '@heroicons/react/24/solid'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
@@ -170,6 +171,8 @@ function Dashboard() {
   const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
   const dragging = useRef(false)
   const watchlist = useWatchlist()
+  const { prefs } = usePrefs()
+  const minMcapRaw = prefs.minMcap * 10_000_000  // crores to raw rupees
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -436,7 +439,7 @@ function Dashboard() {
       if (filter === 'SURFERS') return s.is_surfer
       // ALL = stocks with signal + fundamental filter
       if (s.signal === null) return false
-      const mcapOk = s.market_cap === null || s.market_cap >= 2_000_000_000
+      const mcapOk = s.market_cap === null || s.market_cap >= minMcapRaw
       const peOk = s.pe_ratio === null || s.pe_ratio > 0
       return mcapOk && peOk
     })

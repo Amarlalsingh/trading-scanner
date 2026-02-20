@@ -1,0 +1,108 @@
+'use client'
+import { useState, useRef, useEffect } from 'react'
+import { usePrefs } from '../lib/prefs'
+
+const MCAP_OPTIONS = [
+  { label: 'All stocks', value: 0 },
+  { label: '≥ 500 Cr', value: 500 },
+  { label: '≥ 1,000 Cr', value: 1000 },
+  { label: '≥ 5,000 Cr', value: 5000 },
+  { label: '≥ 10,000 Cr', value: 10000 },
+]
+
+export function SetupPopup() {
+  const { prefs, update, showSetup, dismissSetup } = usePrefs()
+  const [mcap, setMcap] = useState(prefs.minMcap)
+
+  if (!showSetup) return null
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 w-[340px] shadow-2xl">
+        <h2 className="text-base font-semibold mb-1">Welcome to Scanner</h2>
+        <p className="text-xs text-[var(--text-muted)] mb-5">Set your preferences. You can change these anytime from your profile.</p>
+
+        <div className="mb-5">
+          <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2 block">Min Market Cap</label>
+          <div className="grid grid-cols-2 gap-1.5">
+            {MCAP_OPTIONS.map(opt => (
+              <button key={opt.value} onClick={() => setMcap(opt.value)}
+                className={`px-3 py-2 rounded-lg text-xs font-medium transition border ${
+                  mcap === opt.value ? 'border-accent/40 bg-accent/10 text-accent' : 'border-[var(--border)] text-[var(--text-muted)] hover:border-accent/20'
+                }`}>
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button onClick={() => { update({ minMcap: mcap }); dismissSetup() }}
+          className="w-full py-2 rounded-lg bg-accent/15 text-accent text-sm font-medium hover:bg-accent/25 transition">
+          Continue
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null }; onSignOut: () => void }) {
+  const { prefs, update } = usePrefs()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const initial = (user.email?.[0] || '?').toUpperCase()
+
+  const toggleTheme = () => {
+    const isDark = document.documentElement.classList.contains('dark')
+    document.documentElement.classList.toggle('dark', !isDark)
+    localStorage.theme = isDark ? 'light' : 'dark'
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button onClick={() => setOpen(!open)}
+        className="w-7 h-7 rounded-full bg-accent/20 text-accent text-[10px] font-bold flex items-center justify-center hover:bg-accent/30 transition"
+        title={user.email || ''}>
+        {initial}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-[240px] bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl z-50 p-3 space-y-3">
+          <div className="text-[10px] text-[var(--text-muted)] truncate">{user.email}</div>
+
+          {/* Market Cap */}
+          <div>
+            <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 block">Min Market Cap</label>
+            <div className="flex flex-wrap gap-1">
+              {MCAP_OPTIONS.map(opt => (
+                <button key={opt.value} onClick={() => update({ minMcap: opt.value })}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-medium transition border ${
+                    prefs.minMcap === opt.value ? 'border-accent/40 bg-accent/10 text-accent' : 'border-[var(--border)] text-[var(--text-muted)]'
+                  }`}>
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Theme */}
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Theme</span>
+            <button onClick={toggleTheme} className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] transition">
+              {typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? '☀ Light' : '🌙 Dark'}
+            </button>
+          </div>
+
+          <button onClick={onSignOut} className="w-full text-left text-[10px] text-[var(--text-muted)] hover:text-bear transition pt-2 border-t border-[var(--border)]">
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

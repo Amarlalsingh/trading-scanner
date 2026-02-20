@@ -214,8 +214,9 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
     # Sector lookup
     sectors = {}
     try:
-        r = sb.table('fundamentals').select('symbol,sector').execute()
+        r = sb.table('fundamentals').select('symbol,sector,market_cap').execute()
         sectors = {row['symbol']: row.get('sector') or '' for row in (r.data or [])}
+        mcaps = {row['symbol']: row.get('market_cap') for row in (r.data or [])}
     except Exception:
         pass
 
@@ -244,6 +245,7 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
                 'nifty_change': round(nifty_change, 1),
                 'changes': changes,
                 'sector': sectors.get(symbol, ''),
+                'mcap': mcaps.get(symbol),
             })
         except Exception:
             continue

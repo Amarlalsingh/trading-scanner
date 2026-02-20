@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
-import ThemeToggle from './components/ThemeToggle'
 import { AuthProvider, LoginButton } from './components/Auth'
 import { AdminLink } from './components/AdminLink'
 import { NavLinks } from './components/NavLinks'
+import { PrefsProvider } from './lib/prefs'
+import { SetupPopup } from './components/Preferences'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -23,24 +24,24 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         `}} />
       </head>
       <body className={`${inter.className} overflow-hidden`}>
-        <AuthProvider>
-          <nav className="h-[48px] border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-xl sticky top-0 z-50 flex items-center px-4 sm:px-6">
-            {/* Left: logo + nav */}
-            <a href="/" className="text-sm font-bold tracking-tight mr-6">scanner</a>
-            <NavLinks />
-            {/* Right: utilities */}
-            <div className="flex-1" />
-            <div className="flex items-center gap-2">
-              <AdminLink />
-              <ThemeToggle />
-              <LoginButton />
-            </div>
-          </nav>
-          <script dangerouslySetInnerHTML={{ __html: `
-            fetch('https://trading-scanner-api.onrender.com/').catch(()=>{});
-          `}} />
-          {children}
-        </AuthProvider>
+        <PrefsProvider>
+          <AuthProvider>
+            <nav className="h-[48px] border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-xl sticky top-0 z-50 flex items-center px-4 sm:px-6">
+              <a href="/" className="text-sm font-bold tracking-tight mr-6">scanner</a>
+              <NavLinks />
+              <div className="flex-1" />
+              <div className="flex items-center gap-2">
+                <AdminLink />
+                <LoginButton />
+              </div>
+            </nav>
+            <SetupPopup />
+            <script dangerouslySetInnerHTML={{ __html: `
+              fetch('https://trading-scanner-api.onrender.com/').catch(()=>{});
+            `}} />
+            {children}
+          </AuthProvider>
+        </PrefsProvider>
       </body>
     </html>
   )

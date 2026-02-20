@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
+import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
-interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number }; sector?: string }
+interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number }; sector?: string; mcap?: number }
 interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number; date?: string }
 interface StockPreview { symbol: string; price?: number; change_pct?: number; signals: any[]; confirmations?: any; stage2_weeks?: number; stage2_since?: string; fundamentals?: any; sr_levels?: any[] }
 
@@ -59,6 +60,7 @@ export default function Market() {
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
   const [rsFilter, setRsFilter] = useState<StrengthFilter>('watchlist')
+  const [minMcap, setMinMcap] = useState<number>(0)
   const [mobileTab, setMobileTab] = useState<'overview' | 'stocks'>('overview')
   const [preview, setPreview] = useState<StockPreview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -66,6 +68,15 @@ export default function Market() {
   const [loading, setLoading] = useState(true)
 
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
+
+  // Persist min market cap in localStorage
+  useEffect(() => {
+    try { const v = localStorage.getItem('minMcap'); if (v) setMinMcap(Number(v)) } catch {}
+  }, [])
+  const updateMinMcap = (v: number) => {
+    setMinMcap(v)
+    try { localStorage.setItem('minMcap', String(v)) } catch {}
+  }
 
   useEffect(() => {
     supabase.from('watchlist').select('symbol').then(({ data }) => {
@@ -119,9 +130,13 @@ export default function Market() {
   }, [])
 
   const rsSectors = Object.keys(sectorRS).sort()
-  const filteredRS = rsFilter === 'watchlist' ? watchlistRS
-    : rsFilter === 'all' ? topRS.slice(0, 10)
-    : (sectorRS[rsFilter] || []).slice(0, 10)
+  const { prefs } = usePrefs()
+  const minMcapRaw = prefs.minMcap * 10_000_000
+  const mcapFilter = (s: StockRS) => !prefs.minMcap || !s.mcap || s.mcap >= minMcapRaw
+  const filteredRS = (rsFilter === 'watchlist' ? watchlistRS
+    : rsFilter === 'all' ? topRS
+    : (sectorRS[rsFilter] || [])
+  ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 10)
   const maxRS = Math.max(...filteredRS.map(s => Math.abs(s.rs)), 1)
   const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter
   const hasSectorRS = rsSectors.length > 0

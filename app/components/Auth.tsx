@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { User } from '@supabase/supabase-js'
+import { ProfileMenu } from './Preferences'
 
 const AuthContext = createContext<{ user: User | null; loading: boolean }>({ user: null, loading: true })
 
@@ -36,18 +37,8 @@ export function LoginButton() {
     })
   }
 
-  const signOut = () => supabase.auth.signOut()
-
   if (user) {
-    const initial = (user.email?.[0] || '?').toUpperCase()
-    return (
-      <div className="flex items-center gap-1.5">
-        <div className="w-6 h-6 rounded-full bg-accent/20 text-accent text-[10px] font-bold flex items-center justify-center" title={user.email || ''}>
-          {initial}
-        </div>
-        <button onClick={signOut} className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] transition">Logout</button>
-      </div>
-    )
+    return <ProfileMenu user={user} onSignOut={() => supabase.auth.signOut()} />
   }
 
   return (
