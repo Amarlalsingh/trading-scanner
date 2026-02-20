@@ -137,6 +137,20 @@ async function fetchAllCandles(symbol: string, maxRows: number) {
     if (candles.length) return candles
   } catch {}
 
+  // Fallback: fetch from Supabase indices table for index symbols
+  if (isIndex) {
+    try {
+      const { data } = await supabase.from('indices')
+        .select('date, open, high, low, close')
+        .eq('name', symbol)
+        .order('date', { ascending: true })
+        .limit(maxRows)
+      if (data?.length) return data.map((r: any) => ({
+        ts: r.date, open: +r.open, high: +r.high, low: +r.low, close: +r.close, volume: 0,
+      }))
+    } catch {}
+  }
+
   return []
 }
 
@@ -446,6 +460,8 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     const container = containerRef.current
     if (!container) return
     if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
+    candlesRef.current = []
+    setLoading(true)
     setHorizon(activeHorizon)
     userPickedHorizon.current = false
 
