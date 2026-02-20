@@ -23,23 +23,27 @@ interface StockRow {
   fundamental_score: number | null
 }
 
-function confidenceSummary(c: any): string {
+function confidenceSummary(c: any, signalType?: string): string {
   if (!c) return ''
   const parts: string[] = []
+  const isBuy = signalType === 'BUY'
   const r = c.trend_template_rules
   if (r) {
-    if (r['5_above_50'] && r['1_above_150_200'] && r['4_50_above_150_200']) parts.push('Above all key SMAs')
-    else if (r['5_above_50']) parts.push('Above 50 SMA')
-    else parts.push('Below 50 SMA')
-    if (r['3_200_trending_up']) parts.push('200 SMA rising')
-    else parts.push('200 SMA flat/falling')
+    if (r['5_above_50'] && r['1_above_150_200'] && r['4_50_above_150_200']) parts.push(isBuy ? 'Above all key SMAs ✓' : 'Above all SMAs — late to sell?')
+    else if (r['5_above_50']) parts.push(isBuy ? 'Above 50 SMA' : 'Still above 50 SMA')
+    else parts.push(isBuy ? 'Below 50 SMA ⚠' : 'Below 50 SMA ✓')
+    if (r['3_200_trending_up']) parts.push(isBuy ? '200 SMA rising ✓' : '200 SMA still rising')
   }
   if (c.pct_from_high != null) parts.push(`${Math.abs(c.pct_from_high)}% from 52W high`)
-  if (c.volume_ratio > 1.5) parts.push(`Vol ${c.volume_ratio}x avg`)
-  else if (c.volume_declining) parts.push('Vol drying up')
-  else if (c.volume_ratio != null && c.volume_ratio < 0.8) parts.push('Low volume')
-  if (c.rsi != null) parts.push(`RSI ${c.rsi}`)
-  if (c.delivery_strong) parts.push('Strong delivery')
+  if (c.volume_ratio > 1.5) parts.push(isBuy ? `Vol ${c.volume_ratio}x ✓` : `Vol ${c.volume_ratio}x — selling pressure`)
+  else if (c.volume_declining) parts.push(isBuy ? 'Vol drying up ✓' : 'Vol drying up')
+  else if (c.volume_ratio != null && c.volume_ratio < 0.8) parts.push(isBuy ? 'Low volume ⚠' : 'Low volume')
+  if (c.rsi != null) {
+    const rsi = c.rsi
+    if (isBuy) parts.push(rsi > 70 ? `RSI ${rsi} overbought ⚠` : `RSI ${rsi} ✓`)
+    else parts.push(rsi < 30 ? `RSI ${rsi} oversold ⚠` : `RSI ${rsi}`)
+  }
+  if (c.delivery_strong) parts.push('Strong delivery ✓')
   return parts.join(' · ')
 }
 
@@ -653,9 +657,9 @@ function Dashboard() {
                           {sig.target_price && <div><span className="text-gray-500">Target</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
                           {sig.stop_loss && <div><span className="text-gray-500">Stop Loss</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
-                          {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
+                          {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
                           <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
-                          {confTip === i && confidenceSummary(sig.confirmations) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-400 bg-gray-100 dark:bg-gray-700/30 rounded px-2 py-1">{confidenceSummary(sig.confirmations)}</div>}
+                          {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-400 bg-gray-100 dark:bg-gray-700/30 rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
                         </div>
                       )}
                     </div>
