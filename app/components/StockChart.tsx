@@ -226,7 +226,8 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const candlesRef = useRef<any[]>([])
   const maSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const [loading, setLoading] = useState(true)
-  const [horizon, setHorizon] = useState<Horizon>('6M')
+  const [horizon, setHorizon] = useState<Horizon | null>('1Y')
+  const [activeHorizon, setActiveHorizon] = useState<Horizon>('1Y')
   const [interval, setInterval] = useState<CandleInterval>('1D')
   const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
@@ -380,6 +381,19 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     }
   }, [overlayLines])
 
+  // Deselect horizon button when user manually scrolls/zooms the time axis
+  const ignoreRangeChange = useRef(false)
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart) return
+    const handler = () => {
+      if (ignoreRangeChange.current) return
+      setHorizon(null)
+    }
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handler)
+    return () => chart.timeScale().unsubscribeVisibleLogicalRangeChange(handler)
+  })
+
   // Detect dark mode
   const [isDark, setIsDark] = useState(false)
   useEffect(() => {
@@ -431,6 +445,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     const container = containerRef.current
     if (!container) return
     if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
+    setHorizon(activeHorizon)
 
     const raf = requestAnimationFrame(() => {
       const bg = isDark ? '#0b1120' : '#ffffff'
@@ -470,12 +485,12 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     })
 
     return () => { cancelAnimationFrame(raf); if (chartRef.current) { chartRef.current.remove(); chartRef.current = null } }
-  }, [symbol, horizon, interval, isDark])
+  }, [symbol, activeHorizon, interval, isDark])
 
   const loadData = async (chart: IChartApi, cs: ISeriesApi<'Candlestick'>, vs: ISeriesApi<'Histogram'>) => {
     setLoading(true)
     try {
-      const raw = await fetchAllCandles(symbol, HORIZON_DAYS[horizon])
+      const raw = await fetchAllCandles(symbol, HORIZON_DAYS[activeHorizon])
       if (!raw.length) { setLoading(false); return }
       if (chartRef.current !== chart) return // chart was disposed during fetch
 
@@ -487,7 +502,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
       // Pattern lines
       const { data: sigs } = await supabase.from('signals')
-        .select('drawing, signal_type, buy_price, stop_loss, target_price, confidence')
+        .select('pattern, drawing, signal_type, buy_price, stop_loss, target_price, confidence')
         .eq('symbol', symbol).order('confidence', { ascending: false }).limit(5)
       if (chartRef.current !== chart) return
       if (sigs?.length) {
@@ -497,18 +512,47 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         patternSeriesRef.current = []
 
         // Snap a date to nearest available candle date
+        const firstDate = allDates[0], lastDate = allDates[allDates.length - 1]
         const snapDate = (d: string) => {
           const ds = d.slice(0, 10)
           if (allDatesSet.has(ds)) return ds
-          // Find nearest candle date after this date
-          return allDates.find(cd => cd >= ds) || allDates[allDates.length - 1]
+          return allDates.find(cd => cd >= ds) || lastDate
         }
 
-        const cleanPts = (raw: any[]) => raw
-          ?.filter((p: any) => p.date != null && p.price != null)
-          .map((p: any) => ({ ...p, date: snapDate(p.date) }))
-          .sort((a: any, b: any) => a.date.localeCompare(b.date))
-          .filter((p: any, i: number, arr: any[]) => !i || p.date !== arr[i - 1].date)
+        const daysBetween = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 86400000
+
+        const cleanPts = (raw: any[]) => {
+          if (!raw?.length) return []
+          const sorted = raw
+            .filter((p: any) => p.date != null && p.price != null)
+            .map((p: any) => ({ date: p.date.slice(0, 10), price: p.price }))
+            .sort((a: any, b: any) => a.date.localeCompare(b.date))
+          if (!sorted.length) return []
+
+          // Clip to visible range, interpolating at the edge to preserve slope
+          const clipped: {date: string; price: number}[] = []
+          for (const p of sorted) {
+            if (p.date < firstDate) continue
+            if (p.date > lastDate) break
+            clipped.push({ ...p, date: snapDate(p.date) })
+          }
+          // Interpolate at firstDate if earliest point is before loaded range
+          if (sorted[0].date < firstDate && sorted.length >= 2) {
+            // Find the segment that crosses firstDate
+            for (let i = 0; i < sorted.length - 1; i++) {
+              if (sorted[i].date < firstDate && sorted[i + 1].date >= firstDate) {
+                const total = daysBetween(sorted[i].date, sorted[i + 1].date)
+                if (total > 0) {
+                  const frac = daysBetween(sorted[i].date, firstDate) / total
+                  const price = Math.round((sorted[i].price + frac * (sorted[i + 1].price - sorted[i].price)) * 100) / 100
+                  clipped.unshift({ date: firstDate, price })
+                }
+                break
+              }
+            }
+          }
+          return clipped.filter((p, i, arr) => !i || p.date !== arr[i - 1].date)
+        }
 
         const addPatternLine = (data: any[], opts: any, patternName: string) => {
           const l = chart.addLineSeries({ ...opts, priceLineVisible: false, lastValueVisible: false, visible: showPatterns,
@@ -578,7 +622,9 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
       drawMAs()
 
       // Fit content LAST — after all series are drawn
+      ignoreRangeChange.current = true
       chart.timeScale().fitContent()
+      setTimeout(() => { ignoreRangeChange.current = false }, 100)
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }
@@ -589,7 +635,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         style={{ zIndex: 10 }}>
         <div className="flex gap-0.5 text-[11px]">
           {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
-            <button key={h} onClick={() => setHorizon(h)}
+            <button key={h} onClick={() => { setHorizon(h); setActiveHorizon(h) }}
               className={`px-2 py-0.5 rounded transition ${horizon === h ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
               {h}
             </button>
