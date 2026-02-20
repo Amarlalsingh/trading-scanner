@@ -7,7 +7,7 @@ import Link from 'next/link'
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number }; sector?: string }
 interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number; date?: string }
-interface StockPreview { symbol: string; price?: number; change_pct?: number; signals: any[]; confirmations?: any; stage2_weeks?: number; stage2_since?: string }
+interface StockPreview { symbol: string; price?: number; change_pct?: number; signals: any[]; confirmations?: any; stage2_weeks?: number; stage2_since?: string; fundamentals?: any; sr_levels?: any[] }
 
 type StrengthFilter = 'all' | 'watchlist' | string
 
@@ -115,9 +115,11 @@ export default function Market() {
     if (preview?.symbol === symbol) { setPreview(null); return }
     setPreviewLoading(true)
     try {
-      const [sigRes, priceRes] = await Promise.all([
+      const [sigRes, priceRes, fundRes, srRes] = await Promise.all([
         supabase.from('signals').select('*').eq('symbol', symbol).order('confidence', { ascending: false }),
         supabase.from('prices').select('close,prev_close').eq('symbol', symbol).single(),
+        supabase.from('fundamentals').select('*').eq('symbol', symbol).single(),
+        supabase.from('market_cache').select('data').eq('sector', `_sr_${symbol}`).single(),
       ])
       const signals = sigRes.data || []
       const price = priceRes.data
@@ -130,10 +132,28 @@ export default function Market() {
         confirmations: conf,
         stage2_weeks: conf?.stage2_weeks,
         stage2_since: conf?.stage2_since,
+        fundamentals: fundRes.data,
+        sr_levels: srRes.data?.data as any[] || [],
       })
     } catch { setPreview(null) }
     finally { setPreviewLoading(false) }
   }
+
+  // Keyboard navigation: ↑↓ to move through stocks
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (filteredRS.length === 0) return
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+      e.preventDefault()
+      const currentIdx = preview ? filteredRS.findIndex(s => s.symbol === preview.symbol) : -1
+      const nextIdx = e.key === 'ArrowDown'
+        ? Math.min(currentIdx + 1, filteredRS.length - 1)
+        : Math.max(currentIdx - 1, 0)
+      loadPreview(filteredRS[nextIdx].symbol)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  })
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
 
@@ -276,7 +296,7 @@ export default function Market() {
   )
 
   const previewPanel = preview && (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Header */}
       <div>
         <div className="flex items-center gap-2">
@@ -288,7 +308,7 @@ export default function Market() {
           })()}
         </div>
         {preview.price && (
-          <div className="flex items-center gap-2 mt-1">
+          <div className="flex items-center gap-2 mt-0.5">
             <span className="font-mono text-sm">₹{preview.price.toLocaleString('en-IN')}</span>
             {preview.change_pct != null && (
               <span className={`font-mono text-xs ${preview.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>{preview.change_pct}%</span>
@@ -301,51 +321,103 @@ export default function Market() {
       {preview.confirmations && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
           <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Technicals</div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
             {preview.confirmations.rsi != null && (
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">RSI</span>
-                <span className="font-mono">{preview.confirmations.rsi}</span>
-              </div>
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">RSI</span><span className={`font-mono ${preview.confirmations.rsi > 70 ? 'text-bear' : preview.confirmations.rsi < 30 ? 'text-bull' : ''}`}>{preview.confirmations.rsi}</span></div>
             )}
             {preview.confirmations.trend_template_score != null && (
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">Trend</span>
-                <span className="font-mono">{preview.confirmations.trend_template_score}/7</span>
-              </div>
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">Trend</span><span className={`font-mono ${preview.confirmations.trend_template_score >= 6 ? 'text-bull' : ''}`}>{preview.confirmations.trend_template_score}/7</span></div>
             )}
             {preview.confirmations.volume_ratio != null && (
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">Vol</span>
-                <span className="font-mono">{preview.confirmations.volume_ratio}x</span>
-              </div>
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">Volume</span><span className={`font-mono ${preview.confirmations.volume_ratio > 1.5 ? 'text-bull' : ''}`}>{preview.confirmations.volume_ratio}x avg</span></div>
             )}
             {preview.confirmations.delivery_pct != null && (
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">Delivery</span>
-                <span className="font-mono">{preview.confirmations.delivery_pct}%</span>
-              </div>
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">Delivery</span><span className="font-mono">{preview.confirmations.delivery_pct}%</span></div>
             )}
             {preview.stage2_since && (
-              <div className="col-span-2 flex justify-between">
-                <span className="text-[var(--text-muted)]">Stage 2 since</span>
-                <span className="font-mono">{preview.stage2_since}</span>
+              <div className="col-span-2 flex justify-between"><span className="text-[var(--text-muted)]">Stage 2 since</span><span className="font-mono">{preview.stage2_since}</span></div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SMA Levels */}
+      {preview.confirmations?.sma50 && preview.price && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Moving Averages</div>
+          <div className="space-y-1.5 text-xs">
+            {[
+              { label: '50 SMA', val: preview.confirmations.sma50 },
+              { label: '150 SMA', val: preview.confirmations.sma150 },
+              { label: '200 SMA', val: preview.confirmations.sma200 },
+            ].filter(x => x.val).map(({ label, val }) => (
+              <div key={label} className="flex justify-between items-center">
+                <span className="text-[var(--text-muted)]">{label}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono">₹{val.toLocaleString('en-IN')}</span>
+                  <span className={`text-[10px] font-mono ${preview.price! > val ? 'text-bull' : 'text-bear'}`}>
+                    {((preview.price! - val) / val * 100).toFixed(1)}%
+                  </span>
+                </div>
               </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Support / Resistance */}
+      {preview.sr_levels && preview.sr_levels.length > 0 && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Support & Resistance</div>
+          <div className="space-y-1 text-xs">
+            {preview.sr_levels.slice(0, 6).map((level: any, i: number) => (
+              <div key={i} className="flex justify-between">
+                <span className={preview.price && level.price > preview.price ? 'text-bear/70' : 'text-bull/70'}>
+                  {preview.price && level.price > preview.price ? 'R' : 'S'}
+                </span>
+                <span className="font-mono">₹{level.price?.toLocaleString('en-IN')}</span>
+                {level.strength && <span className="text-[var(--text-muted)] font-mono">{level.strength.toFixed(1)}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Fundamentals */}
+      {preview.fundamentals && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Fundamentals</div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+            {preview.fundamentals.market_cap && (
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">Mkt Cap</span><span className="font-mono">₹{(preview.fundamentals.market_cap / 10000000).toFixed(0)} Cr</span></div>
+            )}
+            {preview.fundamentals.pe_ratio && (
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">PE</span><span className="font-mono">{preview.fundamentals.pe_ratio}</span></div>
+            )}
+            {preview.fundamentals.sales_growth_ttm != null && (
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">Sales TTM</span><span className={`font-mono ${preview.fundamentals.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{preview.fundamentals.sales_growth_ttm}%</span></div>
+            )}
+            {preview.fundamentals.profit_growth_ttm != null && (
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">Profit TTM</span><span className={`font-mono ${preview.fundamentals.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{preview.fundamentals.profit_growth_ttm}%</span></div>
+            )}
+            {preview.fundamentals.roe_latest != null && (
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">RoE</span><span className="font-mono">{preview.fundamentals.roe_latest}%</span></div>
+            )}
+            {preview.fundamentals.opm_latest != null && (
+              <div className="flex justify-between"><span className="text-[var(--text-muted)]">OPM</span><span className="font-mono">{preview.fundamentals.opm_latest}%</span></div>
             )}
           </div>
         </div>
       )}
 
       {/* Signals */}
-      {preview.signals.length > 0 ? (
+      {preview.signals.length > 0 && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
           <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Signals</div>
           <div className="space-y-1.5">
             {preview.signals.map((sig: any, i: number) => (
               <div key={i} className="flex items-center gap-2 text-xs">
-                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'}`}>
-                  {sig.signal_type}
-                </span>
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'}`}>{sig.signal_type}</span>
                 <span className="flex-1">{sig.pattern}</span>
                 {sig.drawing?.status && <span className="text-[10px] text-[var(--text-muted)]">{sig.drawing.status.replace(/_/g, ' ').toLowerCase()}</span>}
                 {sig.confidence != null && <span className="font-mono text-[var(--text-muted)]">{(sig.confidence * 100).toFixed(0)}%</span>}
@@ -353,14 +425,9 @@ export default function Market() {
             ))}
           </div>
         </div>
-      ) : (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-          <div className="text-[10px] text-[var(--text-muted)]">No active signals</div>
-        </div>
       )}
 
-      <Link href={`/stock/${preview.symbol}`}
-        className="block text-center text-xs text-accent hover:underline py-2">
+      <Link href={`/stock/${preview.symbol}`} className="block text-center text-xs text-accent hover:underline py-1">
         Open full chart →
       </Link>
     </div>
@@ -379,10 +446,10 @@ export default function Market() {
           {breadthBar}
           {navPanel}
         </div>
-        <div className="flex-1 p-4 overflow-y-auto scrollbar-hide border-r border-[var(--border)]">
+        <div className="flex-1 min-w-[250px] max-w-[380px] p-4 overflow-y-auto scrollbar-hide border-r border-[var(--border)]">
           {stockList}
         </div>
-        <div className="w-[300px] p-4 overflow-y-auto scrollbar-hide">
+        <div className="flex-1 p-4 overflow-y-auto scrollbar-hide">
           {previewLoading ? (
             <div className="text-center text-[var(--text-muted)] text-xs py-16">Loading...</div>
           ) : preview ? previewPanel : (
