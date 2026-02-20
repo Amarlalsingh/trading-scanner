@@ -337,10 +337,15 @@ function Dashboard() {
     setSelectedFund(fund?.[0] || null)
   }
 
+  const ETF_RE = /(?:ETF|BEES|IETF|BETF|LIQUID|GOLDETF|SILVETF|SILVRETF|BBETF)$/i
+  const ETF_EXACT = new Set(['AONEGOLD','AXISGOLD','BBNPPGOLD','CHOICEGOLD','EGOLD','ESILVER','GOLD1','GOLD360','SILVER','SILVER1','SILVER360','TATAGOLD','TATSILV','UNIONGOLD','IVZINGOLD','LICMFGOLD','MOGOLD','MOSILVER','GROWWGOLD','GROWWSLVR','SBIETFPB','SBILIQETF','SBISILVER','ELIQUID'])
+  const isEtf = (s: string) => ETF_RE.test(s) || ETF_EXACT.has(s)
+
   // Filter + sort
   const filtered = (filter === 'INDICES' ? indices : stocks)
     .filter(s => {
       if (filter === 'INDICES') return true
+      if (isEtf(s.symbol)) return false
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
       if (filter === 'BUY') return s.signal === 'BUY'
       if (filter === 'SELL') return s.signal === 'SELL'
