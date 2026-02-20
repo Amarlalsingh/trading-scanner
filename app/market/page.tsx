@@ -7,34 +7,28 @@ import Link from 'next/link'
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number }; sector?: string }
 interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number; date?: string }
+interface StockPreview { symbol: string; price?: number; change_pct?: number; signals: any[]; confirmations?: any; stage2_weeks?: number; stage2_since?: string }
 
 type StrengthFilter = 'all' | 'watchlist' | string
 
 function IndexRow({ s }: { s: Sector }) {
   let name = s.sector.replace(/^(Nifty |NIFTY )/, '')
-  if (name === '50') name = 'NIFTY 50'
-  else if (name === '500') name = 'NIFTY 500'
-  else if (/^\d/.test(name)) name = 'NIFTY ' + name  // any other number-only names
+  if (/^\d/.test(name)) name = 'NIFTY ' + name
+  const isBenchmark = s.sector === 'Nifty 50'
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
+    <div className={`rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 ${isBenchmark ? 'border-accent/20' : ''}`}>
       <div className="flex items-center gap-2">
-        <span className="text-xs flex-1">{name}</span>
-        <div className="text-right">
+        <span className={`text-xs flex-1 ${isBenchmark ? 'font-semibold' : ''}`}>{name}</span>
+        <div className="text-right w-[40px]">
           <div className="text-[8px] text-[var(--text-muted)]">1D</div>
-          <div className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
-            {s.daily_change}%
-          </div>
+          <div className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>{s.daily_change}%</div>
         </div>
-        <div className="text-right">
+        <div className="text-right w-[40px]">
           <div className="text-[8px] text-[var(--text-muted)]">1W</div>
-          <div className={`font-mono text-[11px] font-semibold tabular-nums ${(s.weekly_changes?.[0] ?? 0) >= 0 ? 'text-bull' : 'text-bear'}`}>
-            {s.weekly_changes?.[0] ?? 0}%
-          </div>
+          <div className={`font-mono text-[11px] font-semibold tabular-nums ${(s.weekly_changes?.[0] ?? 0) >= 0 ? 'text-bull' : 'text-bear'}`}>{s.weekly_changes?.[0] ?? 0}%</div>
         </div>
         {s.momentum != null && s.momentum !== 0 && (
-          <span className={`text-[9px] ${s.momentum > 0 ? 'text-bull/60' : 'text-bear/60'}`}>
-            {s.momentum > 0 ? '↑' : '↓'}
-          </span>
+          <span className={`text-[9px] ${s.momentum > 0 ? 'text-bull/60' : 'text-bear/60'}`}>{s.momentum > 0 ? '↑' : '↓'}</span>
         )}
       </div>
     </div>
@@ -64,8 +58,11 @@ export default function Market() {
   const [sectorRS, setSectorRS] = useState<Record<string, StockRS[]>>({})
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
-  const [rsFilter, setRsFilter] = useState<StrengthFilter>('all')
-  const [mobileTab, setMobileTab] = useState<'sectors' | 'strength'>('sectors')
+  const [rsFilter, setRsFilter] = useState<StrengthFilter>('watchlist')
+  const [mobileTab, setMobileTab] = useState<'overview' | 'stocks'>('overview')
+  const [preview, setPreview] = useState<StockPreview | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -74,11 +71,12 @@ export default function Market() {
         const { data } = await supabase.from('market_cache').select('sector, data').not('sector', 'like', '_sr_%').order('sector')
         if (data) {
           const breadthRow = data.find(r => r.sector === '_breadth')
-          if (breadthRow) setBreadth(breadthRow.data as Breadth)
+          if (breadthRow) {
+            setBreadth(breadthRow.data as Breadth)
+            if ((breadthRow.data as Breadth).date) setLastUpdated((breadthRow.data as Breadth).date!)
+          }
           const histRows = data.filter(r => r.sector.startsWith('_breadth_'))
-            .map(r => r.data as Breadth)
-            .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-            .slice(0, 20)
+            .map(r => r.data as Breadth).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 20)
           setBreadthHistory(histRows)
           const topRsRow = data.find(r => r.sector === '_top_rs')
           if (topRsRow) setTopRS(topRsRow.data as StockRS[])
@@ -105,106 +103,110 @@ export default function Market() {
     : rsFilter === 'all' ? topRS.slice(0, 10)
     : (sectorRS[rsFilter] || []).slice(0, 10)
   const maxRS = Math.max(...filteredRS.map(s => Math.abs(s.rs)), 1)
-
-  const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter.replace(/^(Nifty |NIFTY )/, '')
+  const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter
+  const hasSectorRS = rsSectors.length > 0
 
   const handleFilterClick = (filter: StrengthFilter) => {
     setRsFilter(prev => prev === filter ? 'all' : filter)
-    setMobileTab('strength')
+    setMobileTab('stocks')
+  }
+
+  const loadPreview = async (symbol: string) => {
+    if (preview?.symbol === symbol) { setPreview(null); return }
+    setPreviewLoading(true)
+    try {
+      const [sigRes, priceRes] = await Promise.all([
+        supabase.from('signals').select('*').eq('symbol', symbol).order('confidence', { ascending: false }),
+        supabase.from('prices').select('close,prev_close').eq('symbol', symbol).single(),
+      ])
+      const signals = sigRes.data || []
+      const price = priceRes.data
+      const conf = signals[0]?.confirmations
+      setPreview({
+        symbol,
+        price: price?.close,
+        change_pct: price?.close && price?.prev_close ? Math.round((price.close - price.prev_close) / price.prev_close * 1000) / 10 : undefined,
+        signals,
+        confirmations: conf,
+        stage2_weeks: conf?.stage2_weeks,
+        stage2_since: conf?.stage2_since,
+      })
+    } catch { setPreview(null) }
+    finally { setPreviewLoading(false) }
   }
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
 
-  // Filter button component
-  const FilterBtn = ({ filter, label, count }: { filter: StrengthFilter; label: string; count?: number }) => {
+  // --- Components ---
+
+  const FilterBtn = ({ filter, label, count, primary }: { filter: StrengthFilter; label: string; count?: number; primary?: boolean }) => {
     const isActive = rsFilter === filter
     return (
       <button onClick={() => handleFilterClick(filter)}
         className={`w-full text-left rounded-xl border p-2.5 transition text-sm ${
-          isActive ? 'border-accent/30 bg-accent/5' : 'border-[var(--border)] bg-[var(--surface)] card-glow'
+          isActive ? 'border-accent/30 bg-accent/5' :
+          primary ? 'border-[var(--border)] bg-[var(--surface-light)] card-glow' :
+          'border-[var(--border)] bg-[var(--surface)] card-glow'
         }`}>
         <div className="flex items-center gap-2">
-          <span className="font-medium">{label}</span>
-          {count != null && <span className="text-[10px] text-[var(--text-muted)]">{count}</span>}
+          <span className={primary ? 'font-semibold' : 'font-medium'}>{label}</span>
+          <div className="flex-1" />
+          {count != null && <span className="text-[10px] text-[var(--text-muted)] font-mono">{count}</span>}
         </div>
       </button>
     )
   }
 
-  // Left panel navigation
-  const hasSectorRS = rsSectors.length > 0
-
   const navPanel = (
     <div className="space-y-3">
-      {/* Quick filters */}
       <div className="space-y-1">
-        <FilterBtn filter="all" label="🔥 All" count={topRS.length} />
-        <FilterBtn filter="watchlist" label="⭐ Watchlist" count={watchlistRS.length} />
+        <FilterBtn filter="all" label="🔥 All" count={topRS.length} primary />
+        <FilterBtn filter="watchlist" label="⭐ Watchlist" count={watchlistRS.length} primary />
       </div>
 
-      {/* Sectors from RS data (when available) */}
       {hasSectorRS && (
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1">Sectors</div>
           <div className="space-y-1">
-            {rsSectors.map(sec => {
-              const isActive = rsFilter === sec
-              const stocks = sectorRS[sec] || []
-              return (
-                <button key={sec} onClick={() => handleFilterClick(sec)}
-                  className={`w-full text-left rounded-xl border p-2.5 transition ${
-                    isActive ? 'border-accent/30 bg-accent/5' : 'border-[var(--border)] bg-[var(--surface)] card-glow'
-                  }`}>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium flex-1">{sec}</span>
-                    <span className="text-[10px] text-[var(--text-muted)]">{stocks.length}</span>
-                  </div>
-                </button>
-              )
-            })}
+            {rsSectors.map(sec => (
+              <FilterBtn key={sec} filter={sec} label={sec} count={(sectorRS[sec] || []).length} />
+            ))}
           </div>
         </div>
       )}
 
-      {/* Index performance — primary when no sector RS data, collapsible when sectors exist */}
       {sectors.length > 0 && (
         hasSectorRS ? (
           <details className="group">
             <summary className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1 cursor-pointer list-none flex items-center gap-1">
               Indices <span className="text-[8px] opacity-50 group-open:rotate-90 transition">▶</span>
             </summary>
-            <div className="space-y-1 mt-1">
-              {sectors.map((s, i) => <IndexRow key={i} s={s} />)}
-            </div>
+            <div className="space-y-1 mt-1">{sectors.map((s, i) => <IndexRow key={i} s={s} />)}</div>
           </details>
         ) : (
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1">Indices</div>
-            <div className="space-y-1">
-              {sectors.map((s, i) => <IndexRow key={i} s={s} />)}
-            </div>
+            <div className="space-y-1">{sectors.map((s, i) => <IndexRow key={i} s={s} />)}</div>
           </div>
         )
+      )}
+
+      {lastUpdated && (
+        <div className="text-[10px] text-[var(--text-muted)] opacity-40 px-1">Updated {lastUpdated}</div>
       )}
     </div>
   )
 
   const breadthBar = breadth && (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 mb-4">
       <div className="flex items-center gap-2 mb-3">
-        <div className={`w-2 h-2 rounded-full ${
-          breadth.above_200_pct >= 60 ? 'bg-bull' : breadth.above_200_pct >= 40 ? 'bg-yellow-400' : 'bg-bear'
-        }`} />
+        <div className={`w-2 h-2 rounded-full ${breadth.above_200_pct >= 60 ? 'bg-bull' : breadth.above_200_pct >= 40 ? 'bg-yellow-400' : 'bg-bear'}`} />
         <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Breadth</span>
         {breadthHistory.length >= 2 && (() => {
           const weekly = breadthHistory.filter((_, i) => i % 5 === 0).slice(0, 5).reverse()
           if (weekly.length < 2) return null
           const delta = breadth.above_200_pct - weekly[0].above_200_pct
-          return delta !== 0 ? (
-            <span className={`text-[10px] font-medium ${delta > 0 ? 'text-bull' : 'text-bear'}`}>
-              {delta > 0 ? '↑' : '↓'}{Math.abs(delta).toFixed(1)}
-            </span>
-          ) : null
+          return delta !== 0 ? <span className={`text-[10px] font-medium ${delta > 0 ? 'text-bull' : 'text-bear'}`}>{delta > 0 ? '↑' : '↓'}{Math.abs(delta).toFixed(1)}</span> : null
         })()}
         <div className="flex-1" />
         <span className="text-bull font-mono text-[10px]">{breadth.new_52w_highs} highs</span>
@@ -217,70 +219,190 @@ export default function Market() {
     </div>
   )
 
-  const strengthList = (
+  const stockList = (
     <div>
       <div className="flex items-center gap-2 mb-3">
         <span className="text-sm font-semibold">{filterLabel}</span>
-        <span className="text-[10px] text-[var(--text-muted)]">{filteredRS.length} stocks · RS = outperformance vs Nifty (60d)</span>
+        <span className="text-[10px] text-[var(--text-muted)]">{filteredRS.length} stocks</span>
+        <div className="flex-1" />
+        <span className="text-[9px] text-[var(--text-muted)] opacity-50">RS = vs Nifty 60d</span>
       </div>
       {filteredRS.length === 0 ? (
-        <p className="text-center text-[var(--text-muted)] py-12 text-xs">No data</p>
+        <div className="text-center py-16">
+          <p className="text-[var(--text-muted)] text-xs mb-1">{rsFilter === 'all' ? 'Data populates after market close' : 'No data for this filter'}</p>
+          {rsFilter === 'all' && watchlistRS.length > 0 && (
+            <button onClick={() => setRsFilter('watchlist')} className="text-accent text-xs hover:underline">View Watchlist →</button>
+          )}
+        </div>
       ) : (
         <div className="space-y-1">
-          {filteredRS.map((s, i) => (
-            <Link key={i} href={`/stock/${s.symbol}`}
-              className="card-glow block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 transition hover:border-accent/20">
-              <div className="flex items-center gap-4">
-                <div className="min-w-[70px]">
-                  <div className="text-sm font-medium">{s.symbol}</div>
-                  {s.sector && <div className="text-[10px] text-[var(--text-muted)] truncate max-w-[70px] opacity-60">{s.sector}</div>}
-                </div>
-                <div className="flex-1" />
-                {(['1w', '1m', '3m'] as const).map(period => {
-                  const pct = s.changes[period]
-                  return pct != null ? (
-                    <div key={period} className="text-right w-[48px]">
-                      <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
-                      <div className={`text-[11px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
-                    </div>
-                  ) : null
-                })}
-                <div className="text-right w-[50px]">
-                  <div className="text-[8px] text-[var(--text-muted)]">RS</div>
-                  <div className={`text-sm font-mono font-semibold tabular-nums ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>
-                    {s.rs}
+          {filteredRS.map((s, i) => {
+            const isSelected = preview?.symbol === s.symbol
+            return (
+              <button key={i} onClick={() => loadPreview(s.symbol)}
+                className={`card-glow w-full text-left block rounded-xl border p-3 transition ${
+                  isSelected ? 'border-accent/30 bg-accent/5' : 'border-[var(--border)] bg-[var(--surface)] hover:border-accent/20'
+                }`}>
+                <div className="flex items-center gap-4">
+                  <div className="min-w-[70px]">
+                    <div className="text-sm font-medium">{s.symbol}</div>
+                    {s.sector && <div className="text-[10px] text-[var(--text-muted)] truncate max-w-[70px] opacity-60">{s.sector}</div>}
+                  </div>
+                  <div className="flex-1" />
+                  {(['1w', '1m', '3m'] as const).map(period => {
+                    const pct = s.changes[period]
+                    return pct != null ? (
+                      <div key={period} className="text-right w-[44px]">
+                        <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
+                        <div className={`text-[11px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
+                      </div>
+                    ) : null
+                  })}
+                  <div className="text-right w-[45px]">
+                    <div className="text-[8px] text-[var(--text-muted)]">RS</div>
+                    <div className={`text-sm font-mono font-semibold tabular-nums ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>{s.rs}</div>
                   </div>
                 </div>
-              </div>
-              <div className="mt-2 h-1 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-500 ${s.rs >= 0 ? 'bg-bull/30' : 'bg-bear/30'}`}
-                  style={{ width: `${Math.min(Math.abs(s.rs) / maxRS * 100, 100)}%` }} />
-              </div>
-            </Link>
-          ))}
+                <div className="mt-2 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full transition-all duration-500 ${s.rs >= 0 ? 'bg-bull/30' : 'bg-bear/30'}`}
+                    style={{ width: `${Math.min(Math.abs(s.rs) / maxRS * 100, 100)}%` }} />
+                </div>
+              </button>
+            )
+          })}
         </div>
       )}
     </div>
   )
 
+  const previewPanel = preview && (
+    <div className="space-y-4">
+      {/* Header */}
+      <div>
+        <div className="flex items-center gap-2">
+          <span className="text-lg font-semibold">{preview.symbol}</span>
+          {preview.stage2_weeks != null && preview.stage2_weeks > 0 && (() => {
+            const w = preview.stage2_weeks!
+            const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-accent/20 text-accent' : 'bg-yellow-400/20 text-yellow-400'
+            return <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${color}`}>S2 · {w}w</span>
+          })()}
+        </div>
+        {preview.price && (
+          <div className="flex items-center gap-2 mt-1">
+            <span className="font-mono text-sm">₹{preview.price.toLocaleString('en-IN')}</span>
+            {preview.change_pct != null && (
+              <span className={`font-mono text-xs ${preview.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>{preview.change_pct}%</span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Technicals */}
+      {preview.confirmations && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Technicals</div>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {preview.confirmations.rsi != null && (
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">RSI</span>
+                <span className="font-mono">{preview.confirmations.rsi}</span>
+              </div>
+            )}
+            {preview.confirmations.trend_template_score != null && (
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Trend</span>
+                <span className="font-mono">{preview.confirmations.trend_template_score}/7</span>
+              </div>
+            )}
+            {preview.confirmations.volume_ratio != null && (
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Vol</span>
+                <span className="font-mono">{preview.confirmations.volume_ratio}x</span>
+              </div>
+            )}
+            {preview.confirmations.delivery_pct != null && (
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Delivery</span>
+                <span className="font-mono">{preview.confirmations.delivery_pct}%</span>
+              </div>
+            )}
+            {preview.stage2_since && (
+              <div className="col-span-2 flex justify-between">
+                <span className="text-[var(--text-muted)]">Stage 2 since</span>
+                <span className="font-mono">{preview.stage2_since}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Signals */}
+      {preview.signals.length > 0 ? (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Signals</div>
+          <div className="space-y-1.5">
+            {preview.signals.map((sig: any, i: number) => (
+              <div key={i} className="flex items-center gap-2 text-xs">
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'}`}>
+                  {sig.signal_type}
+                </span>
+                <span className="flex-1">{sig.pattern}</span>
+                {sig.drawing?.status && <span className="text-[10px] text-[var(--text-muted)]">{sig.drawing.status.replace(/_/g, ' ').toLowerCase()}</span>}
+                {sig.confidence != null && <span className="font-mono text-[var(--text-muted)]">{(sig.confidence * 100).toFixed(0)}%</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="text-[10px] text-[var(--text-muted)]">No active signals</div>
+        </div>
+      )}
+
+      <Link href={`/stock/${preview.symbol}`}
+        className="block text-center text-xs text-accent hover:underline py-2">
+        Open full chart →
+      </Link>
+    </div>
+  )
+
+  // --- Layout ---
   return (
     <div className="h-[calc(100vh-52px)] overflow-hidden">
-      {/* Desktop: two-panel */}
-      <div className="hidden md:flex h-full">
-        {/* Left panel */}
-        <div className="w-[420px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
+      {/* Desktop: three-panel */}
+      <div className="hidden lg:flex h-full">
+        <div className="w-[280px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
           <div className="flex items-center gap-3 mb-4">
             <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
             <h1 className="text-lg font-semibold tracking-tight">Market</h1>
           </div>
           {breadthBar}
-          <div className="mt-4">
-            {navPanel}
-          </div>
+          {navPanel}
         </div>
-        {/* Right panel */}
+        <div className="flex-1 p-4 overflow-y-auto scrollbar-hide border-r border-[var(--border)]">
+          {stockList}
+        </div>
+        <div className="w-[300px] p-4 overflow-y-auto scrollbar-hide">
+          {previewLoading ? (
+            <div className="text-center text-[var(--text-muted)] text-xs py-16">Loading...</div>
+          ) : preview ? previewPanel : (
+            <div className="text-center text-[var(--text-muted)] text-xs py-16 opacity-50">Click a stock to preview</div>
+          )}
+        </div>
+      </div>
+
+      {/* Tablet: two-panel (no preview) */}
+      <div className="hidden md:flex lg:hidden h-full">
+        <div className="w-[280px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
+          <div className="flex items-center gap-3 mb-4">
+            <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
+            <h1 className="text-lg font-semibold tracking-tight">Market</h1>
+          </div>
+          {breadthBar}
+          {navPanel}
+        </div>
         <div className="flex-1 p-4 overflow-y-auto scrollbar-hide">
-          {strengthList}
+          {stockList}
         </div>
       </div>
 
@@ -291,23 +413,18 @@ export default function Market() {
           <h1 className="text-lg font-semibold tracking-tight">Market</h1>
           <div className="flex-1" />
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-            {(['sectors', 'strength'] as const).map(t => (
+            {(['overview', 'stocks'] as const).map(t => (
               <button key={t} onClick={() => setMobileTab(t)}
                 className={`px-3 py-1 rounded-md text-[10px] font-medium transition ${
                   mobileTab === t ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
                 }`}>
-                {t === 'sectors' ? 'Sectors' : 'Strength'}
+                {t === 'overview' ? 'Overview' : 'Stocks'}
               </button>
             ))}
           </div>
         </div>
         <div className="flex-1 overflow-y-auto scrollbar-hide px-4 pb-4">
-          {mobileTab === 'sectors' ? (
-            <>
-              {breadthBar}
-              <div className="mt-3">{navPanel}</div>
-            </>
-          ) : strengthList}
+          {mobileTab === 'overview' ? <>{breadthBar}{navPanel}</> : stockList}
         </div>
       </div>
     </div>
