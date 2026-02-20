@@ -65,7 +65,7 @@ export default function Market() {
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
 
   return (
-    <div className="max-w-3xl mx-auto p-4">
+    <div className="max-w-3xl mx-auto p-4 h-[calc(100vh-52px)] overflow-y-auto">
       <div className="flex items-center gap-4 mb-6">
         <Link href="/" className="text-gray-500 hover:text-white text-sm">← Scanner</Link>
         <h1 className="text-2xl font-bold">📊 Market</h1>
