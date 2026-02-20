@@ -4,98 +4,84 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import Link from 'next/link'
 
-interface ResultEntry {
-  symbol: string
-  company: string
-  meeting_date: string
-}
+interface ResultEntry { symbol: string; company: string; meeting_date: string }
 
 export default function Results() {
   const [results, setResults] = useState<ResultEntry[]>([])
   const [loading, setLoading] = useState(true)
-  const [lastFetched, setLastFetched] = useState<string | null>(null)
 
-  useEffect(() => { fetchResults() }, [])
+  useEffect(() => {
+    supabase.from('result_calendar').select('*').order('meeting_date')
+      .then(({ data }) => { setResults(data || []); setLoading(false) })
+  }, [])
 
-  const fetchResults = async () => {
-    setLoading(true)
-    try {
-      const { data } = await supabase.from('result_calendar')
-        .select('*').order('meeting_date')
-      setResults(data || [])
-      setLastFetched(new Date().toLocaleTimeString())
-    } catch (e) { console.error(e) }
-    finally { setLoading(false) }
-  }
-
-  // Group by date
   const today = new Date().toISOString().slice(0, 10)
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-
-  const parseDate = (d: string) => {
-    try { return new Date(d).toISOString().slice(0, 10) } catch { return d }
-  }
+  const parseDate = (d: string) => { try { return new Date(d).toISOString().slice(0, 10) } catch { return d } }
 
   const todayResults = results.filter(r => parseDate(r.meeting_date) === today)
   const tomorrowResults = results.filter(r => parseDate(r.meeting_date) === tomorrow)
-  const upcomingResults = results.filter(r => {
-    const d = parseDate(r.meeting_date)
-    return d > tomorrow
-  }).sort((a, b) => parseDate(a.meeting_date).localeCompare(parseDate(b.meeting_date)))
+  const upcomingResults = results.filter(r => parseDate(r.meeting_date) > tomorrow)
+    .sort((a, b) => parseDate(a.meeting_date).localeCompare(parseDate(b.meeting_date)))
 
-  if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading results...</div>
+  // Group upcoming by date
+  const upcomingByDate: Record<string, ResultEntry[]> = {}
+  upcomingResults.forEach(r => {
+    const d = parseDate(r.meeting_date)
+    ;(upcomingByDate[d] ||= []).push(r)
+  })
+
+  if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
 
   return (
-    <div className="max-w-2xl mx-auto p-4 h-[calc(100vh-52px)] overflow-y-auto">
-      <div className="flex items-center gap-4 mb-6">
-        <Link href="/" className="text-gray-500 hover:text-white text-sm">← Scanner</Link>
-        <h1 className="text-2xl font-bold">📊 Result Calendar</h1>
+    <div className="max-w-xl mx-auto px-4 py-5 h-[calc(100vh-52px)] overflow-y-auto">
+      <div className="flex items-center gap-4 mb-5">
+        <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
+        <h1 className="text-lg font-semibold tracking-tight">Results Calendar</h1>
         <div className="flex-1" />
-        <button onClick={fetchResults} className="text-xs text-gray-500 hover:text-white transition">
-          ↻ Refresh {lastFetched && <span className="text-gray-600">({lastFetched})</span>}
-        </button>
+        <span className="text-[10px] text-[var(--text-muted)]">{results.length} upcoming</span>
       </div>
 
       {results.length === 0 ? (
-        <div className="text-center py-12 text-gray-500">
-          <p className="text-lg mb-2">No upcoming results for watchlist stocks</p>
-          <p className="text-sm">Results are fetched from BSE corporate filings</p>
+        <div className="text-center py-16 text-[var(--text-muted)]">
+          <p className="text-sm mb-1">No upcoming results for watchlist stocks</p>
+          <p className="text-[11px] opacity-60">Fetched from BSE corporate filings</p>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {todayResults.length > 0 && (
-            <ResultSection title="🔴 Today" results={todayResults} highlight="red" />
+            <Section label="Today" count={todayResults.length} dot="bg-bear" results={todayResults} />
           )}
           {tomorrowResults.length > 0 && (
-            <ResultSection title="🟡 Tomorrow" results={tomorrowResults} highlight="yellow" />
+            <Section label="Tomorrow" count={tomorrowResults.length} dot="bg-yellow-400" results={tomorrowResults} />
           )}
-          {upcomingResults.length > 0 && (
-            <ResultSection title="📅 Upcoming" results={upcomingResults} />
-          )}
+          {Object.entries(upcomingByDate).map(([date, entries]) => {
+            const d = new Date(date)
+            const label = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+            return <Section key={date} label={label} count={entries.length} results={entries} />
+          })}
         </div>
       )}
     </div>
   )
 }
 
-function ResultSection({ title, results, highlight }: {
-  title: string; results: ResultEntry[]; highlight?: string
+function Section({ label, count, dot, results }: {
+  label: string; count: number; dot?: string; results: ResultEntry[]
 }) {
   return (
-    <div className="bg-surface rounded-lg border border-gray-800 p-4">
-      <h2 className="font-semibold mb-3">{title}</h2>
-      <div className="space-y-2">
+    <div>
+      <div className="flex items-center gap-2 mb-2 px-1">
+        {dot && <div className={`w-1.5 h-1.5 rounded-full ${dot}`} />}
+        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
+        <span className="text-[10px] text-[var(--text-muted)] opacity-50">{count}</span>
+      </div>
+      <div className="space-y-1">
         {results.map((r, i) => (
-          <div key={i} className={`flex items-center gap-4 p-3 rounded-lg border ${
-            highlight === 'red' ? 'bg-red-500/5 border-red-500/20' :
-            highlight === 'yellow' ? 'bg-yellow-500/5 border-yellow-500/20' :
-            'bg-gray-800/30 border-gray-800/50'
-          }`}>
-            <Link href={`/stock/${r.symbol}`} className="font-semibold text-sm hover:text-blue-400 transition min-w-[100px]">
-              {r.symbol}
-            </Link>
-            <span className="text-gray-400 text-sm flex-1 truncate">{r.company}</span>
-            <span className="text-xs text-gray-500 font-mono">{r.meeting_date}</span>
+          <div key={i} className="card-glow flex items-center gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+            <Link href={`/stock/${r.symbol}`} className="text-sm font-medium min-w-[80px] hover:text-accent transition">{r.symbol}</Link>
+            <span className="text-[11px] text-[var(--text-muted)] flex-1 truncate">{r.company}</span>
+            <span className="text-[10px] text-[var(--text-muted)] font-mono opacity-60">{r.meeting_date}</span>
           </div>
         ))}
       </div>
