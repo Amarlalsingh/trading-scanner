@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
+import { useState, useEffect, useCallback, useRef, Suspense, Component, ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from './lib/supabase'
 import StockChart from './components/StockChart'
@@ -118,6 +118,16 @@ function SymbolSearch({ value, onChange, onAdd }: { value: string; onChange: (v:
 
 export default function Page() {
   return <Suspense fallback={null}><Dashboard /></Suspense>
+}
+
+class ChartErrorBoundary extends Component<{children: ReactNode; symbol: string}, {error: boolean}> {
+  state = { error: false }
+  static getDerivedStateFromError() { return { error: true } }
+  componentDidUpdate(prev: {symbol: string}) { if (prev.symbol !== this.props.symbol) this.setState({ error: false }) }
+  render() {
+    if (this.state.error) return <div className="flex-1 flex items-center justify-center text-gray-500">Chart failed to load. Select another stock.</div>
+    return this.props.children
+  }
 }
 
 function Dashboard() {
@@ -577,6 +587,7 @@ function Dashboard() {
 
             {/* Chart */}
             <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
+              <ChartErrorBoundary symbol={selected}>
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
                 const sig = firstActive != null ? signals[firstActive] : null
@@ -586,6 +597,7 @@ function Dashboard() {
                   ...(sig.buy_price ? [{ price: sig.buy_price!, color: '#3b82f6', label: 'Entry' }] : []),
                 ] : undefined} />
               })()}
+              </ChartErrorBoundary>
             </div>
 
             {/* Signal details + fundamentals */}
