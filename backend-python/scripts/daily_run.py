@@ -137,11 +137,16 @@ def main():
     if adjusted_data:
         try:
             from app.market_data import compute_full_universe_rs
-            top_rs = compute_full_universe_rs(adjusted_data, top_n=50)
+            top_rs, sector_rs = compute_full_universe_rs(adjusted_data, top_n=50)
             if top_rs:
                 sb = get_supabase_client()
                 sb.table('market_cache').upsert({'sector': '_top_rs', 'data': top_rs}, on_conflict='sector').execute()
-                logger.info("Top RS: %d stocks stored (best: %s RS %.1f)", len(top_rs), top_rs[0]['symbol'], top_rs[0]['rs'])
+                # Per-sector top 10
+                rows = [{'sector': f'_sector_rs_{sec}', 'data': stocks} for sec, stocks in sector_rs.items()]
+                if rows:
+                    for i in range(0, len(rows), 500):
+                        sb.table('market_cache').upsert(rows[i:i+500], on_conflict='sector').execute()
+                logger.info("Top RS: %d stocks, %d sectors stored", len(top_rs), len(sector_rs))
         except Exception:
             logger.exception("Full-universe RS failed")
 

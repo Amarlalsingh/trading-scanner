@@ -249,7 +249,16 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
             continue
 
     results.sort(key=lambda r: r['rs'], reverse=True)
-    return results[:top_n]
+
+    # Per-sector top 10
+    by_sector: Dict[str, List[Dict]] = {}
+    for r in results:
+        sec = r.get('sector', '')
+        if sec:
+            by_sector.setdefault(sec, []).append(r)
+    sector_top = {sec: stocks[:10] for sec, stocks in by_sector.items()}
+
+    return results[:top_n], sector_top
 
 
 # ── 4. MARKET BREADTH ──────────────────────────────────

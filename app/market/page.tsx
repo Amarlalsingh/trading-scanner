@@ -14,6 +14,7 @@ export default function Market() {
   const [sectors, setSectors] = useState<Sector[]>([])
   const [watchlistRS, setWatchlistRS] = useState<StockRS[]>([])
   const [topRS, setTopRS] = useState<StockRS[]>([])
+  const [sectorRS, setSectorRS] = useState<Record<string, StockRS[]>>({})
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
   const [tab, setTab] = useState<'sectors' | 'strength'>('sectors')
@@ -34,6 +35,12 @@ export default function Market() {
           setBreadthHistory(histRows)
           const topRsRow = data.find(r => r.sector === '_top_rs')
           if (topRsRow) setTopRS(topRsRow.data as StockRS[])
+          // Per-sector RS
+          const secRS: Record<string, StockRS[]> = {}
+          data.filter(r => r.sector.startsWith('_sector_rs_')).forEach(r => {
+            secRS[r.sector.replace('_sector_rs_', '')] = r.data as StockRS[]
+          })
+          setSectorRS(secRS)
           const sectorRows = data.filter(r => !r.sector.startsWith('_')).map(r => r.data as Sector)
           const strengthRows = data.filter(r => r.sector.startsWith('_rs_')).map(r => r.data as StockRS)
           sectorRows.sort((a, b) => b.avg_weekly - a.avg_weekly)
@@ -47,13 +54,13 @@ export default function Market() {
     load()
   }, [])
 
-  // Derive sector list from top RS data
-  const rsSectors = Array.from(new Set(topRS.map(s => s.sector).filter(Boolean))).sort() as string[]
+  // Derive sector list from per-sector RS data
+  const rsSectors = Object.keys(sectorRS).sort()
 
   // Filter RS stocks based on dropdown
   const filteredRS = rsFilter === 'watchlist' ? watchlistRS
     : rsFilter === 'all' ? topRS
-    : topRS.filter(s => s.sector === rsFilter)
+    : sectorRS[rsFilter] || []
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading market data...</div>
 
