@@ -191,12 +191,11 @@ def fetch_screener(symbol: str, client: httpx.Client) -> dict | None:
 
 def main():
     from app.supabase_client import get_supabase_client
+    from scripts.refresh_fundamentals_yf import get_relevant_symbols
     sb = get_supabase_client()
 
-    # Get symbols from Supabase
-    r = sb.table('prices').select('symbol').order('symbol').limit(5000).execute()
-    symbols = sorted({row['symbol'] for row in r.data}) if r.data else []
-    logger.info("Fetching Screener data for %d symbols", len(symbols))
+    symbols = get_relevant_symbols()
+    logger.info("Fetching Screener data for %d relevant symbols", len(symbols))
 
     all_rows = []
     with httpx.Client(headers=HEADERS, timeout=15) as client:

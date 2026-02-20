@@ -46,26 +46,26 @@ def fetch_batch(symbols: list[str]) -> list[dict]:
         return []
 
 
+def get_relevant_symbols():
+    """Get watchlist + stocks with active signals — not all 3000."""
+    from app.supabase_client import get_supabase_client
+    sb = get_supabase_client()
+    syms = set()
+    wl = sb.table('watchlist').select('symbol').execute()
+    if wl.data:
+        syms.update(r['symbol'] for r in wl.data)
+    sigs = sb.table('signals').select('symbol').execute()
+    if sigs.data:
+        syms.update(r['symbol'] for r in sigs.data)
+    return sorted(syms)
+
+
 def main():
     from app.supabase_client import get_supabase_client
     sb = get_supabase_client()
 
-    # Get symbols from EOD2 if available, else from Supabase daily_candles
-    try:
-        from app.ingest import EOD2_DAILY_DIR, _should_skip
-        import os
-        eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
-        if os.path.isdir(eod2_dir):
-            symbols = [os.path.splitext(f)[0].upper() for f in sorted(os.listdir(eod2_dir))
-                       if f.lower().endswith('.csv') and not _should_skip(os.path.splitext(f)[0].upper())]
-    except Exception:
-        symbols = []
-    if not symbols:
-        # Fallback: get distinct symbols from prices table
-        r = sb.table('prices').select('symbol').order('symbol').limit(5000).execute()
-        symbols = list({row['symbol'] for row in r.data}) if r.data else []
-
-    logger.info("Fetching fundamentals for %d symbols", len(symbols))
+    symbols = get_relevant_symbols()
+    logger.info("Fetching fundamentals for %d relevant symbols", len(symbols))
 
     all_rows = []
     for i in range(0, len(symbols), 50):
