@@ -65,6 +65,26 @@ export default function Market() {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    supabase.from('watchlist').select('symbol').then(({ data }) => {
+      setWatchlistSymbols(new Set(data?.map(r => r.symbol) || []))
+    })
+  }, [])
+
+  const toggleWatchlist = async (symbol: string) => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); return }
+    const isIn = watchlistSymbols.has(symbol)
+    if (isIn) {
+      await supabase.from('watchlist').delete().eq('symbol', symbol).eq('user_id', user.id)
+    } else {
+      await supabase.from('watchlist').upsert({ symbol, user_id: user.id })
+    }
+    setWatchlistSymbols(prev => { const next = new Set(prev); isIn ? next.delete(symbol) : next.add(symbol); return next })
+  }
+
   useEffect(() => {
     const load = async () => {
       try {
@@ -306,6 +326,11 @@ export default function Market() {
             const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-accent/20 text-accent' : 'bg-yellow-400/20 text-yellow-400'
             return <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${color}`}>S2 · {w}w</span>
           })()}
+          <div className="flex-1" />
+          <button onClick={() => toggleWatchlist(preview.symbol)}
+            className={`text-sm transition ${watchlistSymbols.has(preview.symbol) ? 'text-yellow-400' : 'text-[var(--text-muted)] opacity-30 hover:opacity-60'}`}>
+            {watchlistSymbols.has(preview.symbol) ? '★' : '☆'}
+          </button>
         </div>
         {preview.price && (
           <div className="flex items-center gap-2 mt-0.5">
@@ -446,10 +471,10 @@ export default function Market() {
           {breadthBar}
           {navPanel}
         </div>
-        <div className="flex-1 min-w-[250px] max-w-[380px] p-4 overflow-y-auto scrollbar-hide border-r border-[var(--border)]">
+        <div className="flex-1 p-4 overflow-y-auto scrollbar-hide border-r border-[var(--border)]">
           {stockList}
         </div>
-        <div className="flex-1 p-4 overflow-y-auto scrollbar-hide">
+        <div className="w-[360px] p-4 overflow-y-auto scrollbar-hide">
           {previewLoading ? (
             <div className="text-center text-[var(--text-muted)] text-xs py-16">Loading...</div>
           ) : preview ? previewPanel : (
