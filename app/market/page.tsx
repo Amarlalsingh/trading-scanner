@@ -195,16 +195,14 @@ export default function Market() {
                     <Link href={`/stock/${s.symbol}`} className="text-sm font-medium hover:text-accent transition">{s.symbol}</Link>
                     {s.sector && <div className="text-[10px] text-[var(--text-muted)] truncate max-w-[75px] mt-0.5 opacity-60">{s.sector}</div>}
                   </div>
-                  <span className="font-mono text-xs text-[var(--text-muted)] min-w-[60px] text-right tabular-nums">₹{s.price.toLocaleString('en-IN')}</span>
-                  <div className="flex gap-1.5 flex-1 justify-end">
+                  <div className="flex gap-4 flex-1 justify-end text-[11px] font-mono tabular-nums">
                     {(['1w', '1m', '3m'] as const).map(period => {
                       const pct = s.changes[period]
                       return pct != null ? (
-                        <span key={period} className={`px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums ${
-                          pct >= 0 ? 'text-bull/80 bg-bull/8' : 'text-bear/80 bg-bear/8'
-                        }`}>
-                          {period.toUpperCase()} {pct >= 0 ? '+' : ''}{pct}
-                        </span>
+                        <div key={period} className="text-right min-w-[40px]">
+                          <div className="text-[9px] text-[var(--text-muted)] uppercase mb-0.5">{period}</div>
+                          <div className={pct >= 0 ? 'text-bull' : 'text-bear'}>{pct >= 0 ? '+' : ''}{pct}%</div>
+                        </div>
                       ) : null
                     })}
                   </div>
