@@ -58,10 +58,14 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
 
   const initial = (user.email?.[0] || '?').toUpperCase()
 
+  const [isDark, setIsDark] = useState(false)
+  useEffect(() => { setIsDark(document.documentElement.classList.contains('dark')) }, [open])
+
   const toggleTheme = () => {
-    const isDark = document.documentElement.classList.contains('dark')
-    document.documentElement.classList.toggle('dark', !isDark)
-    localStorage.theme = isDark ? 'light' : 'dark'
+    const next = !isDark
+    document.documentElement.classList.toggle('dark', next)
+    localStorage.theme = next ? 'dark' : 'light'
+    setIsDark(next)
   }
 
   return (
@@ -94,7 +98,7 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Theme</span>
             <button onClick={toggleTheme} className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] transition">
-              {typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? '☀ Light' : '🌙 Dark'}
+              {isDark ? '☀ Light' : '🌙 Dark'}
             </button>
           </div>
 
