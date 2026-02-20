@@ -854,7 +854,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             sl = round(max(tl_now * 0.97, current * 0.92), 2)
             pattern_height = h0 - tl_now
-            target = round(min(current + pattern_height * 0.5, current * 1.30), 2)
+            target = round(min(current + pattern_height * 0.5, current * 1.15), 2)
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
@@ -985,7 +985,7 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             sl = round(min(tl_now * 1.03, current * 1.08), 2)  # SL above the broken line
             pattern_depth = tl_now - l0
-            target = round(max(current - pattern_depth * 0.5, current * 0.70), 2)
+            target = round(max(current - pattern_depth * 0.5, current * 0.85), 2)
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
