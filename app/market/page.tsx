@@ -160,11 +160,14 @@ export default function Market() {
               {s.sector && <span className="text-[10px] text-gray-600 min-w-[60px] truncate">{s.sector}</span>}
               <span className="font-mono text-sm min-w-[70px] text-right">₹{s.price.toLocaleString('en-IN')}</span>
               <div className="flex gap-2 flex-1">
-                {Object.entries(s.changes).map(([period, pct]) => (
-                  <span key={period} className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${(pct as number) >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>
-                    {period}: {(pct as number) >= 0 ? '+' : ''}{pct}%
-                  </span>
-                ))}
+                {(['1w', '1m', '3m'] as const).map(period => {
+                  const pct = s.changes[period]
+                  return pct != null ? (
+                    <span key={period} className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>
+                      {period.toUpperCase()}: {pct >= 0 ? '+' : ''}{pct}%
+                    </span>
+                  ) : null
+                })}
               </div>
               <span className={`font-mono text-sm font-bold min-w-[60px] text-right ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>
                 RS {s.rs >= 0 ? '+' : ''}{s.rs}
