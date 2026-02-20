@@ -40,7 +40,7 @@ export default function Market() {
   useEffect(() => {
     const load = async () => {
       try {
-        const { data } = await supabase.from('market_cache').select('sector, data').order('sector')
+        const { data } = await supabase.from('market_cache').select('sector, data').not('sector', 'like', '_sr_%').order('sector')
         if (data) {
           const breadthRow = data.find(r => r.sector === '_breadth')
           if (breadthRow) setBreadth(breadthRow.data as Breadth)
@@ -208,7 +208,7 @@ export default function Market() {
       {/* Desktop: two-panel */}
       <div className="hidden md:flex h-full">
         {/* Left panel */}
-        <div className="w-[340px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
+        <div className="w-[420px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
           <div className="flex items-center gap-3 mb-4">
             <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
             <h1 className="text-lg font-semibold tracking-tight">Market</h1>
