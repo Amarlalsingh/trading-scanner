@@ -114,6 +114,20 @@ def main():
     # Step 5: Refresh market data (sectors + RS — reads from indices table)
     refresh_market()
 
+    # Step 5b: Market breadth (uses adjusted data)
+    if adjusted_data:
+        try:
+            from app.market_data import compute_market_breadth
+            breadth = compute_market_breadth(adjusted_data)
+            if breadth:
+                sb = get_supabase_client()
+                sb.table('market_cache').upsert({'sector': '_breadth', 'data': breadth}, on_conflict='sector').execute()
+                logger.info("Breadth: %d%% > 200SMA, %d%% > 50SMA, %d highs / %d lows",
+                            breadth['above_200_pct'], breadth['above_50_pct'],
+                            breadth['new_52w_highs'], breadth['new_52w_lows'])
+        except Exception:
+            logger.exception("Breadth computation failed")
+
     # Bust CDN cache — write new version so frontend fetches fresh CSVs
     try:
         from app.r2_storage import upload_cache_version

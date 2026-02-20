@@ -7,9 +7,12 @@ import Link from 'next/link'
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number }
 interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number } }
 
+interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number }
+
 export default function Market() {
   const [sectors, setSectors] = useState<Sector[]>([])
   const [stocks, setStocks] = useState<StockRS[]>([])
+  const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [tab, setTab] = useState<'sectors' | 'strength'>('sectors')
   const [loading, setLoading] = useState(true)
 
@@ -18,7 +21,9 @@ export default function Market() {
       try {
         const { data } = await supabase.from('market_cache').select('sector, data').order('sector')
         if (data) {
-          const sectorRows = data.filter(r => !r.sector.startsWith('_rs_')).map(r => r.data as Sector)
+          const breadthRow = data.find(r => r.sector === '_breadth')
+          if (breadthRow) setBreadth(breadthRow.data as Breadth)
+          const sectorRows = data.filter(r => !r.sector.startsWith('_')).map(r => r.data as Sector)
           const strengthRows = data.filter(r => r.sector.startsWith('_rs_')).map(r => r.data as StockRS)
           sectorRows.sort((a, b) => b.avg_weekly - a.avg_weekly)
           strengthRows.sort((a, b) => b.rs - a.rs)
@@ -48,6 +53,21 @@ export default function Market() {
           ))}
         </div>
       </div>
+
+      {breadth && (() => {
+        const health = breadth.above_200_pct >= 60 ? 'bull' : breadth.above_200_pct >= 40 ? 'yellow-400' : 'bear'
+        const healthBg = breadth.above_200_pct >= 60 ? 'bg-bull/10 border-bull/20' : breadth.above_200_pct >= 40 ? 'bg-yellow-500/10 border-yellow-500/20' : 'bg-bear/10 border-bear/20'
+        return (
+          <div className={`rounded-lg border p-3 mb-4 flex flex-wrap gap-x-6 gap-y-1 text-sm ${healthBg}`}>
+            <span className={`font-semibold text-${health}`}>
+              {breadth.above_200_pct >= 60 ? '🟢' : breadth.above_200_pct >= 40 ? '🟡' : '🔴'} Market Breadth
+            </span>
+            <span><span className="text-gray-500">Above 200 SMA</span> <span className="font-mono font-bold">{breadth.above_200_pct}%</span> <span className="text-gray-600 text-xs">({breadth.above_200_sma}/{breadth.total})</span></span>
+            <span><span className="text-gray-500">Above 50 SMA</span> <span className="font-mono font-bold">{breadth.above_50_pct}%</span></span>
+            <span><span className="text-gray-500">52W</span> <span className="font-mono text-bull">{breadth.new_52w_highs} highs</span> <span className="text-gray-600">/</span> <span className="font-mono text-bear">{breadth.new_52w_lows} lows</span></span>
+          </div>
+        )
+      })()}
 
       {tab === 'sectors' ? (
         <div className="space-y-2">

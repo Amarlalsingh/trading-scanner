@@ -72,7 +72,7 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
 
     # Trend template (Minervini SEPA)
     if len(df) >= 200:
-        from .momentum import check_trend_template
+        from .momentum import check_trend_template, compute_stage2_weeks
         template = check_trend_template(df)
         conf['trend_template_score'] = template['passed_count']
         conf['trend_template_passes'] = template['passes']
@@ -82,6 +82,10 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
         conf['sma200'] = template['sma200']
         conf['pct_from_high'] = template['pct_from_high']
         conf['pct_from_low'] = template['pct_from_low']
+        # Stage 2 streak
+        s2 = compute_stage2_weeks(df)
+        conf['stage2_weeks'] = s2['weeks']
+        conf['stage2_since'] = s2['since']
 
     return conf
 

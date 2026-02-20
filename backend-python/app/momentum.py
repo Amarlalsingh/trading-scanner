@@ -16,6 +16,43 @@ import pandas as pd
 from typing import List, Dict, Optional
 
 
+def compute_stage2_weeks(df: pd.DataFrame) -> Dict:
+    """Count consecutive weeks the stock has been in Stage 2 (trend template passing).
+    Walks backwards through weekly data until template fails."""
+    if len(df) < 200:
+        return {'weeks': 0, 'since': None}
+
+    # Resample to weekly (Friday close)
+    wdf = df.copy()
+    wdf = wdf.set_index('ts').resample('W-FRI').agg({
+        'open': 'first', 'high': 'max', 'low': 'min',
+        'close': 'last', 'volume': 'sum'
+    }).dropna(subset=['close']).reset_index()
+    wdf.rename(columns={'ts': 'ts'}, inplace=True)
+
+    weeks = 0
+    # Need at least 200 daily bars worth of weekly context (~40 weeks)
+    # Walk backwards week by week, slicing daily df up to that week's end
+    for i in range(len(wdf) - 1, -1, -1):
+        cutoff = wdf['ts'].iloc[i]
+        daily_slice = df[df['ts'] <= cutoff]
+        if len(daily_slice) < 200:
+            break
+        t = check_trend_template(daily_slice)
+        if t['passes']:
+            weeks += 1
+        else:
+            break
+
+    since = None
+    if weeks > 0:
+        idx = len(wdf) - weeks
+        if idx >= 0 and idx < len(wdf):
+            since = str(wdf['ts'].iloc[idx].date())
+
+    return {'weeks': weeks, 'since': since}
+
+
 def check_trend_template(df: pd.DataFrame) -> Dict:
     """Check Minervini's 8 trend template criteria. Returns dict with pass/fail per rule."""
     if len(df) < 200:

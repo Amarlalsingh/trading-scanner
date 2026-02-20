@@ -648,6 +648,11 @@ function Dashboard() {
                             'bg-gray-700 text-gray-400'
                           }`}>{sig.drawing.status.replace(/_/g, ' ')}</span>
                         )}
+                        {sig.confirmations?.stage2_weeks > 0 && (() => {
+                          const w = sig.confirmations.stage2_weeks
+                          const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-blue-500/20 text-blue-400' : 'bg-yellow-500/20 text-yellow-400'
+                          return <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${color}`}>S2 · {w}w</span>
+                        })()}
                         {sig.risk_reward && <span className="text-gray-500 text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
                         <span className={`text-gray-600 text-xs transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
                       </div>
@@ -659,6 +664,7 @@ function Dashboard() {
                           {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
                           {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
                           <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
+                          {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-gray-500">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
                           {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-400 bg-gray-100 dark:bg-gray-700/30 rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
                         </div>
                       )}

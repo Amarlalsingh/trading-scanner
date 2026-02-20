@@ -189,3 +189,54 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
 
     results.sort(key=lambda r: r['rs'], reverse=True)
     return results
+
+
+# ── 4. MARKET BREADTH ──────────────────────────────────
+
+def compute_market_breadth(adjusted_data: dict) -> Dict:
+    """Compute market breadth: % above 200/50 SMA, new 52W highs/lows.
+    adjusted_data = {symbol: DataFrame} from ingest."""
+    import numpy as np
+
+    above_200 = 0
+    above_50 = 0
+    new_highs = 0
+    new_lows = 0
+    total = 0
+
+    for symbol, df in adjusted_data.items():
+        df = df.sort_values('date')
+        if len(df) < 200:
+            continue
+        total += 1
+        close = float(df['close'].iloc[-1])
+        sma50 = float(df['close'].rolling(50).mean().iloc[-1])
+        sma200 = float(df['close'].rolling(200).mean().iloc[-1])
+
+        if close > sma200:
+            above_200 += 1
+        if close > sma50:
+            above_50 += 1
+
+        high_52w = float(df['high'].iloc[-252:].max())
+        low_52w = float(df['low'].iloc[-252:].min())
+        # New high/low = within 1% of 52W extreme in last 5 days
+        recent_high = float(df['high'].iloc[-5:].max())
+        recent_low = float(df['low'].iloc[-5:].min())
+        if recent_high >= high_52w * 0.99:
+            new_highs += 1
+        if recent_low <= low_52w * 1.01:
+            new_lows += 1
+
+    if total == 0:
+        return {}
+
+    return {
+        'total': total,
+        'above_200_sma': above_200,
+        'above_200_pct': round(above_200 / total * 100, 1),
+        'above_50_sma': above_50,
+        'above_50_pct': round(above_50 / total * 100, 1),
+        'new_52w_highs': new_highs,
+        'new_52w_lows': new_lows,
+    }
