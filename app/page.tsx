@@ -67,6 +67,49 @@ function useWatchlist() {
   return { list, toggle, has: (s: string) => list.includes(s), loaded }
 }
 
+function SymbolSearch({ value, onChange, onAdd }: { value: string; onChange: (v: string) => void; onAdd: (sym: string) => void }) {
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [focused, setFocused] = useState(false)
+  const debounce = useRef<any>(null)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setFocused(false) }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const search = (q: string) => {
+    onChange(q)
+    clearTimeout(debounce.current)
+    if (q.length < 2) { setSuggestions([]); return }
+    debounce.current = setTimeout(async () => {
+      const { data } = await supabase.from('prices').select('symbol').ilike('symbol', `%${q}%`).limit(8)
+      setSuggestions(data?.map(r => r.symbol) || [])
+    }, 200)
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <input value={value} onChange={e => search(e.target.value)} onFocus={() => setFocused(true)}
+        placeholder="Search & add symbol..."
+        className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-sm placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500" />
+      {focused && suggestions.length > 0 && (
+        <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded shadow-lg z-50 max-h-48 overflow-y-auto">
+          {suggestions.map(sym => (
+            <button key={sym} onClick={() => { onAdd(sym); onChange(''); setSuggestions([]); setFocused(false) }}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2">
+              <StarOutline className="w-3 h-3 text-yellow-500/50" />
+              <span className="font-medium">{sym}</span>
+              <span className="text-[10px] text-gray-500 ml-auto">+ Add</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Page() {
   return <Suspense fallback={null}><Dashboard /></Suspense>
 }
@@ -414,11 +457,15 @@ function Dashboard() {
         />
         {/* Filters */}
         <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-2">
-          <input
-            value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search symbol..."
-            className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-sm placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500"
-          />
+          <SymbolSearch value={search} onChange={setSearch} onAdd={async (sym) => {
+            // Add to watchlist + load into stocks list
+            await watchlist.toggle(sym)
+            if (!stocks.find(s => s.symbol === sym)) {
+              const rows = await fetchStockRows([sym])
+              if (rows.length) setStocks(prev => [...prev, ...rows])
+            }
+            selectSymbol(sym)
+          }} />
           <div className="flex gap-2">
             <select value={filter} onChange={e => setFilter(e.target.value as any)}
               className="flex-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1 text-xs text-gray-700 dark:text-gray-300 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500">

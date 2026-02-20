@@ -121,17 +121,14 @@ async function fetchAllCandles(symbol: string, maxRows: number) {
 
   try {
     const v = await getCacheVersion()
-    const url = `${R2_PUBLIC_URL}/${r2Key}?v=${v}`
-    const res = await fetch(url)
+    const res = await fetch(`${R2_PUBLIC_URL}/${r2Key}?v=${v}`)
     if (!res.ok) throw new Error(`R2 ${res.status}`)
     const text = await res.text()
     const lines = text.trim().split('\n')
-    // Parse CSV: Date,Open,High,Low,Close,Volume,...
-    const candles = lines.slice(1) // skip header
-      .slice(-maxRows)
+    const candles = lines.slice(1).slice(-maxRows)
       .map(line => {
         const [date, open, high, low, close, volume] = line.split(',')
-        return { ts: date, open: +open, high: +high, low: +low, close: +close, volume: +volume }
+        return { ts: date, open: +open, high: +high, low: +low, close: +close, volume: +(volume || 0) }
       })
       .filter(c => c.ts && !isNaN(c.close))
     if (candles.length) return candles
