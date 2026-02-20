@@ -11,17 +11,26 @@ interface Breadth { total: number; above_200_sma: number; above_200_pct: number;
 type StrengthFilter = 'all' | 'watchlist' | string
 
 function IndexRow({ s }: { s: Sector }) {
-  const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
+  let name = s.sector.replace(/^(Nifty |NIFTY )/, '')
+  if (name === '50') name = 'NIFTY 50'
+  else if (name === '500') name = 'NIFTY 500'
+  else if (/^\d/.test(name)) name = 'NIFTY ' + name  // any other number-only names
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
       <div className="flex items-center gap-2">
         <span className="text-xs flex-1">{name}</span>
-        <span className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
-          {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
-        </span>
-        <span className={`font-mono text-[11px] font-semibold tabular-nums ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
-          {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
-        </span>
+        <div className="text-right">
+          <div className="text-[8px] text-[var(--text-muted)]">1D</div>
+          <div className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
+            {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="text-[8px] text-[var(--text-muted)]">Avg/W</div>
+          <div className={`font-mono text-[11px] font-semibold tabular-nums ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
+            {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
+          </div>
+        </div>
         {s.momentum != null && s.momentum !== 0 && (
           <span className={`text-[9px] ${s.momentum > 0 ? 'text-bull/60' : 'text-bear/60'}`}>
             {s.momentum > 0 ? '↑' : '↓'}
