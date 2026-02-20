@@ -847,7 +847,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             if tl_now <= 0: continue
             distance_pct = (current - tl_now) / tl_now * 100
 
-            if distance_pct > 0:
+            if distance_pct > 3:
                 status = 'BREAKOUT'
             elif distance_pct > -3:
                 status = 'NEAR_BREAKOUT'
@@ -982,7 +982,7 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             if tl_now <= 0: continue
             distance_pct = (current - tl_now) / tl_now * 100  # negative = below line = breakdown
 
-            if distance_pct < 0:
+            if distance_pct < -3:
                 status = 'BREAKDOWN'
             elif distance_pct < 3:
                 status = 'NEAR_BREAKDOWN'
