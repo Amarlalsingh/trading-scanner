@@ -10,6 +10,28 @@ interface Breadth { total: number; above_200_sma: number; above_200_pct: number;
 
 type StrengthFilter = 'all' | 'watchlist' | string
 
+function IndexRow({ s }: { s: Sector }) {
+  const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
+      <div className="flex items-center gap-2">
+        <span className="text-xs flex-1">{name}</span>
+        <span className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
+          {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
+        </span>
+        <span className={`font-mono text-[11px] font-semibold tabular-nums ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
+          {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
+        </span>
+        {s.momentum != null && s.momentum !== 0 && (
+          <span className={`text-[9px] ${s.momentum > 0 ? 'text-bull/60' : 'text-bear/60'}`}>
+            {s.momentum > 0 ? '↑' : '↓'}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Gauge({ value, label, sub }: { value: number; label: string; sub?: string }) {
   const color = value >= 60 ? 'bg-bull/70' : value >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'
   return (
@@ -101,6 +123,8 @@ export default function Market() {
   }
 
   // Left panel navigation
+  const hasSectorRS = rsSectors.length > 0
+
   const navPanel = (
     <div className="space-y-3">
       {/* Quick filters */}
@@ -109,8 +133,8 @@ export default function Market() {
         <FilterBtn filter="watchlist" label="⭐ Watchlist" count={watchlistRS.length} />
       </div>
 
-      {/* Sectors from RS data */}
-      {rsSectors.length > 0 && (
+      {/* Sectors from RS data (when available) */}
+      {hasSectorRS && (
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1">Sectors</div>
           <div className="space-y-1">
@@ -133,36 +157,25 @@ export default function Market() {
         </div>
       )}
 
-      {/* Index performance (collapsible context) */}
+      {/* Index performance — primary when no sector RS data, collapsible when sectors exist */}
       {sectors.length > 0 && (
-        <details className="group">
-          <summary className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1 cursor-pointer list-none flex items-center gap-1">
-            Index Performance <span className="text-[8px] opacity-50 group-open:rotate-90 transition">▶</span>
-          </summary>
-          <div className="space-y-1 mt-1">
-            {sectors.map((s, i) => {
-              const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
-              return (
-                <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs flex-1">{name}</span>
-                    <span className={`font-mono text-[11px] tabular-nums ${s.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>
-                      {s.daily_change >= 0 ? '+' : ''}{s.daily_change}%
-                    </span>
-                    <span className={`font-mono text-[11px] font-semibold tabular-nums ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
-                      {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
-                    </span>
-                    {s.momentum != null && s.momentum !== 0 && (
-                      <span className={`text-[9px] ${s.momentum > 0 ? 'text-bull/60' : 'text-bear/60'}`}>
-                        {s.momentum > 0 ? '↑' : '↓'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
+        hasSectorRS ? (
+          <details className="group">
+            <summary className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1 cursor-pointer list-none flex items-center gap-1">
+              Indices <span className="text-[8px] opacity-50 group-open:rotate-90 transition">▶</span>
+            </summary>
+            <div className="space-y-1 mt-1">
+              {sectors.map((s, i) => <IndexRow key={i} s={s} />)}
+            </div>
+          </details>
+        ) : (
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5 px-1">Indices</div>
+            <div className="space-y-1">
+              {sectors.map((s, i) => <IndexRow key={i} s={s} />)}
+            </div>
           </div>
-        </details>
+        )
       )}
     </div>
   )
