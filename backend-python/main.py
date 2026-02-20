@@ -53,9 +53,6 @@ async def get_quote(symbol: str):
         "price": p["close"],
         "change": round(change, 2), "change_pct": round(pct, 2),
     }
-        "volume": latest["volume"],
-        "change": round(change, 2), "change_percent": round(pct, 2),
-    }
 
 # ── Signals for a symbol ───────────────────────────────
 
