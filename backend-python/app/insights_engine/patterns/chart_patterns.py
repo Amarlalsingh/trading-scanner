@@ -991,7 +991,7 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             quality = min(touch_count / 5, 1.0)
 
-            sl = round(min(tl_now * 1.03, current * 1.08), 2)  # SL above the broken line
+            sl = round(min(tl_now * 1.05, current * 1.08), 2)  # SL above the trendline
             pattern_depth = tl_now - l0
             # Use nearest volume demand zone as target; fall back to 15% cap
             from ..volume_profile import nearest_demand_zone

@@ -300,6 +300,11 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
     has_surfer = any(p.get('pattern', '').startswith('Surfer') for p in patterns)
     has_confluence = has_pattern and has_surfer
 
+    # Detect conflicting directions (BUY + SELL on same stock)
+    has_buy = any(p['signal_type'] == 'BUY' for p in patterns)
+    has_sell = any(p['signal_type'] == 'SELL' for p in patterns)
+    has_conflict = has_buy and has_sell
+
     # Step 3: Enrich each pattern and store
     count = 0
     for pat in patterns:
@@ -309,6 +314,10 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         status = pat.get('extra', {}).get('status', '')
 
         confidence = compute_confidence(quality, rr, conf, status=status, has_confluence=has_confluence)
+
+        # Penalize conflicting signals — BUY + SELL on same stock means unclear direction
+        if has_conflict:
+            confidence = round(confidence * 0.6, 3)
 
         signal = {
             'symbol': symbol,
