@@ -84,8 +84,14 @@ function SymbolSearch({ value, onChange, onAdd }: { value: string; onChange: (v:
     clearTimeout(debounce.current)
     if (q.length < 2) { setSuggestions([]); return }
     debounce.current = setTimeout(async () => {
-      const { data } = await supabase.from('prices').select('symbol').ilike('symbol', `%${q}%`).limit(8)
-      setSuggestions(data?.map(r => r.symbol) || [])
+      const { data } = await supabase.from('prices').select('symbol').ilike('symbol', `%${q}%`).limit(20)
+      const upper = q.toUpperCase()
+      const sorted = (data?.map(r => r.symbol) || []).sort((a: string, b: string) => {
+        const aStarts = a.startsWith(upper) ? 0 : 1
+        const bStarts = b.startsWith(upper) ? 0 : 1
+        return aStarts - bStarts || a.localeCompare(b)
+      })
+      setSuggestions(sorted.slice(0, 8))
     }, 200)
   }
 
