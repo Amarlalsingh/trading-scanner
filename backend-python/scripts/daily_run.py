@@ -118,10 +118,15 @@ def main():
     if adjusted_data:
         try:
             from app.market_data import compute_market_breadth
+            from datetime import date
             breadth = compute_market_breadth(adjusted_data)
             if breadth:
                 sb = get_supabase_client()
+                breadth['date'] = date.today().isoformat()
+                # Current snapshot (overwritten daily)
                 sb.table('market_cache').upsert({'sector': '_breadth', 'data': breadth}, on_conflict='sector').execute()
+                # Dated history (one row per day, keeps accumulating)
+                sb.table('market_cache').upsert({'sector': f"_breadth_{breadth['date']}", 'data': breadth}, on_conflict='sector').execute()
                 logger.info("Breadth: %d%% > 200SMA, %d%% > 50SMA, %d highs / %d lows",
                             breadth['above_200_pct'], breadth['above_50_pct'],
                             breadth['new_52w_highs'], breadth['new_52w_lows'])

@@ -116,6 +116,9 @@ def get_sector_performance(weeks: int = 4) -> List[Dict]:
                 'pe': None,
                 'weekly_changes': weekly_changes,
                 'avg_weekly': round(sum(weekly_changes) / len(weekly_changes), 1) if weekly_changes else 0,
+                # Acceleration: this week's return minus last week's return
+                # this_week = wc[0], last_week = wc[1] - wc[0], accel = 2*wc[0] - wc[1]
+                'momentum': round(2 * weekly_changes[0] - weekly_changes[1], 1) if len(weekly_changes) >= 2 else 0,
             })
         except Exception:
             continue

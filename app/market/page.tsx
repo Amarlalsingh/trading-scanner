@@ -4,15 +4,16 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import Link from 'next/link'
 
-interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number }
+interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number } }
 
-interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number }
+interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number; date?: string }
 
 export default function Market() {
   const [sectors, setSectors] = useState<Sector[]>([])
   const [stocks, setStocks] = useState<StockRS[]>([])
   const [breadth, setBreadth] = useState<Breadth | null>(null)
+  const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
   const [tab, setTab] = useState<'sectors' | 'strength'>('sectors')
   const [loading, setLoading] = useState(true)
 
@@ -23,6 +24,12 @@ export default function Market() {
         if (data) {
           const breadthRow = data.find(r => r.sector === '_breadth')
           if (breadthRow) setBreadth(breadthRow.data as Breadth)
+          // Breadth history: _breadth_YYYY-MM-DD rows, sorted by date desc, take last 4 weeks
+          const histRows = data.filter(r => r.sector.startsWith('_breadth_'))
+            .map(r => r.data as Breadth)
+            .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+            .slice(0, 20)  // ~4 weeks of trading days
+          setBreadthHistory(histRows)
           const sectorRows = data.filter(r => !r.sector.startsWith('_')).map(r => r.data as Sector)
           const strengthRows = data.filter(r => r.sector.startsWith('_rs_')).map(r => r.data as StockRS)
           sectorRows.sort((a, b) => b.avg_weekly - a.avg_weekly)
@@ -69,6 +76,22 @@ export default function Market() {
         )
       })()}
 
+      {breadthHistory.length >= 2 && (() => {
+        // Show weekly snapshots (pick every 5th day ≈ weekly, or just last 5 entries if < 20)
+        const weekly = breadthHistory.filter((_, i) => i % 5 === 0).slice(0, 5).reverse()
+        if (weekly.length < 2) return null
+        const oldest = weekly[0]
+        const delta200 = breadth!.above_200_pct - oldest.above_200_pct
+        const delta50 = breadth!.above_50_pct - oldest.above_50_pct
+        return (
+          <div className="flex items-center gap-4 text-[11px] text-gray-500 mb-4 -mt-2 px-1">
+            <span>Trend ({weekly.length}w):</span>
+            <span>200 SMA {weekly.map((w, i) => <span key={i} className={`font-mono mx-0.5 ${w.above_200_pct >= 60 ? 'text-bull' : w.above_200_pct >= 40 ? 'text-yellow-400' : 'text-bear'}`}>{w.above_200_pct}</span>)} → <span className={`font-bold ${delta200 > 0 ? 'text-bull' : delta200 < 0 ? 'text-bear' : ''}`}>{delta200 > 0 ? '+' : ''}{delta200.toFixed(1)}</span></span>
+            <span>50 SMA {weekly.map((w, i) => <span key={i} className={`font-mono mx-0.5 ${w.above_50_pct >= 60 ? 'text-bull' : w.above_50_pct >= 40 ? 'text-yellow-400' : 'text-bear'}`}>{w.above_50_pct}</span>)} → <span className={`font-bold ${delta50 > 0 ? 'text-bull' : delta50 < 0 ? 'text-bear' : ''}`}>{delta50 > 0 ? '+' : ''}{delta50.toFixed(1)}</span></span>
+          </div>
+        )
+      })()}
+
       {tab === 'sectors' ? (
         <div className="space-y-2">
           <p className="text-xs text-gray-500 mb-3">Sectoral indices ranked by average weekly performance. Green = outperforming.</p>
@@ -89,6 +112,11 @@ export default function Market() {
               <span className={`font-mono text-xs font-bold ${s.avg_weekly >= 0 ? 'text-bull' : 'text-bear'}`}>
                 avg {s.avg_weekly >= 0 ? '+' : ''}{s.avg_weekly}%
               </span>
+              {s.momentum != null && s.momentum !== 0 && (
+                <span className={`text-[10px] font-bold ${s.momentum > 0 ? 'text-bull' : 'text-bear'}`} title="Acceleration: this week vs last week">
+                  {s.momentum > 0 ? '▲' : '▼'}
+                </span>
+              )}
               {s.pe && <span className="text-[10px] text-gray-500">PE {s.pe}</span>}
             </div>
           ))}
