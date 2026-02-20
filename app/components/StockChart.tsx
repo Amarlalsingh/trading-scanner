@@ -465,7 +465,11 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     setHorizon(activeHorizon)
     userPickedHorizon.current = false
 
+    let disposed = false
+    let ro: ResizeObserver | null = null
+
     const raf = requestAnimationFrame(() => {
+      if (disposed) return
       const bg = isDark ? '#0b1120' : '#ffffff'
       const text = isDark ? '#6b7280' : '#9ca3af'
       const grid = isDark ? '#1e293b' : '#e5e7eb'
@@ -493,16 +497,20 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
       loadData(chart, cs, vs)
 
-      const ro = new ResizeObserver(() => {
+      ro = new ResizeObserver(() => {
         if (chartRef.current === chart) {
           chart.applyOptions({ width: container.clientWidth, height: Math.max(container.clientHeight, 400) })
         }
       })
       ro.observe(container)
-      return () => ro.disconnect()
     })
 
-    return () => { cancelAnimationFrame(raf); if (chartRef.current) { chartRef.current.remove(); chartRef.current = null } }
+    return () => {
+      disposed = true
+      cancelAnimationFrame(raf)
+      ro?.disconnect()
+      if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
+    }
   }, [symbol, activeHorizon, interval, isDark])
 
   const loadData = async (chart: IChartApi, cs: ISeriesApi<'Candlestick'>, vs: ISeriesApi<'Histogram'>) => {
