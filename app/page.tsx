@@ -23,6 +23,22 @@ interface StockRow {
   fundamental_score: number | null
 }
 
+function confidenceSummary(c: any): string {
+  if (!c) return ''
+  const parts: string[] = []
+  const tt = c.trend_template_score
+  if (tt >= 6) parts.push('Strong trend')
+  else if (tt >= 4) parts.push('Moderate trend')
+  else if (tt != null) parts.push('Weak trend')
+  if (c.volume_ratio > 1.5) parts.push('Volume spike')
+  else if (c.volume_declining) parts.push('Vol drying up')
+  else if (c.volume_ratio != null && c.volume_ratio < 0.8) parts.push('Low volume')
+  if (c.rsi != null) parts.push(`RSI ${c.rsi}`)
+  if (c.delivery_strong) parts.push('Strong delivery')
+  if (c.ema_aligned === false) parts.push('EMA misaligned')
+  return parts.join(' · ')
+}
+
 interface SignalDetail {
   pattern: string
   signal_type: string
@@ -634,6 +650,7 @@ function Dashboard() {
                           {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
                           {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span></div>}
                           <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
+                          {confidenceSummary(sig.confirmations) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-500 border-t border-gray-200 dark:border-gray-700/50 pt-1 mt-1">{(sig.confidence! * 100).toFixed(0)}% — {confidenceSummary(sig.confirmations)}</div>}
                         </div>
                       )}
                     </div>
