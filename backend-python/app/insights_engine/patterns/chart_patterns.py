@@ -428,7 +428,11 @@ def detect_vcp(df: pd.DataFrame) -> Optional[Dict]:
         if current >= c: continue  # pre-breakout
 
         sl = max(round(d * 0.99, 2), round(current * 0.92, 2))
-        target = round(a * 1.05, 2)  # target above resistance
+        # Use nearest volume supply zone as target; fall back to 5% above resistance
+        from ..volume_profile import nearest_supply_zone
+        vz_target = nearest_supply_zone(seg, float(a), max_pct=0.20)
+        fallback = round(a * 1.05, 2)
+        target = round(vz_target, 2) if vz_target and vz_target > a * 1.02 else fallback
         rr = _rr_ratio(current, sl, target)
         if rr < MIN_RR: continue
 
@@ -854,7 +858,11 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             sl = round(max(tl_now * 0.97, current * 0.92), 2)
             pattern_height = h0 - tl_now
-            target = round(min(current + pattern_height * 0.5, current * 1.15), 2)
+            # Use nearest volume supply zone as target; fall back to 15% cap
+            from ..volume_profile import nearest_supply_zone
+            vz_target = nearest_supply_zone(seg, current, max_pct=0.20)
+            fallback = round(min(current + pattern_height * 0.5, current * 1.15), 2)
+            target = round(vz_target, 2) if vz_target and vz_target > current * 1.03 else fallback
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
@@ -985,7 +993,11 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             sl = round(min(tl_now * 1.03, current * 1.08), 2)  # SL above the broken line
             pattern_depth = tl_now - l0
-            target = round(max(current - pattern_depth * 0.5, current * 0.85), 2)
+            # Use nearest volume demand zone as target; fall back to 15% cap
+            from ..volume_profile import nearest_demand_zone
+            vz_target = nearest_demand_zone(seg, current, max_pct=0.20)
+            fallback = round(max(current - pattern_depth * 0.5, current * 0.85), 2)
+            target = round(vz_target, 2) if vz_target and vz_target < current * 0.97 else fallback
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
