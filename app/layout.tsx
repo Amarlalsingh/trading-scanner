@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import './globals.css'
 import ThemeToggle from './components/ThemeToggle'
 import { AuthProvider, LoginButton } from './components/Auth'
+import { AdminLink } from './components/AdminLink'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <a href="/" className="hover:text-[var(--text)] transition whitespace-nowrap">Scanner</a>
               <a href="/market" className="hover:text-[var(--text)] transition whitespace-nowrap">Market</a>
               <a href="/results" className="hover:text-[var(--text)] transition whitespace-nowrap">Results</a>
-              <a href="/admin" className="hover:text-[var(--text)] transition hidden sm:block">Admin</a>
+              <AdminLink />
               <ThemeToggle />
               <LoginButton />
             </div>
