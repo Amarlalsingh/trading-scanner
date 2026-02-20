@@ -228,6 +228,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const [loading, setLoading] = useState(true)
   const [horizon, setHorizon] = useState<Horizon | null>('1Y')
   const [activeHorizon, setActiveHorizon] = useState<Horizon>('1Y')
+  const userPickedHorizon = useRef(false)
   const [interval, setInterval] = useState<CandleInterval>('1D')
   const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
@@ -446,6 +447,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     if (!container) return
     if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
     setHorizon(activeHorizon)
+    userPickedHorizon.current = false
 
     const raf = requestAnimationFrame(() => {
       const bg = isDark ? '#0b1120' : '#ffffff'
@@ -505,6 +507,29 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         .select('pattern, drawing, signal_type, buy_price, stop_loss, target_price, confidence')
         .eq('symbol', symbol).order('confidence', { ascending: false }).limit(5)
       if (chartRef.current !== chart) return
+      // Auto-expand horizon if pattern points fall outside loaded range
+      if (sigs?.length && !userPickedHorizon.current) {
+        let earliest = candles[0]?.ts
+        for (const s of sigs) {
+          const pts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points || []
+          const bl = s.drawing?.breakout_line || []
+          for (const p of [...pts, ...bl]) {
+            if (p?.date && p.date.slice(0, 10) < earliest) earliest = p.date.slice(0, 10)
+          }
+        }
+        if (earliest < candles[0]?.ts) {
+          const daysBefore = (new Date(candles[0].ts).getTime() - new Date(earliest).getTime()) / 86400000
+          const totalDaysNeeded = HORIZON_DAYS[activeHorizon] + daysBefore
+          const ORDERED: Horizon[] = ['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL']
+          const bigger = ORDERED.find(h => HORIZON_DAYS[h] >= totalDaysNeeded && HORIZON_DAYS[h] > HORIZON_DAYS[activeHorizon])
+          if (bigger) {
+            userPickedHorizon.current = true // prevent infinite loop
+            setHorizon(bigger)
+            setActiveHorizon(bigger)
+            return
+          }
+        }
+      }
       if (sigs?.length) {
         const tail = candles.slice(-60)
         const allDates = candles.map((c: any) => c.ts)
@@ -635,7 +660,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         style={{ zIndex: 10 }}>
         <div className="flex gap-0.5 text-[11px]">
           {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
-            <button key={h} onClick={() => { setHorizon(h); setActiveHorizon(h) }}
+            <button key={h} onClick={() => { userPickedHorizon.current = true; setHorizon(h); setActiveHorizon(h) }}
               className={`px-2 py-0.5 rounded transition ${horizon === h ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
               {h}
             </button>
