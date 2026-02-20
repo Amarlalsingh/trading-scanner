@@ -849,20 +849,29 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             if distance_pct > 3:
                 status = 'BREAKOUT'
+                sig_type = 'BUY'
             elif distance_pct > -3:
-                status = 'NEAR_BREAKOUT'
+                status = 'NEAR_RESISTANCE'
+                sig_type = 'SELL'
             else:
                 continue
 
             quality = min(touch_count / 5, 1.0)
 
-            sl = round(max(tl_now * 0.97, current * 0.92), 2)
-            pattern_height = h0 - tl_now
-            # Use nearest volume supply zone as target; fall back to 15% cap
-            from ..volume_profile import nearest_supply_zone
-            vz_target = nearest_supply_zone(seg, current, max_pct=0.20)
-            fallback = round(min(current + pattern_height * 0.5, current * 1.15), 2)
-            target = round(vz_target, 2) if vz_target and vz_target > current * 1.03 else fallback
+            if sig_type == 'BUY':
+                sl = round(max(tl_now * 0.97, current * 0.92), 2)
+                pattern_height = h0 - tl_now
+                from ..volume_profile import nearest_supply_zone
+                vz_target = nearest_supply_zone(seg, current, max_pct=0.20)
+                fallback = round(min(current + pattern_height * 0.5, current * 1.15), 2)
+                target = round(vz_target, 2) if vz_target and vz_target > current * 1.03 else fallback
+            else:
+                # SELL near descending resistance: SL above trendline, target = demand zone or recent low
+                sl = round(min(tl_now * 1.05, current * 1.08), 2)
+                from ..volume_profile import nearest_demand_zone
+                recent_low = float(seg['low'].iloc[-20:].min())
+                vz_target = nearest_demand_zone(seg, current, max_pct=0.15)
+                target = round(vz_target, 2) if vz_target and vz_target < current * 0.97 else round(max(recent_low, current * 0.90), 2)
             rr = _rr_ratio(current, sl, target)
             if rr < MIN_RR: continue
 
@@ -886,7 +895,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                     'idx0': idx0, 'idx1': idx1,
                     'result': {
                         'pattern': 'Descending Trendline',
-                        'signal_type': 'BUY',
+                        'signal_type': sig_type,
                         'buy_price': round(current, 2),
                         'stop_loss': sl,
                         'target_price': target,
