@@ -463,7 +463,7 @@ export default function Market() {
     <div className="h-[calc(100vh-52px)] overflow-hidden">
       {/* Desktop: three-panel */}
       <div className="hidden lg:flex h-full">
-        <div className="w-[280px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
+        <div className="w-[400px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
           <div className="flex items-center gap-3 mb-4">
             <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
             <h1 className="text-lg font-semibold tracking-tight">Market</h1>
@@ -474,7 +474,7 @@ export default function Market() {
         <div className="flex-1 p-4 overflow-y-auto scrollbar-hide border-r border-[var(--border)]">
           {stockList}
         </div>
-        <div className="w-[360px] p-4 overflow-y-auto scrollbar-hide">
+        <div className="w-[600px] p-4 overflow-y-auto scrollbar-hide">
           {previewLoading ? (
             <div className="text-center text-[var(--text-muted)] text-xs py-16">Loading...</div>
           ) : preview ? previewPanel : (
@@ -485,7 +485,7 @@ export default function Market() {
 
       {/* Tablet: two-panel (no preview) */}
       <div className="hidden md:flex lg:hidden h-full">
-        <div className="w-[280px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
+        <div className="w-[400px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
           <div className="flex items-center gap-3 mb-4">
             <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
             <h1 className="text-lg font-semibold tracking-tight">Market</h1>
