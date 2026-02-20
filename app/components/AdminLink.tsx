@@ -10,5 +10,5 @@ export function AdminLink() {
     })
   }, [])
   if (!show) return null
-  return <a href="/admin" className="hover:text-[var(--text)] transition hidden sm:block">Admin</a>
+  return <a href="/admin" className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] transition hidden sm:block">Admin</a>
 }

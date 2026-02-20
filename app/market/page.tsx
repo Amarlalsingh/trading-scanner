@@ -460,12 +460,12 @@ export default function Market() {
 
   // --- Layout ---
   return (
-    <div className="h-[calc(100vh-52px)] overflow-hidden">
+    <div className="h-[calc(100vh-48px)] overflow-hidden">
       {/* Desktop: three-panel */}
       <div className="hidden lg:flex h-full">
         <div className="w-[400px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
           <div className="flex items-center gap-3 mb-4">
-            <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
+            
             <h1 className="text-lg font-semibold tracking-tight">Market</h1>
           </div>
           {breadthBar}
@@ -487,7 +487,7 @@ export default function Market() {
       <div className="hidden md:flex lg:hidden h-full">
         <div className="w-[400px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide">
           <div className="flex items-center gap-3 mb-4">
-            <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
+            
             <h1 className="text-lg font-semibold tracking-tight">Market</h1>
           </div>
           {breadthBar}
@@ -501,7 +501,7 @@ export default function Market() {
       {/* Mobile: tabs */}
       <div className="md:hidden h-full flex flex-col">
         <div className="flex items-center gap-3 px-4 pt-4 pb-2">
-          <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
+          
           <h1 className="text-lg font-semibold tracking-tight">Market</h1>
           <div className="flex-1" />
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">

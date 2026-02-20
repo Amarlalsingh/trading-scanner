@@ -477,7 +477,7 @@ function Dashboard() {
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading scanner...</div>
 
   return (
-    <div className="flex h-[calc(100vh-60px)] overflow-hidden relative">
+    <div className="flex h-[calc(100vh-48px)] overflow-hidden relative">
       {/* Mobile toggle */}
       <button
         onClick={() => setPanelOpen(p => !p)}

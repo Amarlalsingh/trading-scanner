@@ -34,9 +34,9 @@ export default function Results() {
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
 
   return (
-    <div className="max-w-xl mx-auto px-4 py-5 h-[calc(100vh-52px)] overflow-y-auto">
+    <div className="max-w-xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto">
       <div className="flex items-center gap-4 mb-5">
-        <Link href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm transition">←</Link>
+        
         <h1 className="text-lg font-semibold tracking-tight">Results Calendar</h1>
         <div className="flex-1" />
         <span className="text-[10px] text-[var(--text-muted)]">{results.length} upcoming</span>

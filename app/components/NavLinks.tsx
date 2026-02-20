@@ -1,0 +1,29 @@
+'use client'
+import { usePathname } from 'next/navigation'
+
+const links = [
+  { href: '/', label: 'Scanner' },
+  { href: '/market', label: 'Market' },
+  { href: '/results', label: 'Results' },
+]
+
+export function NavLinks() {
+  const pathname = usePathname()
+  return (
+    <div className="flex gap-1">
+      {links.map(({ href, label }) => {
+        const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href)
+        return (
+          <a key={href} href={href}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+              isActive
+                ? 'bg-[var(--surface-light)] text-[var(--text)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-light)]/50'
+            }`}>
+            {label}
+          </a>
+        )
+      })}
+    </div>
+  )
+}
