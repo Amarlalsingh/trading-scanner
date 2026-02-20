@@ -26,16 +26,20 @@ interface StockRow {
 function confidenceSummary(c: any): string {
   if (!c) return ''
   const parts: string[] = []
-  const tt = c.trend_template_score
-  if (tt >= 6) parts.push('Strong trend')
-  else if (tt >= 4) parts.push('Moderate trend')
-  else if (tt != null) parts.push('Weak trend')
-  if (c.volume_ratio > 1.5) parts.push('Volume spike')
+  const r = c.trend_template_rules
+  if (r) {
+    if (r['5_above_50'] && r['1_above_150_200'] && r['4_50_above_150_200']) parts.push('Above all key SMAs')
+    else if (r['5_above_50']) parts.push('Above 50 SMA')
+    else parts.push('Below 50 SMA')
+    if (r['3_200_trending_up']) parts.push('200 SMA rising')
+    else parts.push('200 SMA flat/falling')
+  }
+  if (c.pct_from_high != null) parts.push(`${Math.abs(c.pct_from_high)}% from 52W high`)
+  if (c.volume_ratio > 1.5) parts.push(`Vol ${c.volume_ratio}x avg`)
   else if (c.volume_declining) parts.push('Vol drying up')
   else if (c.volume_ratio != null && c.volume_ratio < 0.8) parts.push('Low volume')
   if (c.rsi != null) parts.push(`RSI ${c.rsi}`)
   if (c.delivery_strong) parts.push('Strong delivery')
-  if (c.ema_aligned === false) parts.push('EMA misaligned')
   return parts.join(' · ')
 }
 

@@ -76,6 +76,12 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
         template = check_trend_template(df)
         conf['trend_template_score'] = template['passed_count']
         conf['trend_template_passes'] = template['passes']
+        conf['trend_template_rules'] = template['rules']
+        conf['sma50'] = template['sma50']
+        conf['sma150'] = template['sma150']
+        conf['sma200'] = template['sma200']
+        conf['pct_from_high'] = template['pct_from_high']
+        conf['pct_from_low'] = template['pct_from_low']
 
     return conf
 
