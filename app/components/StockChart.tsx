@@ -281,13 +281,20 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   // Redraw user lines after data loads
   useEffect(() => { if (!loading) drawUserLines() }, [loading, symbol, drawUserLines])
 
-  // Toggle pattern visibility when active signal changes
+  // Toggle pattern + surfer EMA visibility when active signal changes
   useEffect(() => {
     if (!showPatterns) return
     for (const { series, pattern } of patternSeriesRef.current) {
       try {
         const visible = !activeSignalPattern || pattern === activeSignalPattern
         series.applyOptions({ visible })
+      } catch {}
+    }
+    // Surfer EMAs: show only when no specific signal is active, or when a Surfer signal is active
+    for (const s of surferEmaSeriesRef.current) {
+      try {
+        const visible = !activeSignalPattern || activeSignalPattern.startsWith('Surfer')
+        s.applyOptions({ visible })
       } catch {}
     }
   }, [activeSignalPattern, showPatterns])
