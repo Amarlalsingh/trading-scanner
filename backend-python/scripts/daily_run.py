@@ -172,7 +172,9 @@ def main():
         last_date = pd.to_datetime(last_line).date()
         cutoff = date.today() - timedelta(days=3)
         if last_date < cutoff:
-            logger.warning("EOD2 data is stale (%s, cutoff %s) — skipping", last_date, cutoff)
+            logger.warning("EOD2 data is stale (%s, cutoff %s) — skipping ingest/scanner, running export only", last_date, cutoff)
+            export_json_to_r2()
+            return
             return
 
     # Step 2: Ingest stocks → R2
