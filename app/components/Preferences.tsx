@@ -102,9 +102,15 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
             </button>
           </div>
 
-          <button onClick={onSignOut} className="w-full text-left text-[10px] text-[var(--text-muted)] hover:text-bear transition pt-2 border-t border-[var(--border)]">
-            Sign out
-          </button>
+          <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
+            <a href="https://forms.gle/YOUR_FORM_ID" target="_blank" rel="noopener"
+              className="block text-[10px] text-[var(--text-muted)] hover:text-accent transition">
+              💬 Send feedback
+            </a>
+            <button onClick={onSignOut} className="w-full text-left text-[10px] text-[var(--text-muted)] hover:text-bear transition">
+              Sign out
+            </button>
+          </div>
         </div>
       )}
     </div>
