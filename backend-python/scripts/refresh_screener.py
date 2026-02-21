@@ -50,6 +50,8 @@ def fetch_screener(symbol: str, client: httpx.Client) -> dict | None:
         url = f"https://www.screener.in/company/{symbol}{suffix}"
         try:
             r = client.get(url, follow_redirects=True)
+            if r.status_code == 429:
+                raise Exception("Rate limited")
             if r.status_code != 200:
                 continue
             dfs = pd.read_html(io.StringIO(r.text))
@@ -200,25 +202,26 @@ def main():
     all_rows = []
     with httpx.Client(headers=HEADERS, timeout=15) as client:
         for i, sym in enumerate(symbols):
-            try:
-                data = fetch_screener(sym, client)
-                if data:
-                    all_rows.append(data)
-            except Exception:
-                pass
+            for attempt in range(3):
+                try:
+                    data = fetch_screener(sym, client)
+                    if data:
+                        all_rows.append(data)
+                    break
+                except Exception:
+                    if attempt < 2:
+                        time.sleep(2 ** attempt)  # 1s, 2s backoff
 
             if (i + 1) % 100 == 0:
                 logger.info("Progress: %d/%d (%d found)", i + 1, len(symbols), len(all_rows))
-                time.sleep(1)  # Rate limit
 
-            # Small delay between requests
-            if (i + 1) % 10 == 0:
-                time.sleep(0.5)
+            time.sleep(0.3)  # 300ms between every request
 
-    # Upsert to Supabase — merge with existing fundamentals (Yahoo Finance data)
+    # Upsert to Supabase — merge with existing fundamentals
     for i in range(0, len(all_rows), 100):
         chunk = all_rows[i:i + 100]
-        sb.table('fundamentals').upsert(chunk, on_conflict='symbol').execute()
+        if chunk:
+            sb.table('fundamentals').upsert(chunk, on_conflict='symbol').execute()
 
     logger.info("Done: %d fundamentals stored", len(all_rows))
 
