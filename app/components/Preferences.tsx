@@ -103,7 +103,7 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
           </div>
 
           <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
-            <a href="https://forms.gle/YOUR_FORM_ID" target="_blank" rel="noopener"
+            <a href="https://docs.google.com/forms/d/e/1FAIpQLSduNqEgk0B2JbYlyY1VQYKvnjkWT1OYENRZ9BPadcedRCcPoA/viewform" target="_blank" rel="noopener"
               className="block text-[10px] text-[var(--text-muted)] hover:text-accent transition">
               💬 Send feedback
             </a>
