@@ -18,28 +18,56 @@ from typing import List, Dict, Optional
 
 def compute_stage2_weeks(df: pd.DataFrame) -> Dict:
     """Count consecutive weeks the stock has been in Stage 2 (trend template passing).
-    Walks backwards through weekly data until template fails."""
+    Precomputes SMAs once, then checks weekly cutoffs — O(n) not O(n*weeks)."""
     if len(df) < 200:
         return {'weeks': 0, 'since': None}
 
-    # Resample to weekly (Friday close)
+    close = df['close']
+    high = df['high']
+    low = df['low']
+
+    # Precompute all SMAs once on full daily data
+    sma50 = close.rolling(50).mean()
+    sma150 = close.rolling(150).mean()
+    sma200 = close.rolling(200).mean()
+    low_52w = low.rolling(252, min_periods=200).min()
+    high_52w = high.rolling(252, min_periods=200).max()
+
+    # Resample to weekly (Friday close) — just need the index positions
     wdf = df.copy()
-    wdf = wdf.set_index('ts').resample('W-FRI').agg({
-        'open': 'first', 'high': 'max', 'low': 'min',
-        'close': 'last', 'volume': 'sum'
-    }).dropna(subset=['close']).reset_index()
-    wdf.rename(columns={'ts': 'ts'}, inplace=True)
+    wdf = wdf.set_index('ts').resample('W-FRI').agg({'close': 'last'}).dropna().reset_index()
 
     weeks = 0
-    # Need at least 200 daily bars worth of weekly context (~40 weeks)
-    # Walk backwards week by week, slicing daily df up to that week's end
     for i in range(len(wdf) - 1, -1, -1):
         cutoff = wdf['ts'].iloc[i]
-        daily_slice = df[df['ts'] <= cutoff]
-        if len(daily_slice) < 200:
+        # Find the daily index for this week's end
+        mask = df['ts'] <= cutoff
+        idx = mask.sum() - 1
+        if idx < 199:
             break
-        t = check_trend_template(daily_slice)
-        if t['passes']:
+
+        c = float(close.iloc[idx])
+        s50 = float(sma50.iloc[idx])
+        s150 = float(sma150.iloc[idx])
+        s200 = float(sma200.iloc[idx])
+        s200_prev = float(sma200.iloc[max(0, idx - 20)])
+        lo = float(low_52w.iloc[idx])
+        hi = float(high_52w.iloc[idx])
+
+        if pd.isna(s50) or pd.isna(s200):
+            break
+
+        # Check 6 of 7 trend template rules (same threshold as check_trend_template)
+        passed = sum([
+            c > s150 and c > s200,
+            s150 > s200,
+            s200 > s200_prev,
+            s50 > s150 and s50 > s200,
+            c > s50,
+            lo > 0 and c >= lo * 1.30,
+            hi > 0 and c >= hi * 0.75,
+        ])
+        if passed >= 6:
             weeks += 1
         else:
             break
@@ -47,11 +75,10 @@ def compute_stage2_weeks(df: pd.DataFrame) -> Dict:
     since = None
     if weeks > 0:
         idx = len(wdf) - weeks
-        if idx >= 0 and idx < len(wdf):
+        if 0 <= idx < len(wdf):
             since = str(wdf['ts'].iloc[idx].date())
 
     return {'weeks': weeks, 'since': since}
-
 
 def check_trend_template(df: pd.DataFrame) -> Dict:
     """Check Minervini's 8 trend template criteria. Returns dict with pass/fail per rule."""

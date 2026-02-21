@@ -195,10 +195,35 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False,
 
     logger.info("Ingesting %d symbols from %s (full=%s)", len(files), eod2_dir, full)
 
+    # Get last known dates from prices table to skip unchanged symbols
+    sb = get_supabase_client()
+    known_dates = {}
+    try:
+        r = sb.table('prices').select('symbol,ts').execute()
+        known_dates = {row['symbol']: row['ts'] for row in (r.data or []) if row.get('ts')}
+    except Exception:
+        pass
+
     adjusted_data = {}
-    ok, failed, upserted = 0, 0, 0
+    ok, failed, upserted, skipped = 0, 0, 0, 0
     for symbol, path in files:
         try:
+            # Quick check: if EOD2 file's last date matches prices table, skip R2 entirely
+            if not full and symbol in known_dates:
+                try:
+                    last_line = pd.read_csv(path, usecols=[0]).iloc[-1, 0]
+                    eod2_last = str(pd.to_datetime(last_line).date())
+                    if eod2_last <= known_dates[symbol]:
+                        # Data hasn't changed — just read and adjust locally, skip R2
+                        df = _read_eod2_csv(path)
+                        if not df.empty:
+                            adjusted_data[symbol] = _adjust_splits(df.sort_values('date').reset_index(drop=True), symbol)
+                        skipped += 1
+                        ok += 1
+                        continue
+                except Exception:
+                    pass  # Fall through to normal ingest
+
             rows, adj_df = ingest_symbol(symbol, path, full=full)
             if rows:
                 upserted += rows
@@ -209,5 +234,5 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False,
             logger.exception("Failed: %s", symbol)
             failed += 1
 
-    logger.info("Done: %d ok, %d failed, %d total rows upserted", ok, failed, upserted)
+    logger.info("Done: %d ok, %d failed, %d skipped (unchanged), %d rows upserted", ok, failed, skipped, upserted)
     return adjusted_data
