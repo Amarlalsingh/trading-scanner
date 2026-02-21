@@ -12,12 +12,12 @@
 }
 
 .dark {
-  --surface: #0f1729;
-  --surface-light: #162036;
-  --bg: #0a0f1e;
-  --text: #e2e8f0;
-  --text-muted: #64748b;
-  --border: #1e293b;
+  --surface: #131722;
+  --surface-light: #1c2030;
+  --bg: #0e1117;
+  --text: #d1d4dc;
+  --text-muted: #6a6d78;
+  --border: #1e222d;
 }
 
 body {

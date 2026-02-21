@@ -197,7 +197,11 @@ def main():
     sb = get_supabase_client()
 
     symbols = get_relevant_symbols()
-    logger.info("Fetching Screener data for %d relevant symbols", len(symbols))
+    # Screener.in rate-limits heavily — only fetch watchlist stocks (not all signal stocks)
+    # NSE fundamentals script already covers basic PE/market cap for the rest
+    wl = sb.table('watchlist').select('symbol').execute()
+    symbols = sorted(set(r['symbol'] for r in (wl.data or [])))
+    logger.info("Fetching Screener data for %d watchlist symbols", len(symbols))
 
     all_rows = []
     with httpx.Client(headers=HEADERS, timeout=15) as client:
