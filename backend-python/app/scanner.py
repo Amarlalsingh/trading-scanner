@@ -137,21 +137,27 @@ def compute_confidence(pattern_quality: float, rr: float, confirmations: Dict, s
     return round(min(score, 1.0), 3)
 
 
-def upsert_signal(signal: Dict):
-    sb = get_supabase_client()
-    sb.table('signals').upsert(signal, on_conflict='symbol,pattern,detected_on').execute()
-    # Append to history (ignore duplicates)
-    try:
-        sb.table('signal_history').upsert({
-            'symbol': signal['symbol'], 'pattern': signal['pattern'],
-            'signal_type': signal['signal_type'], 'detected_on': signal['detected_on'],
-            'confidence': signal.get('confidence'), 'buy_price': signal.get('buy_price'),
-            'stop_loss': signal.get('stop_loss'), 'target_price': signal.get('target_price'),
-            'risk_reward': signal.get('risk_reward'),
-            'status': signal.get('drawing', {}).get('status'),
-        }, on_conflict='symbol,pattern,detected_on').execute()
-    except Exception:
-        pass  # Don't fail scanner if history table doesn't exist yet
+_signal_batch: list = []
+_signal_history_batch: list = []
+_delete_symbols: set = set()
+
+
+def queue_signal(signal: Dict):
+    """Queue signal for batch write instead of individual HTTP call."""
+    _signal_batch.append(signal)
+    _signal_history_batch.append({
+        'symbol': signal['symbol'], 'pattern': signal['pattern'],
+        'signal_type': signal['signal_type'], 'detected_on': signal['detected_on'],
+        'confidence': signal.get('confidence'), 'buy_price': signal.get('buy_price'),
+        'stop_loss': signal.get('stop_loss'), 'target_price': signal.get('target_price'),
+        'risk_reward': signal.get('risk_reward'),
+        'status': signal.get('drawing', {}).get('status'),
+    })
+
+
+def queue_delete(symbol: str):
+    """Queue symbol for batch signal delete."""
+    _delete_symbols.add(symbol)
 
 
 _SKIP_SUFFIXES = ('ETF', 'BEES', 'IETF', 'BETF', 'CASE', 'BETA')
@@ -180,8 +186,35 @@ _sr_batch: list = []
 
 
 def flush_batches():
-    """Batch upsert all collected S/R levels."""
+    """Batch upsert all collected signals, S/R levels, and signal history."""
     sb = get_supabase_client()
+
+    # Delete old signals for all scanned symbols (one batch per 50 symbols)
+    if _delete_symbols:
+        syms = list(_delete_symbols)
+        for i in range(0, len(syms), 50):
+            sb.table('signals').delete().in_('symbol', syms[i:i+50]).execute()
+        logger.info("Deleted old signals for %d symbols", len(syms))
+        _delete_symbols.clear()
+
+    # Batch upsert signals
+    if _signal_batch:
+        for i in range(0, len(_signal_batch), 500):
+            sb.table('signals').upsert(_signal_batch[i:i+500], on_conflict='symbol,pattern,detected_on').execute()
+        logger.info("Flushed %d signals", len(_signal_batch))
+        _signal_batch.clear()
+
+    # Batch upsert signal history
+    if _signal_history_batch:
+        for i in range(0, len(_signal_history_batch), 500):
+            try:
+                sb.table('signal_history').upsert(_signal_history_batch[i:i+500], on_conflict='symbol,pattern,detected_on').execute()
+            except Exception:
+                pass
+        logger.info("Flushed %d signal history entries", len(_signal_history_batch))
+        _signal_history_batch.clear()
+
+    # Batch upsert S/R
     if _sr_batch:
         for i in range(0, len(_sr_batch), 500):
             sb.table('market_cache').upsert(_sr_batch[i:i+500], on_conflict='sector').execute()
@@ -295,12 +328,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                 },
             })
 
-    # Delete old signals for this stock, then write new ones
-    try:
-        sb = get_supabase_client()
-        sb.table('signals').delete().eq('symbol', symbol).execute()
-    except Exception:
-        pass
+    # Queue delete of old signals for this stock (batched at end)
+    queue_delete(symbol)
 
     if not patterns:
         return
@@ -354,13 +383,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
             },
         }
 
-        try:
-            upsert_signal(signal)
-            count += 1
-            print(f"  {symbol}: {pat['pattern']} {pat['signal_type']} conf={confidence:.2f} "
-                  f"R:R={rr} rsi={conf.get('rsi','-')} vol={conf.get('volume_ratio','-')} "
-                  f"status={pat.get('extra',{}).get('status','-')}")
-        except Exception as e:
-            print(f"  {symbol}: error saving {pat['pattern']}: {e}")
+        queue_signal(signal)
+        count += 1
 
-    print(f"  {symbol}: {count} signals stored")
+    if count:
+        print(f"  {symbol}: {count} signals queued")
