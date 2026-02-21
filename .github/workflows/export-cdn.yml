@@ -1,0 +1,31 @@
+name: Export JSON to CDN
+
+on:
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      - name: Install dependencies
+        run: pip install -r backend-python/requirements.txt
+      - name: Export JSON to R2
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: nse-candles
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        working-directory: backend-python
+        run: |
+          python -c "
+          from dotenv import load_dotenv; load_dotenv()
+          from scripts.daily_run import export_json_to_r2
+          export_json_to_r2()
+          "
