@@ -88,6 +88,21 @@ def export_json_to_r2():
     sb = get_supabase_client()
     client = get_r2_client()
 
+    def fetch_all(table: str, select: str = '*', order: str = None):
+        """Paginate through all rows — Supabase limits to 1000 per request."""
+        all_rows = []
+        offset = 0
+        while True:
+            q = sb.table(table).select(select).range(offset, offset + 999)
+            if order:
+                q = q.order(order)
+            r = q.execute()
+            all_rows.extend(r.data or [])
+            if not r.data or len(r.data) < 1000:
+                break
+            offset += 1000
+        return all_rows
+
     def upload_json(key: str, data):
         with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
             json.dump(data, f, default=str)
@@ -98,48 +113,34 @@ def export_json_to_r2():
 
     try:
         # prices.json — all stock prices
-        r = sb.table('prices').select('*').execute()
-        upload_json('api/prices.json', r.data or [])
-        logger.info("R2 JSON: prices.json (%d rows)", len(r.data or []))
+        rows = fetch_all('prices')
+        upload_json('api/prices.json', rows)
+        logger.info("R2 JSON: prices.json (%d rows)", len(rows))
 
         # signals.json — all active signals
-        r = sb.table('signals').select('*').execute()
-        upload_json('api/signals.json', r.data or [])
-        logger.info("R2 JSON: signals.json (%d rows)", len(r.data or []))
+        rows = fetch_all('signals')
+        upload_json('api/signals.json', rows)
+        logger.info("R2 JSON: signals.json (%d rows)", len(rows))
 
         # fundamentals.json — all fundamentals
-        r = sb.table('fundamentals').select('*').execute()
-        upload_json('api/fundamentals.json', r.data or [])
-        logger.info("R2 JSON: fundamentals.json (%d rows)", len(r.data or []))
+        rows = fetch_all('fundamentals')
+        upload_json('api/fundamentals.json', rows)
+        logger.info("R2 JSON: fundamentals.json (%d rows)", len(rows))
 
         # market.json — sectors, RS, breadth (exclude _sr_ rows)
-        all_rows = []
-        offset = 0
-        while True:
-            r = sb.table('market_cache').select('sector, data').range(offset, offset + 999).execute()
-            all_rows.extend(row for row in (r.data or []) if not row['sector'].startswith('_sr_'))
-            if not r.data or len(r.data) < 1000:
-                break
-            offset += 1000
-        upload_json('api/market.json', all_rows)
-        logger.info("R2 JSON: market.json (%d rows)", len(all_rows))
+        all_market = fetch_all('market_cache', select='sector, data')
+        market_rows = [row for row in all_market if not row['sector'].startswith('_sr_')]
+        upload_json('api/market.json', market_rows)
+        logger.info("R2 JSON: market.json (%d rows)", len(market_rows))
 
         # results.json — result calendar
-        r = sb.table('result_calendar').select('*').order('meeting_date').execute()
-        upload_json('api/results.json', r.data or [])
-        logger.info("R2 JSON: results.json (%d rows)", len(r.data or []))
+        rows = fetch_all('result_calendar', order='meeting_date')
+        upload_json('api/results.json', rows)
+        logger.info("R2 JSON: results.json (%d rows)", len(rows))
 
         # sr.json — support/resistance keyed by symbol
-        sr_data = {}
-        offset = 0
-        while True:
-            r = sb.table('market_cache').select('sector, data').like('sector', '_sr_%').range(offset, offset + 999).execute()
-            for row in (r.data or []):
-                sym = row['sector'].replace('_sr_', '')
-                sr_data[sym] = row['data']
-            if not r.data or len(r.data) < 1000:
-                break
-            offset += 1000
+        sr_rows = [row for row in all_market if row['sector'].startswith('_sr_')]
+        sr_data = {row['sector'].replace('_sr_', ''): row['data'] for row in sr_rows}
         upload_json('api/sr.json', sr_data)
         logger.info("R2 JSON: sr.json (%d symbols)", len(sr_data))
 
