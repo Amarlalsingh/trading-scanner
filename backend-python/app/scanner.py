@@ -295,7 +295,12 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                 },
             })
 
-    # (signals already bulk-deleted before scan starts)
+    # Delete old signals for this stock, then write new ones
+    try:
+        sb = get_supabase_client()
+        sb.table('signals').delete().eq('symbol', symbol).execute()
+    except Exception:
+        pass
 
     if not patterns:
         return

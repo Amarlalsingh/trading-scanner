@@ -232,13 +232,7 @@ def main():
     if args.skip_scanner:
         return
 
-    # Bulk delete all signals before scanning (instead of per-stock DELETE)
-    try:
-        sb = get_supabase_client()
-        sb.table('signals').delete().neq('symbol', '').execute()
-        logger.info("Cleared all existing signals")
-    except Exception:
-        logger.exception("Failed to clear signals")
+    # (signals deleted per-stock inside scanner before new ones are written)
 
     # Step 6: Run scanner (parallel with semaphore)
     from app.scanner import run_scanner_for_symbol
