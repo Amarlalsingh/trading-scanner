@@ -228,6 +228,14 @@ def main():
     if args.skip_scanner:
         return
 
+    # Bulk delete all signals before scanning (instead of per-stock DELETE)
+    try:
+        sb = get_supabase_client()
+        sb.table('signals').delete().neq('symbol', '').execute()
+        logger.info("Cleared all existing signals")
+    except Exception:
+        logger.exception("Failed to clear signals")
+
     # Step 6: Run scanner (parallel with semaphore)
     from app.scanner import run_scanner_for_symbol
     import asyncio
@@ -252,6 +260,11 @@ def main():
 
     ok, failed = asyncio.run(run_all_scanners())
     logger.info("Scanner done: %d ok, %d failed", ok, failed)
+
+    # Flush batched S/R + signal deletes
+    from app.scanner import flush_batches
+    flush_batches()
+    logger.info("Batched writes flushed")
 
     # Step 7: Export JSON to R2 CDN
     export_json_to_r2()

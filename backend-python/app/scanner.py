@@ -175,6 +175,20 @@ def _is_etf_or_index(symbol: str) -> bool:
             any(s.startswith(x) for x in _SKIP_PREFIXES))
 
 
+# Batch collector — accumulated during scan, flushed once at end
+_sr_batch: list = []
+
+
+def flush_batches():
+    """Batch upsert all collected S/R levels."""
+    sb = get_supabase_client()
+    if _sr_batch:
+        for i in range(0, len(_sr_batch), 500):
+            sb.table('market_cache').upsert(_sr_batch[i:i+500], on_conflict='sector').execute()
+        logger.info("Flushed %d S/R levels", len(_sr_batch))
+        _sr_batch.clear()
+
+
 async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                                 local_csv: Optional[str] = None,
                                 adjusted_df: Optional[pd.DataFrame] = None):
@@ -221,15 +235,12 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
     if len(df) < 20:
         return
 
-    # Compute and store support/resistance levels
+    # Compute support/resistance levels (batched — written at end)
     try:
         from .support_resistance import detect_sr_levels
         sr_levels = detect_sr_levels(df)
         if sr_levels:
-            sb = get_supabase_client()
-            sb.table('market_cache').upsert({
-                'sector': f'_sr_{symbol}', 'data': sr_levels
-            }, on_conflict='sector').execute()
+            _sr_batch.append({'sector': f'_sr_{symbol}', 'data': sr_levels})
     except Exception:
         pass
 
@@ -284,13 +295,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                 },
             })
 
-    # Delete ALL existing signals for this symbol before storing new ones
-    # This ensures stale signals from previous days never persist
-    try:
-        sb = get_supabase_client()
-        sb.table('signals').delete().eq('symbol', symbol).execute()
-    except Exception:
-        pass
+    # (signals already bulk-deleted before scan starts)
 
     if not patterns:
         return
