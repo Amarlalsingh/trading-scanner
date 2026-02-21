@@ -116,8 +116,8 @@ def export_json_to_r2():
         all_rows = []
         offset = 0
         while True:
-            r = sb.table('market_cache').select('sector, data').not_('sector', 'like', '_sr_%').range(offset, offset + 999).execute()
-            all_rows.extend(r.data or [])
+            r = sb.table('market_cache').select('sector, data').range(offset, offset + 999).execute()
+            all_rows.extend(row for row in (r.data or []) if not row['sector'].startswith('_sr_'))
             if not r.data or len(r.data) < 1000:
                 break
             offset += 1000
