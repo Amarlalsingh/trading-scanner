@@ -75,6 +75,7 @@ jobs:
           pip install -r eod2/requirements.txt
 
       - name: Sync EOD2 (fetch latest NSE data)
+        continue-on-error: true
         run: cd eod2/src && python init.py
 
       - name: Ingest to Supabase + Run Scanner + Notify
