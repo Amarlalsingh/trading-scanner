@@ -499,11 +499,11 @@ export default function Market() {
       {/* Signals */}
       {preview.signals.length > 0 && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Signals</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Patterns</div>
           <div className="space-y-1.5">
             {preview.signals.map((sig: any, i: number) => (
               <div key={i} className="flex items-center gap-2 text-xs">
-                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'}`}>{sig.signal_type}</span>
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'}`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                 <span className="flex-1">{sig.pattern}</span>
                 {sig.drawing?.status && <span className="text-[10px] text-[var(--text-muted)]">{sig.drawing.status.replace(/_/g, ' ').toLowerCase()}</span>}
                 {sig.confidence != null && <span className="font-mono text-[var(--text-muted)]">{(sig.confidence * 100).toFixed(0)}%</span>}

@@ -19,7 +19,7 @@ export function SetupPopup() {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
       <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 w-[340px] shadow-2xl">
-        <h2 className="text-base font-semibold mb-1">Welcome to Scanner</h2>
+        <h2 className="text-base font-semibold mb-1">Welcome to Scanr</h2>
         <p className="text-xs text-[var(--text-muted)] mb-5">Set your preferences. You can change these anytime from your profile.</p>
 
         <div className="mb-5">

@@ -560,8 +560,8 @@ function Dashboard() {
               <option value="WATCHLIST">★ Watchlist</option>
               <option value="INDICES">📊 Indices</option>
               <option value="ALL">All</option>
-              <option value="BUY">Buy</option>
-              <option value="SELL">Sell</option>
+              <option value="BUY">Bullish</option>
+              <option value="SELL">Bearish</option>
               <option value="SURFERS">🏄 Surfers</option>
             </select>
           </div>
@@ -642,7 +642,7 @@ function Dashboard() {
                 onClick={() => {
                   const url = `${window.location.origin}?symbol=${selected}`
                   if (navigator.share) {
-                    navigator.share({ title: `${selected} — Trading Scanner`, url })
+                    navigator.share({ title: `${selected} — Scanr`, url })
                   } else {
                     navigator.clipboard.writeText(url)
                       .then(() => alert(`Link copied: ${url}`))
@@ -686,7 +686,7 @@ function Dashboard() {
                         className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
                         <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                           sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
-                        }`}>{sig.signal_type}</span>
+                        }`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                         <span className="text-gray-300 font-medium">{sig.pattern}</span>
                         {sig.drawing?.status && (
                           <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
@@ -705,11 +705,11 @@ function Dashboard() {
                       </div>
                       {activeSignals.has(i) && (
                         <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                          {sig.buy_price && <div><span className="text-gray-500">Entry</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
-                          {sig.target_price && <div><span className="text-gray-500">Target</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
-                          {sig.stop_loss && <div><span className="text-gray-500">Stop Loss</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
+                          {sig.buy_price && <div><span className="text-gray-500">Level</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
+                          {sig.target_price && <div><span className="text-gray-500">Measured Move</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
+                          {sig.stop_loss && <div><span className="text-gray-500">Invalidation</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
-                          {sig.confidence != null && <div><span className="text-gray-500">Confidence</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
+                          {sig.confidence != null && <div><span className="text-gray-500">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
                           <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
                           {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-gray-500">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
                           {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-400 bg-gray-100 dark:bg-gray-700/30 rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}

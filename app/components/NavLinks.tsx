@@ -2,7 +2,7 @@
 import { usePathname } from 'next/navigation'
 
 const links = [
-  { href: '/', label: 'Scanner' },
+  { href: '/', label: 'Scan' },
   { href: '/market', label: 'Market' },
   { href: '/results', label: 'Results' },
 ]
