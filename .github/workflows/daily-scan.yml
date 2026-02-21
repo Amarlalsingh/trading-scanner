@@ -8,11 +8,24 @@ on:
     - cron: '30 12 * * 1-5'  # 12:30 UTC = 18:00 IST — sync attempt 2
     - cron: '30 13 * * 1-5'  # 13:30 UTC = 19:00 IST — sync attempt 3
     - cron: '30 14 * * 1-5'  # 14:30 UTC = 20:00 IST — sync attempt 4
-  workflow_dispatch:  # manual trigger anytime
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'Which job to run'
+        required: true
+        default: 'daily-sync'
+        type: choice
+        options:
+          - daily-sync
+          - morning-results
+          - weekly-fundamentals
+          - all
 
 jobs:
   morning-results:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '15 3 * * 1-5'
+    if: >
+      github.event.schedule == '15 3 * * 1-5' ||
+      (github.event_name == 'workflow_dispatch' && (github.event.inputs.job == 'morning-results' || github.event.inputs.job == 'all'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +47,9 @@ jobs:
         run: python scripts/refresh_results.py
 
   weekly-fundamentals:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 6'
+    if: >
+      github.event.schedule == '0 4 * * 6' ||
+      (github.event_name == 'workflow_dispatch' && (github.event.inputs.job == 'weekly-fundamentals' || github.event.inputs.job == 'all'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +70,9 @@ jobs:
           python scripts/refresh_screener.py
 
   daily-sync:
-    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["30 11 * * 1-5","30 12 * * 1-5","30 13 * * 1-5","30 14 * * 1-5"]'), github.event.schedule)
+    if: >
+      contains(fromJSON('["30 11 * * 1-5","30 12 * * 1-5","30 13 * * 1-5","30 14 * * 1-5"]'), github.event.schedule) ||
+      (github.event_name == 'workflow_dispatch' && (github.event.inputs.job == 'daily-sync' || github.event.inputs.job == 'all'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
