@@ -228,16 +228,29 @@ def main():
     if args.skip_scanner:
         return
 
-    # Step 6: Run scanner
+    # Step 6: Run scanner (parallel with semaphore)
     from app.scanner import run_scanner_for_symbol
-    ok, failed = 0, 0
-    for symbol, adj_df in adjusted_data.items():
-        try:
-            asyncio.run(run_scanner_for_symbol(symbol, adjusted_df=adj_df))
-            ok += 1
-        except Exception:
-            logger.exception("Scanner failed: %s", symbol)
-            failed += 1
+    import asyncio
+
+    async def run_all_scanners():
+        sem = asyncio.Semaphore(10)  # 10 concurrent scanners
+        ok = 0
+        failed = 0
+
+        async def scan_one(symbol, adj_df):
+            nonlocal ok, failed
+            async with sem:
+                try:
+                    await run_scanner_for_symbol(symbol, adjusted_df=adj_df)
+                    ok += 1
+                except Exception:
+                    logger.exception("Scanner failed: %s", symbol)
+                    failed += 1
+
+        await asyncio.gather(*[scan_one(sym, df) for sym, df in adjusted_data.items()])
+        return ok, failed
+
+    ok, failed = asyncio.run(run_all_scanners())
     logger.info("Scanner done: %d ok, %d failed", ok, failed)
 
     # Step 7: Export JSON to R2 CDN
