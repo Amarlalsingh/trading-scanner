@@ -622,7 +622,7 @@ function Dashboard() {
                   {selectedStock.signal && (
                     <span className={`px-2 py-0.5 rounded text-xs font-bold ${
                       selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
-                    }`}>{selectedStock.signal}</span>
+                    }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                   )}
                   {selectedStock.score !== null && selectedStock.status && (
                     <span className={`px-2 py-0.5 rounded text-xs font-bold ${
