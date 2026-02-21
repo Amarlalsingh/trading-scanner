@@ -154,6 +154,7 @@ def main():
     parser.add_argument("--symbols", nargs="+")
     parser.add_argument("--skip-eod2-sync", action="store_true")
     parser.add_argument("--skip-scanner", action="store_true")
+    parser.add_argument("--force", action="store_true", help="Skip staleness check (for manual weekend runs)")
     args = parser.parse_args()
 
     # Step 1: Sync EOD2
@@ -171,7 +172,7 @@ def main():
         last_line = pd.read_csv(test_file, usecols=[0]).iloc[-1, 0]
         last_date = pd.to_datetime(last_line).date()
         cutoff = date.today() - timedelta(days=3)
-        if last_date < cutoff:
+        if last_date < cutoff and not args.force:
             logger.warning("EOD2 data is stale (%s, cutoff %s) — skipping ingest/scanner, running export only", last_date, cutoff)
             export_json_to_r2()
             return

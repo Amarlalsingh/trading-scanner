@@ -93,4 +93,6 @@ jobs:
           WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
         working-directory: backend-python
         run: |
-          python scripts/daily_run.py --skip-eod2-sync
+          FORCE_FLAG=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then FORCE_FLAG="--force"; fi
+          python scripts/daily_run.py --skip-eod2-sync $FORCE_FLAG
