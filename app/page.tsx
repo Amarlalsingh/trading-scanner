@@ -191,26 +191,31 @@ function Dashboard() {
   const cdnSignals = useRef<Map<string, any[]>>(new Map())
   const cdnFundamentals = useRef<Map<string, any>>(new Map())
   const cdnLoaded = useRef(false)
+  const cdnLoading = useRef<Promise<void> | null>(null)
 
   const loadCDNData = async () => {
     if (cdnLoaded.current) return
-    try {
-      const [prices, signals, funds] = await Promise.all([
-        fetchCDN<any[]>('api/prices.json'),
-        fetchCDN<any[]>('api/signals.json'),
-        fetchCDN<any[]>('api/fundamentals.json'),
-      ])
-      for (const p of prices) cdnPrices.current.set(p.symbol, p)
-      for (const s of signals) {
-        const arr = cdnSignals.current.get(s.symbol) || []
-        arr.push(s)
-        cdnSignals.current.set(s.symbol, arr)
+    if (cdnLoading.current) return cdnLoading.current
+    cdnLoading.current = (async () => {
+      try {
+        const [prices, signals, funds] = await Promise.all([
+          fetchCDN<any[]>('api/prices.json'),
+          fetchCDN<any[]>('api/signals.json'),
+          fetchCDN<any[]>('api/fundamentals.json'),
+        ])
+        for (const p of prices) cdnPrices.current.set(p.symbol, p)
+        for (const s of signals) {
+          const arr = cdnSignals.current.get(s.symbol) || []
+          arr.push(s)
+          cdnSignals.current.set(s.symbol, arr)
+        }
+        for (const f of funds) cdnFundamentals.current.set(f.symbol, f)
+        cdnLoaded.current = true
+      } catch {
+        // CDN failed — fetchStockRows will fall back to Supabase
       }
-      for (const f of funds) cdnFundamentals.current.set(f.symbol, f)
-      cdnLoaded.current = true
-    } catch {
-      // CDN failed — fetchStockRows will fall back to Supabase
-    }
+    })()
+    return cdnLoading.current
   }
 
   useEffect(() => { loadCDNData() }, [])
