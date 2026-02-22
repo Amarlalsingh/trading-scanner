@@ -483,14 +483,16 @@ function Dashboard() {
       if (filter === 'INDICES') return true
       if (isEtf(s.symbol)) return false
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
-      if (filter === 'BUY') return s.signal === 'BUY'
-      if (filter === 'SELL') return s.signal === 'SELL'
-      if (filter === 'SURFERS') return s.is_surfer
-      // ALL = stocks with signal + fundamental filter
-      if (s.signal === null) return false
+      // Fundamental filter for non-watchlist views
       const mcapOk = s.market_cap === null || s.market_cap >= minMcapRaw
       const peOk = s.pe_ratio === null || s.pe_ratio > 0
-      return mcapOk && peOk
+      const fundOk = mcapOk && peOk
+      if (filter === 'BUY') return s.signal === 'BUY' && fundOk
+      if (filter === 'SELL') return s.signal === 'SELL' && fundOk
+      if (filter === 'SURFERS') return s.is_surfer && fundOk
+      // ALL = stocks with signal + fundamental filter
+      if (s.signal === null) return false
+      return fundOk
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
