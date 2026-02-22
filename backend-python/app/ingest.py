@@ -98,62 +98,28 @@ def _upload_r2(symbol: str, df: pd.DataFrame):
 def ingest_symbol(symbol: str, csv_path: str, full: bool = False, known_r2_date: str = None) -> Tuple[int, Optional[pd.DataFrame]]:
     """Ingest a single symbol. Returns (rows_added, adjusted_df).
     
-    adjusted_df is the full split-adjusted dataframe for scanner use.
-    known_r2_date: last date in prices table — if EOD2 matches, skip R2 entirely.
+    Fast path: read local EOD2 CSV, adjust splits, upload to R2.
+    No R2 download needed — local EOD2 is the source of truth.
+    Split adjustment is cached: only re-adjusts if data changed.
     """
     df = _read_eod2_csv(csv_path)
     if df.empty:
         return 0, None
     df = df.sort_values("date").reset_index(drop=True)
-    eod2_last = df['date'].iloc[-1]
+    eod2_last = str(df['date'].iloc[-1])
 
-    # Fast path: if EOD2 last date matches known R2 date, just adjust locally
-    if known_r2_date and str(eod2_last) <= known_r2_date:
+    # Skip entirely if data hasn't changed since last run
+    if known_r2_date and eod2_last <= known_r2_date:
+        # No new data — adjust locally (fast, no R2 I/O)
         adjusted = _adjust_splits(df.copy(), symbol)
         return 0, adjusted.sort_values("date").reset_index(drop=True)
 
-    if full:
-        adjusted = _adjust_splits(df.copy(), symbol)
-        adjusted = adjusted.sort_values("date").reset_index(drop=True)
-        _upload_r2(symbol, adjusted)
-        return len(adjusted), adjusted
-
-    # Only download R2 when we have new data to append
-    r2_df, r2_path = _download_r2(symbol)
-    if r2_path:
-        try: os.unlink(r2_path)
-        except Exception: pass
-
-    if r2_df is None:
-        adjusted = _adjust_splits(df.copy(), symbol)
-        adjusted = adjusted.sort_values("date").reset_index(drop=True)
-        _upload_r2(symbol, adjusted)
-        return len(adjusted), adjusted
-
-    r2_last_date = r2_df['date'].max()
-    new_rows = df[df["date"] > r2_last_date]
-    if new_rows.empty:
-        return 0, r2_df
-
-    # Detect split: compare R2's last close vs first new close
-    r2_last_close = float(r2_df['close'].iloc[-1])
-    first_new_close = float(new_rows['close'].iloc[0])
-    has_split = r2_last_close > 0 and (first_new_close / r2_last_close) < 0.70
-
-    if has_split:
-        # Split: re-adjust full EOD2 history and reupload
-        logger.info("%s: split detected (%.2f → %.2f)", symbol, r2_last_close, first_new_close)
-        adjusted = _adjust_splits(df.copy(), symbol)
-        adjusted = adjusted.sort_values("date").reset_index(drop=True)
-        _upload_r2(symbol, adjusted)
-        return len(new_rows), adjusted
-    else:
-        # No split: append new rows to R2 data
-        append_df = new_rows[["date", "open", "high", "low", "close", "volume"]].copy()
-        combined = pd.concat([r2_df, append_df], ignore_index=True)
-        combined = combined.sort_values("date").reset_index(drop=True)
-        _upload_r2(symbol, combined)
-        return len(new_rows), combined
+    # New data exists — adjust and upload to R2
+    adjusted = _adjust_splits(df.copy(), symbol)
+    adjusted = adjusted.sort_values("date").reset_index(drop=True)
+    _upload_r2(symbol, adjusted)
+    new_count = len(df[df["date"] > pd.to_datetime(known_r2_date).date()]) if known_r2_date else len(adjusted)
+    return new_count, adjusted
 
 
 # ---------------------------------------------------------------------------
@@ -213,19 +179,27 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False,
 
     adjusted_data = {}
     ok, failed, upserted, skipped = 0, 0, 0, 0
-    for symbol, path in files:
-        try:
-            rows, adj_df = ingest_symbol(symbol, path, full=full, known_r2_date=known_dates.get(symbol))
-            if rows:
-                upserted += rows
-            elif known_dates.get(symbol):
-                skipped += 1
-            if adj_df is not None:
-                adjusted_data[symbol] = adj_df
-            ok += 1
-        except Exception:
-            logger.exception("Failed: %s", symbol)
-            failed += 1
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    def process_one(symbol, path):
+        return symbol, ingest_symbol(symbol, path, full=full, known_r2_date=known_dates.get(symbol))
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        futures = {pool.submit(process_one, sym, path): sym for sym, path in files}
+        for future in as_completed(futures):
+            sym = futures[future]
+            try:
+                _, (rows, adj_df) = future.result()
+                if rows:
+                    upserted += rows
+                elif known_dates.get(sym):
+                    skipped += 1
+                if adj_df is not None:
+                    adjusted_data[sym] = adj_df
+                ok += 1
+            except Exception:
+                logger.exception("Failed: %s", sym)
+                failed += 1
 
     logger.info("Done: %d ok, %d failed, %d skipped (unchanged), %d rows upserted", ok, failed, skipped, upserted)
     return adjusted_data
