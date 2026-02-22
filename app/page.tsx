@@ -500,10 +500,20 @@ function Dashboard() {
 
   const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'EXIT': 5, 'BREAKOUT_WEAK': 4, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 2, 'FORMING': 1 }
 
-  const getStockRank = (s: StockRow) => Math.max(STATUS_RANK[s.status || ''] || 0, STATUS_RANK[s.surfer_status || ''] || 0)
+  const getStockRank = (s: StockRow) => {
+    // Surfers get their own tier (rank 2), patterns get theirs
+    const patRank = STATUS_RANK[s.status || ''] || 0
+    const surfRank = s.is_surfer ? 2 : 0
+    // If stock has a high-priority pattern status, that wins
+    return patRank >= 3 ? patRank : Math.max(patRank, surfRank)
+  }
   const getSection = (s: StockRow) => {
-    const rank = getStockRank(s)
-    return rank >= 4 ? 'BREAKOUT' : rank >= 3 ? 'NEAR BREAKOUT' : rank >= 2 ? 'TRENDING' : rank >= 1 ? 'FORMING' : 'OTHER'
+    const patRank = STATUS_RANK[s.status || ''] || 0
+    if (patRank >= 4) return 'BREAKOUT'
+    if (patRank >= 3) return 'NEAR BREAKOUT'
+    if (s.is_surfer) return 'SURFING'
+    if (patRank >= 1) return 'FORMING'
+    return 'OTHER'
   }
 
   const sortFn = (a: StockRow, b: StockRow) => {
