@@ -304,11 +304,20 @@ function Dashboard() {
           if (firstWl) selectSymbol(firstWl.symbol)
         }
       }
-      // If no watchlist stocks, default to ALL tab
-      if (!wlSymbols?.length) setFilter('ALL')
+      // If no watchlist stocks, default to ALL tab and load signal stocks
+      if (!wlSymbols?.length) {
+        setFilter('ALL')
+      }
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }
+
+  // Load signal stocks eagerly (not just on tab switch)
+  useEffect(() => {
+    if (!loading && !signalStocksLoaded && !signalLoading) {
+      loadSignalStocks()
+    }
+  }, [loading])
 
   const selectSymbol = useCallback((sym: string | null) => {
     setSelected(sym)
@@ -354,11 +363,7 @@ function Dashboard() {
     } catch (e) { console.error(e) }
   }
 
-  useEffect(() => {
-    if (filter !== 'WATCHLIST' && !signalStocksLoaded && !signalLoading) {
-      loadSignalStocks()
-    }
-  }, [filter])
+  // Signal stocks loaded eagerly above
 
   const loadSignalStocks = async () => {
     setSignalLoading(true)
