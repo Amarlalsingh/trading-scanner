@@ -500,15 +500,19 @@ function Dashboard() {
 
   const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'EXIT': 5, 'BREAKOUT_WEAK': 4, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 2, 'FORMING': 1 }
 
+  const getStockRank = (s: StockRow) => Math.max(STATUS_RANK[s.status || ''] || 0, STATUS_RANK[s.surfer_status || ''] || 0)
+  const getSection = (s: StockRow) => {
+    const rank = getStockRank(s)
+    return rank >= 4 ? 'BREAKOUT' : rank >= 3 ? 'NEAR BREAKOUT' : rank >= 2 ? 'TRENDING' : rank >= 1 ? 'FORMING' : 'OTHER'
+  }
+
   const sortFn = (a: StockRow, b: StockRow) => {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
     if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
     if (sortBy === 'score') return (b.score ?? -999) - (a.score ?? -999)
-    // Default 'status': status rank → surfer → confidence
-    const sa = Math.max(STATUS_RANK[a.status || ''] || 0, STATUS_RANK[a.surfer_status || ''] || 0)
-    const sb2 = Math.max(STATUS_RANK[b.status || ''] || 0, STATUS_RANK[b.surfer_status || ''] || 0)
-    if (sa !== sb2) return sb2 - sa
-    // Surfer tiebreak
+    // Default 'status': section → surfer → confidence
+    const ra = getStockRank(a), rb = getStockRank(b)
+    if (ra !== rb) return rb - ra
     if (a.is_surfer !== b.is_surfer) return a.is_surfer ? -1 : 1
     return (b.score ?? -999) - (a.score ?? -999)
   }
@@ -600,19 +604,13 @@ function Dashboard() {
             {signalLoading && <span className="ml-2 text-blue-400">loading...</span>}
           </div>
           {(() => {
-            // Section headers for ALL tab when sorted by status
             const showSections = filter === 'ALL' && sortBy === 'status'
             let lastSection = ''
             return sorted.map(s => {
-              const statusKey = s.status || s.surfer_status || (s.signal ? 'OTHER' : '')
-              const section = showSections ? (STATUS_RANK[statusKey] >= 4 ? 'BREAKOUT' : STATUS_RANK[statusKey] >= 3 ? 'NEAR BREAKOUT' : STATUS_RANK[statusKey] >= 2 ? 'TRENDING' : 'FORMING') : ''
+              const section = showSections ? getSection(s) : ''
               const showHeader = showSections && section && section !== lastSection
               if (showHeader) lastSection = section
-              const count = showSections && showHeader ? sorted.filter(x => {
-                const sk = x.status || x.surfer_status || (x.signal ? 'OTHER' : '')
-                const sec = STATUS_RANK[sk] >= 4 ? 'BREAKOUT' : STATUS_RANK[sk] >= 3 ? 'NEAR BREAKOUT' : STATUS_RANK[sk] >= 2 ? 'TRENDING' : 'FORMING'
-                return sec === section
-              }).length : 0
+              const count = showHeader ? sorted.filter(x => getSection(x) === section).length : 0
               return (
                 <div key={s.symbol}>
                   {showHeader && (
