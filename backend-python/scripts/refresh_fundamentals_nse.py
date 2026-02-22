@@ -74,7 +74,7 @@ def fetch_nse_quote(session, symbol):
                 ti = r2.json().get("marketDeptOrderBook", {}).get("tradeInfo", {})
                 mkt_cap = ti.get("totalMarketCap")
                 if mkt_cap:
-                    mkt_cap = round(float(mkt_cap) * 1e5)  # Cr to actual value
+                    mkt_cap = round(float(mkt_cap) * 1e7)  # Cr to rupees
         except Exception:
             pass
 
