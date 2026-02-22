@@ -548,7 +548,7 @@ function Dashboard() {
       {/* Stock list panel — order-2 puts it on the right on desktop */}
       <div
         style={{ width: sidebarW }}
-        className={`${panelOpen ? 'translate-x-0' : 'translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[52px] right-0 z-40 w-[85vw] md:w-auto flex-shrink-0 border-l border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900 order-2`}
+        className={`${panelOpen ? 'translate-x-0' : 'translate-x-full'} md:translate-x-0 transition-transform duration-200 fixed md:static inset-y-[48px] right-0 z-40 w-[85vw] md:w-auto flex-shrink-0 border-l border-[var(--border)] flex flex-col bg-[var(--bg)] order-2`}
       >
         {/* Resize handle — now on left side */}
         <div
@@ -556,9 +556,8 @@ function Dashboard() {
           className="hidden md:block absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 z-50"
         />
         {/* Filters */}
-        <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-2">
+        <div className="p-3 border-b border-[var(--border)] space-y-2">
           <SymbolSearch value={search} onChange={setSearch} onAdd={async (sym) => {
-            // Add to watchlist + load into stocks list
             await watchlist.toggle(sym)
             if (!stocks.find(s => s.symbol === sym)) {
               const rows = await fetchStockRows([sym])
@@ -566,24 +565,30 @@ function Dashboard() {
             }
             selectSymbol(sym)
           }} />
-          <div className="flex gap-2">
-            <select value={filter} onChange={e => setFilter(e.target.value as any)}
-              className="flex-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1 text-xs text-gray-700 dark:text-gray-300 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500">
-              <option value="WATCHLIST">★ Watchlist</option>
-              <option value="INDICES">📊 Indices</option>
-              <option value="ALL">All</option>
-              <option value="BUY">Bullish</option>
-              <option value="SELL">Bearish</option>
-              <option value="SURFERS">🏄 Surfers</option>
-            </select>
-          </div>
-          <div className="flex gap-1">
+          <select value={filter} onChange={e => setFilter(e.target.value as any)}
+            className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-accent/50">
+            <option value="WATCHLIST">★ Watchlist</option>
+            <option value="ALL">All</option>
+            <option value="BUY">Bullish</option>
+            <option value="SELL">Bearish</option>
+            <option value="SURFERS">Surfers</option>
+            <option value="INDICES">Indices</option>
+          </select>
+          <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
             {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
               <button key={k} onClick={() => setSortBy(k as any)}
-                className={`flex-1 text-[10px] py-0.5 rounded transition ${sortBy === k ? 'bg-gray-700 text-white' : 'text-gray-400 dark:text-gray-600 hover:text-gray-400'}`}>
+                className={`flex-1 text-[10px] py-1 rounded-md font-medium transition ${
+                  sortBy === k ? 'bg-[var(--surface-light)] text-[var(--text)] shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}>
                 {label}
               </button>
             ))}
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+            <span>{sorted.length} stocks</span>
+            {filter !== 'WATCHLIST' && filter !== 'INDICES' && prefs.minMcap > 0 && (
+              <span>≥{prefs.minMcap.toLocaleString()} Cr</span>
+            )}
           </div>
         </div>
 
