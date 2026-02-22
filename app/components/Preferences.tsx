@@ -40,12 +40,39 @@ export function SetupPopup() {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 w-[340px] shadow-2xl">
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 w-[380px] shadow-2xl">
         <h2 className="text-base font-semibold mb-1">Welcome to Scanr</h2>
-        <p className="text-xs text-[var(--text-muted)] mb-5">Set your preferences. You can change these anytime from your profile.</p>
+        <p className="text-xs text-[var(--text-muted)] mb-4">Your NSE pattern detection & market analysis tool.</p>
 
+        {/* Feature overview */}
+        <div className="space-y-2 mb-5">
+          <div className="flex gap-3 items-start p-2.5 rounded-xl bg-[var(--surface-light)]/50">
+            <span className="text-sm mt-0.5">📊</span>
+            <div>
+              <div className="text-xs font-medium">Scan</div>
+              <div className="text-[10px] text-[var(--text-muted)]">Chart patterns, EMA surfers, 52W breakouts with technical scores</div>
+            </div>
+          </div>
+          <div className="flex gap-3 items-start p-2.5 rounded-xl bg-[var(--surface-light)]/50">
+            <span className="text-sm mt-0.5">💪</span>
+            <div>
+              <div className="text-xs font-medium">Market</div>
+              <div className="text-[10px] text-[var(--text-muted)]">Relative strength, sector rotation, market breadth & health</div>
+            </div>
+          </div>
+          <div className="flex gap-3 items-start p-2.5 rounded-xl bg-[var(--surface-light)]/50">
+            <span className="text-sm mt-0.5">📅</span>
+            <div>
+              <div className="text-xs font-medium">Results</div>
+              <div className="text-[10px] text-[var(--text-muted)]">Upcoming earnings dates for watchlist stocks</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Market cap preference */}
         <div className="mb-5">
-          <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2 block">Min Market Cap</label>
+          <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1 block">Min Market Cap</label>
+          <p className="text-[10px] text-[var(--text-muted)] mb-2 opacity-60">Filter out small/micro caps. Change anytime from your profile.</p>
           <div className="grid grid-cols-2 gap-1.5">
             {MCAP_OPTIONS.map(opt => (
               <button key={opt.value} onClick={() => setMcap(opt.value)}
