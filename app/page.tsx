@@ -165,7 +165,7 @@ function Dashboard() {
   const [activeSignals, setActiveSignals] = useState<Set<number>>(new Set())
   const [confTip, setConfTip] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS' | 'INDICES'>('WATCHLIST')
+  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
   const [search, setSearch] = useState('')
   const [panelOpen, setPanelOpen] = useState(true)
@@ -490,16 +490,11 @@ function Dashboard() {
       if (filter === 'INDICES') return true
       if (isEtf(s.symbol)) return false
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
-      // Fundamental filter for non-watchlist views
+      // ALL = stocks with signal + fundamental filter
       const mcapOk = minMcapRaw === 0 || (s.market_cap != null && s.market_cap >= minMcapRaw)
       const peOk = s.pe_ratio === null || s.pe_ratio > 0
-      const fundOk = mcapOk && peOk
-      if (filter === 'BUY') return s.signal === 'BUY' && fundOk
-      if (filter === 'SELL') return s.signal === 'SELL' && fundOk
-      if (filter === 'SURFERS') return s.is_surfer && fundOk
-      // ALL = stocks with signal + fundamental filter
       if (s.signal === null) return false
-      return fundOk
+      return mcapOk && peOk
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
@@ -575,10 +570,7 @@ function Dashboard() {
           <select value={filter} onChange={e => setFilter(e.target.value as any)}
             className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-accent/50">
             <option value="WATCHLIST">★ Watchlist</option>
-            <option value="ALL">All</option>
-            <option value="BUY">Bullish</option>
-            <option value="SELL">Bearish</option>
-            <option value="SURFERS">Surfers</option>
+            <option value="ALL">All Patterns</option>
             <option value="INDICES">Indices</option>
           </select>
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
@@ -607,10 +599,33 @@ function Dashboard() {
             {filter === 'WATCHLIST' ? '★ Watchlist' : filter} ({sorted.length})
             {signalLoading && <span className="ml-2 text-blue-400">loading...</span>}
           </div>
-          {sorted.map(s => (
-            <StockListItem key={s.symbol} stock={s} selected={selected === s.symbol}
-              onSelect={(sym) => { selectSymbol(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle} />
-          ))}
+          {(() => {
+            // Section headers for ALL tab when sorted by status
+            const showSections = filter === 'ALL' && sortBy === 'status'
+            let lastSection = ''
+            return sorted.map(s => {
+              const statusKey = s.status || s.surfer_status || (s.signal ? 'OTHER' : '')
+              const section = showSections ? (STATUS_RANK[statusKey] >= 4 ? 'BREAKOUT' : STATUS_RANK[statusKey] >= 3 ? 'NEAR BREAKOUT' : STATUS_RANK[statusKey] >= 2 ? 'TRENDING' : 'FORMING') : ''
+              const showHeader = showSections && section && section !== lastSection
+              if (showHeader) lastSection = section
+              const count = showSections && showHeader ? sorted.filter(x => {
+                const sk = x.status || x.surfer_status || (x.signal ? 'OTHER' : '')
+                const sec = STATUS_RANK[sk] >= 4 ? 'BREAKOUT' : STATUS_RANK[sk] >= 3 ? 'NEAR BREAKOUT' : STATUS_RANK[sk] >= 2 ? 'TRENDING' : 'FORMING'
+                return sec === section
+              }).length : 0
+              return (
+                <div key={s.symbol}>
+                  {showHeader && (
+                    <div className="sticky top-0 z-10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] bg-[var(--bg)]/95 backdrop-blur-sm border-b border-[var(--border)]">
+                      {section} <span className="opacity-50">({count})</span>
+                    </div>
+                  )}
+                  <StockListItem stock={s} selected={selected === s.symbol}
+                    onSelect={(sym) => { selectSymbol(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle} />
+                </div>
+              )
+            })
+          })()}
           {sorted.length === 0 && (
             <div className="text-center py-8 text-gray-400 dark:text-gray-600 text-sm">
               {filter === 'WATCHLIST' ? 'No stocks in watchlist — star some stocks first' : 'No stocks match filters'}
