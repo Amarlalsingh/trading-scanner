@@ -718,8 +718,8 @@ function Dashboard() {
                       {activeSignals.has(i) && (
                         <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                           {sig.buy_price && <div><span className="text-gray-500">Price</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
-                          {sig.target_price && <div><span className="text-gray-500">Upside</span><br/><span className="font-mono text-bull">₹{sig.target_price}</span></div>}
-                          {sig.stop_loss && <div><span className="text-gray-500">Risk</span><br/><span className="font-mono text-bear">₹{sig.stop_loss}</span></div>}
+                          {sig.target_price && <div><span className="text-gray-500">{sig.signal_type === 'BUY' ? 'Upside' : 'Downside'}</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}`}>₹{sig.target_price}</span></div>}
+                          {sig.stop_loss && <div><span className="text-gray-500">Risk</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
                           {sig.confidence != null && <div><span className="text-gray-500">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
                           <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
