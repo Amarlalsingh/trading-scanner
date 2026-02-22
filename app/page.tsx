@@ -484,7 +484,7 @@ function Dashboard() {
       if (isEtf(s.symbol)) return false
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
       // Fundamental filter for non-watchlist views
-      const mcapOk = s.market_cap === null || s.market_cap >= minMcapRaw
+      const mcapOk = minMcapRaw === 0 || (s.market_cap != null && s.market_cap >= minMcapRaw)
       const peOk = s.pe_ratio === null || s.pe_ratio > 0
       const fundOk = mcapOk && peOk
       if (filter === 'BUY') return s.signal === 'BUY' && fundOk
