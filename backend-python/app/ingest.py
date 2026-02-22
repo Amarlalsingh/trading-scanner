@@ -95,38 +95,45 @@ def _upload_r2(symbol: str, df: pd.DataFrame):
         logger.exception("R2 upload failed: %s", symbol)
 
 
-def ingest_symbol(symbol: str, csv_path: str, full: bool = False) -> Tuple[int, Optional[pd.DataFrame]]:
+def ingest_symbol(symbol: str, csv_path: str, full: bool = False, known_r2_date: str = None) -> Tuple[int, Optional[pd.DataFrame]]:
     """Ingest a single symbol. Returns (rows_added, adjusted_df).
     
     adjusted_df is the full split-adjusted dataframe for scanner use.
+    known_r2_date: last date in prices table — if EOD2 matches, skip R2 entirely.
     """
     df = _read_eod2_csv(csv_path)
     if df.empty:
         return 0, None
     df = df.sort_values("date").reset_index(drop=True)
+    eod2_last = df['date'].iloc[-1]
 
-    # Download existing R2 file to get true cutoff
-    r2_df, r2_path = _download_r2(symbol)
-    if r2_path:
-        try:
-            os.unlink(r2_path)
-        except Exception:
-            pass
+    # Fast path: if EOD2 last date matches known R2 date, just adjust locally
+    if known_r2_date and str(eod2_last) <= known_r2_date:
+        adjusted = _adjust_splits(df.copy(), symbol)
+        return 0, adjusted.sort_values("date").reset_index(drop=True)
 
-    if full or r2_df is None:
-        # First time or full backfill: adjust entire history, upload
+    if full:
         adjusted = _adjust_splits(df.copy(), symbol)
         adjusted = adjusted.sort_values("date").reset_index(drop=True)
         _upload_r2(symbol, adjusted)
         return len(adjusted), adjusted
 
-    # Get last date in R2 (true cutoff)
-    r2_last_date = r2_df['date'].max()
+    # Only download R2 when we have new data to append
+    r2_df, r2_path = _download_r2(symbol)
+    if r2_path:
+        try: os.unlink(r2_path)
+        except Exception: pass
 
-    # New rows from EOD2 that aren't in R2 yet
+    if r2_df is None:
+        adjusted = _adjust_splits(df.copy(), symbol)
+        adjusted = adjusted.sort_values("date").reset_index(drop=True)
+        _upload_r2(symbol, adjusted)
+        return len(adjusted), adjusted
+
+    r2_last_date = r2_df['date'].max()
     new_rows = df[df["date"] > r2_last_date]
     if new_rows.empty:
-        return 0, r2_df  # R2 is already up to date, return it for scanner
+        return 0, r2_df
 
     # Detect split: compare R2's last close vs first new close
     r2_last_close = float(r2_df['close'].iloc[-1])
@@ -208,25 +215,11 @@ def ingest_daily_data(symbols: Optional[List[str]] = None, full: bool = False,
     ok, failed, upserted, skipped = 0, 0, 0, 0
     for symbol, path in files:
         try:
-            # Quick check: if EOD2 file's last date matches prices table, skip R2 entirely
-            if not full and symbol in known_dates:
-                try:
-                    last_line = pd.read_csv(path, usecols=[0]).iloc[-1, 0]
-                    eod2_last = str(pd.to_datetime(last_line).date())
-                    if eod2_last <= known_dates[symbol]:
-                        # Data hasn't changed — just read and adjust locally, skip R2
-                        df = _read_eod2_csv(path)
-                        if not df.empty:
-                            adjusted_data[symbol] = _adjust_splits(df.sort_values('date').reset_index(drop=True), symbol)
-                        skipped += 1
-                        ok += 1
-                        continue
-                except Exception:
-                    pass  # Fall through to normal ingest
-
-            rows, adj_df = ingest_symbol(symbol, path, full=full)
+            rows, adj_df = ingest_symbol(symbol, path, full=full, known_r2_date=known_dates.get(symbol))
             if rows:
                 upserted += rows
+            elif known_dates.get(symbol):
+                skipped += 1
             if adj_df is not None:
                 adjusted_data[symbol] = adj_df
             ok += 1
