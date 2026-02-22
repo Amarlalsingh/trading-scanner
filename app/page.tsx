@@ -166,7 +166,7 @@ function Dashboard() {
   const [confTip, setConfTip] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'BUY' | 'SELL' | 'SURFERS' | 'INDICES'>('WATCHLIST')
-  const [sortBy, setSortBy] = useState<'score' | 'change_pct' | 'symbol'>('score')
+  const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
   const [search, setSearch] = useState('')
   const [panelOpen, setPanelOpen] = useState(true)
   const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
@@ -496,13 +496,18 @@ function Dashboard() {
     })
     .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'EXIT': 5, 'BREAKOUT_WEAK': 4, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 2, 'FORMING': 1 }
+
   const sortFn = (a: StockRow, b: StockRow) => {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
     if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
-    // Default: urgency → fundamental score → confidence
-    if (a.urgency !== b.urgency) return b.urgency - a.urgency
-    const fa = a.fundamental_score ?? 0, fb = b.fundamental_score ?? 0
-    if (fa !== fb) return fb - fa
+    if (sortBy === 'score') return (b.score ?? -999) - (a.score ?? -999)
+    // Default 'status': status rank → surfer → confidence
+    const sa = Math.max(STATUS_RANK[a.status || ''] || 0, STATUS_RANK[a.surfer_status || ''] || 0)
+    const sb2 = Math.max(STATUS_RANK[b.status || ''] || 0, STATUS_RANK[b.surfer_status || ''] || 0)
+    if (sa !== sb2) return sb2 - sa
+    // Surfer tiebreak
+    if (a.is_surfer !== b.is_surfer) return a.is_surfer ? -1 : 1
     return (b.score ?? -999) - (a.score ?? -999)
   }
 
@@ -573,7 +578,7 @@ function Dashboard() {
             </select>
           </div>
           <div className="flex gap-1">
-            {([['score', 'Urgency'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
+            {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
               <button key={k} onClick={() => setSortBy(k as any)}
                 className={`flex-1 text-[10px] py-0.5 rounded transition ${sortBy === k ? 'bg-gray-700 text-white' : 'text-gray-400 dark:text-gray-600 hover:text-gray-400'}`}>
                 {label}
