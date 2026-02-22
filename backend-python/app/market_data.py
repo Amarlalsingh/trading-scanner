@@ -200,14 +200,16 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
     from .supabase_client import get_supabase_client
     sb = get_supabase_client()
 
-    # Nifty 50 change
-    nifty_change = 0
+    # Get Nifty 50 change for each period
+    nifty_changes = {}
     try:
-        r = sb.table('indices').select('date,close').eq('name', 'Nifty 50').order('date', desc=True).limit(period_days + 5).execute()
+        r = sb.table('indices').select('date,close').eq('name', 'Nifty 50').order('date', desc=True).limit(260).execute()
         if r.data and len(r.data) >= 2:
             n_now = float(r.data[0]['close'])
-            n_old = float(r.data[-1]['close'])
-            nifty_change = (n_now - n_old) / n_old * 100
+            for p, label in [(5, '1w'), (20, '1m'), (60, '3m'), (120, '6m'), (252, '1y')]:
+                if len(r.data) > p:
+                    n_old = float(r.data[min(p, len(r.data)-1)]['close'])
+                    nifty_changes[label] = (n_now - n_old) / n_old * 100
     except Exception:
         pass
 
@@ -221,28 +223,33 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
         pass
 
     results = []
+    RS_PERIODS = [(5, '1w'), (20, '1m'), (60, '3m'), (120, '6m'), (252, '1y')]
+
     for symbol, df in adjusted_data.items():
         df = df.sort_values('date')
-        if len(df) < period_days:
+        if len(df) < 20:
             continue
         try:
             current = float(df['close'].iloc[-1])
-            old = float(df['close'].iloc[-period_days])
-            stock_change = (current - old) / old * 100
-            rs = stock_change - nifty_change
 
             changes = {}
-            for p, label in [(5, '1w'), (20, '1m'), (60, '3m')]:
+            rs_by_period = {}
+            for p, label in RS_PERIODS:
                 if len(df) >= p:
-                    c = (current - float(df['close'].iloc[-p])) / float(df['close'].iloc[-p]) * 100
-                    changes[label] = round(c, 1)
+                    old = float(df['close'].iloc[-p])
+                    stock_chg = (current - old) / old * 100
+                    changes[label] = round(stock_chg, 1)
+                    nifty_chg = nifty_changes.get(label, 0)
+                    rs_by_period[label] = round(stock_chg - nifty_chg, 1)
+
+            # Default RS = 3m (or longest available)
+            rs = rs_by_period.get('3m', rs_by_period.get('1m', rs_by_period.get('1w', 0)))
 
             results.append({
                 'symbol': symbol,
                 'price': round(current, 1),
-                'rs': round(rs, 1),
-                'stock_change': round(stock_change, 1),
-                'nifty_change': round(nifty_change, 1),
+                'rs': rs,
+                'rs_periods': rs_by_period,
                 'changes': changes,
                 'sector': sectors.get(symbol, ''),
                 'mcap': mcaps.get(symbol),

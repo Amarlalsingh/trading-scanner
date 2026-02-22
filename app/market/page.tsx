@@ -7,7 +7,7 @@ import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
-interface StockRS { symbol: string; price: number; rs: number; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number }; sector?: string; mcap?: number }
+interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number; '6m'?: number; '1y'?: number }; sector?: string; mcap?: number }
 interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; new_52w_highs: number; new_52w_lows: number; date?: string }
 interface StockPreview { symbol: string; price?: number; change_pct?: number; signals: any[]; confirmations?: any; stage2_weeks?: number; stage2_since?: string; fundamentals?: any; sr_levels?: any[] }
 
@@ -61,6 +61,7 @@ export default function Market() {
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
   const [rsFilter, setRsFilter] = useState<StrengthFilter>('watchlist')
+  const [rsPeriod, setRsPeriod] = useState<string>('3m')
   const [minMcap, setMinMcap] = useState<number>(0)
   const [mobileTab, setMobileTab] = useState<'overview' | 'stocks'>('overview')
   const [preview, setPreview] = useState<StockPreview | null>(null)
@@ -142,7 +143,10 @@ export default function Market() {
     : rsFilter === 'all' ? topRS
     : (sectorRS[rsFilter] || [])
   ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 10)
-  const maxRS = Math.max(...filteredRS.map(s => Math.abs(s.rs)), 1)
+  // Sort by selected period RS
+  filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
+  const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs
+  const maxRS = Math.max(...filteredRS.map(s => Math.abs(getRS(s))), 1)
   const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter
   const hasSectorRS = rsSectors.length > 0
 
@@ -324,9 +328,16 @@ export default function Market() {
     <div>
       <div className="flex items-center gap-2 mb-3">
         <span className="text-sm font-semibold">{filterLabel}</span>
-        <span className="text-[10px] text-[var(--text-muted)]">{filteredRS.length} stocks</span>
+        <span className="text-[10px] text-[var(--text-muted)]">{filteredRS.length}</span>
         <div className="flex-1" />
-        <span className="text-[9px] text-[var(--text-muted)] opacity-50">RS = vs Nifty 60d</span>
+        <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
+          {['1w','1m','3m','6m','1y'].map(p => (
+            <button key={p} onClick={() => setRsPeriod(p)}
+              className={`px-1.5 py-0.5 rounded-md text-[9px] font-medium transition ${
+                rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
+              }`}>{p.toUpperCase()}</button>
+          ))}
+        </div>
       </div>
       {filteredRS.length === 0 ? (
         <div className="text-center py-16">
@@ -361,12 +372,12 @@ export default function Market() {
                   })}
                   <div className="text-right w-[45px]">
                     <div className="text-[8px] text-[var(--text-muted)]">RS</div>
-                    <div className={`text-sm font-mono font-semibold tabular-nums ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>{s.rs}</div>
+                    <div className={`text-sm font-mono font-semibold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
                   </div>
                 </div>
                 <div className="mt-2 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                  <div className={`h-full rounded-full transition-all duration-500 ${s.rs >= 0 ? 'bg-bull/30' : 'bg-bear/30'}`}
-                    style={{ width: `${Math.min(Math.abs(s.rs) / maxRS * 100, 100)}%` }} />
+                  <div className={`h-full rounded-full transition-all duration-500 ${getRS(s) >= 0 ? 'bg-bull/30' : 'bg-bear/30'}`}
+                    style={{ width: `${Math.min(Math.abs(getRS(s)) / maxRS * 100, 100)}%` }} />
                 </div>
               </button>
             )
