@@ -125,15 +125,15 @@ function SymbolSearch({ value, onChange, onAdd }: { value: string; onChange: (v:
     <div ref={ref} className="relative">
       <input value={value} onChange={e => search(e.target.value)} onFocus={() => setFocused(true)}
         placeholder="Search & add symbol..."
-        className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-sm placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500" />
+        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-sm placeholder-[var(--text-muted)] focus:outline-none focus:border-accent/50" />
       {focused && suggestions.length > 0 && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded shadow-lg z-50 max-h-48 overflow-y-auto">
+        <div className="absolute top-full left-0 right-0 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto">
           {suggestions.map(sym => (
             <button key={sym} onClick={() => { onAdd(sym); onChange(''); setSuggestions([]); setFocused(false) }}
-              className="w-full text-left px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2">
+              className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--surface-light)] transition flex items-center gap-2">
               <StarOutline className="w-3 h-3 text-yellow-500/50" />
               <span className="font-medium">{sym}</span>
-              <span className="text-[10px] text-gray-500 ml-auto">+ Add</span>
+              <span className="text-[10px] text-[var(--text-muted)] ml-auto">+ Add</span>
             </button>
           ))}
         </div>
@@ -700,11 +700,11 @@ function Dashboard() {
                         next.has(i) ? next.delete(i) : next.add(i)
                         return next
                       })}
-                        className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
+                        className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 text-sm">
                         <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                           sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
                         }`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-                        <span className="text-gray-300 font-medium">{sig.pattern}</span>
+                        <span className="text-[var(--text-muted)] font-medium">{sig.pattern}</span>
                         {sig.drawing?.status && (
                           <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                             sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
@@ -717,19 +717,19 @@ function Dashboard() {
                           const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-blue-500/20 text-blue-400' : 'bg-yellow-500/20 text-yellow-400'
                           return <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${color}`}>S2 · {w}w</span>
                         })()}
-                        {sig.risk_reward && <span className="text-gray-500 text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
-                        <span className={`text-gray-600 text-xs transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
+                        {sig.risk_reward && <span className="text-[var(--text-muted)] text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
+                        <span className={`text-[var(--text-muted)] text-xs transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
                       </div>
                       {activeSignals.has(i) && (
-                        <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                          {sig.buy_price && <div><span className="text-gray-500">Price</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
-                          {sig.target_price && <div><span className="text-gray-500">{sig.signal_type === 'BUY' ? 'Upside' : 'Downside'}</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}`}>₹{sig.target_price}</span></div>}
-                          {sig.stop_loss && <div><span className="text-gray-500">Risk</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
-                          {sig.drawing?.distance_pct != null && <div><span className="text-gray-500">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
-                          {sig.confidence != null && <div><span className="text-gray-500">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-gray-500 hover:text-gray-300 text-[10px]">ⓘ</button>}</div>}
-                          <div><span className="text-gray-500">Detected</span><br/><span>{sig.detected_on}</span></div>
-                          {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-gray-500">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
-                          {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-[10px] text-gray-400 bg-gray-100 dark:bg-gray-700/30 rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
+                        <div className="px-4 py-2 bg-[var(--surface-light)]/50 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                          {sig.buy_price && <div><span className="text-[var(--text-muted)]">Price</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
+                          {sig.target_price && <div><span className="text-[var(--text-muted)]">{sig.signal_type === 'BUY' ? 'Upside' : 'Downside'}</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}`}>₹{sig.target_price}</span></div>}
+                          {sig.stop_loss && <div><span className="text-[var(--text-muted)]">Risk</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
+                          {sig.drawing?.distance_pct != null && <div><span className="text-[var(--text-muted)]">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
+                          {sig.confidence != null && <div><span className="text-[var(--text-muted)]">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-[var(--text-muted)] hover:text-[var(--text)] text-[10px]">ⓘ</button>}</div>}
+                          <div><span className="text-[var(--text-muted)]">Detected</span><br/><span>{sig.detected_on}</span></div>
+                          {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-[var(--text-muted)]">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
+                          {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-[10px] text-[var(--text-muted)] bg-[var(--surface-light)] rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
                         </div>
                       )}
                     </div>
@@ -784,33 +784,33 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
       data-symbol={stock.symbol}
       onClick={() => onSelect(stock.symbol)}
       className={`flex items-center gap-2 px-3 py-2.5 cursor-pointer border-l-2 transition ${
-        selected ? 'bg-gray-100 dark:bg-gray-800/80 border-blue-500' : 'border-transparent hover:bg-gray-100 dark:bg-gray-800/40'
+        selected ? 'bg-[var(--surface-light)] border-accent' : 'border-transparent hover:bg-[var(--surface-light)]/50'
       }`}
     >
       <button onClick={e => { e.stopPropagation(); onToggleWatch(stock.symbol) }}
-        className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
+        className="text-yellow-500/30 hover:text-yellow-500 transition flex-shrink-0">
         {watched ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
       </button>
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm truncate">{stock.symbol}</span>
+          <span className="font-medium text-sm truncate">{stock.symbol}</span>
           {stock.signal && (
             <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
               stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'
             }`} />
           )}
         </div>
-        <div className="flex items-center gap-2 text-xs text-gray-500">
+        <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
           {stock.price && <span className="font-mono">₹{stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>}
           {stock.change_pct !== null && (
-            <span className={stock.change_pct >= 0 ? 'text-bull/70' : 'text-bear/70'}>
+            <span className={stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}>
               {stock.change_pct.toFixed(1)}%
             </span>
           )}
           {stock.fundamental_score != null && stock.fundamental_score > 0 && (
             <span className={`text-[9px] font-bold ${
-              stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-gray-500'
+              stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
             }`}>F{stock.fundamental_score}</span>
           )}
         </div>
@@ -819,20 +819,19 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
       {(stock.status || stock.surfer_status) && (
         <div className="flex flex-col gap-0.5 flex-shrink-0 items-end">
           {stock.status && (
-            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-              stock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
-              stock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
-              stock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-500/20 text-yellow-400' :
-              'bg-gray-700/50 text-gray-500'
+            <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
+              stock.status === 'BREAKOUT' ? 'bg-bull/15 text-bull' :
+              stock.status === 'NEAR_BREAKOUT' || stock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-400/15 text-yellow-400' :
+              'bg-[var(--surface-light)] text-[var(--text-muted)]'
             }`}>{stock.status.replace(/_/g, ' ')}</span>
           )}
           {stock.surfer_status && (
-            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-              stock.surfer_status === 'ENTRY' ? 'bg-bull/20 text-bull' :
-              stock.surfer_status === 'EXIT' ? 'bg-bear/20 text-bear' :
-              stock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-500/20 text-yellow-400' :
-              'bg-blue-500/20 text-blue-400'
-            }`}>{stock.surfer_status === 'SURFING' ? '↗' : stock.surfer_status}</span>
+            <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
+              stock.surfer_status === 'ENTRY' ? 'bg-bull/15 text-bull' :
+              stock.surfer_status === 'EXIT' ? 'bg-bear/15 text-bear' :
+              stock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-400/15 text-yellow-400' :
+              'bg-accent/10 text-accent'
+            }`}>{stock.surfer_status === 'SURFING' ? '↗' : stock.surfer_status.replace(/_/g, ' ')}</span>
           )}
         </div>
       )}
