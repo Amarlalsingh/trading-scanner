@@ -13,8 +13,30 @@ const MCAP_OPTIONS = [
 export function SetupPopup() {
   const { prefs, update, showSetup, dismissSetup } = usePrefs()
   const [mcap, setMcap] = useState(prefs.minMcap)
+  const [step, setStep] = useState<'disclaimer' | 'prefs'>('disclaimer')
 
   if (!showSetup) return null
+
+  if (step === 'disclaimer') {
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 w-[380px] shadow-2xl">
+          <h2 className="text-base font-semibold mb-2">Important Disclaimer</h2>
+          <div className="text-xs text-[var(--text-muted)] space-y-2 mb-5">
+            <p>This tool detects chart patterns and technical indicators for <span className="text-[var(--text)]">educational and informational purposes only</span>.</p>
+            <p>• We are <span className="text-[var(--text)]">not registered</span> with SEBI as a Research Analyst or Investment Adviser.</p>
+            <p>• Nothing on this platform constitutes a buy, sell, or hold recommendation.</p>
+            <p>• Past patterns do not guarantee future results. Markets involve risk of loss.</p>
+            <p>• Always consult a qualified, SEBI-registered financial advisor before making investment decisions.</p>
+          </div>
+          <button onClick={() => setStep('prefs')}
+            className="w-full py-2 rounded-lg bg-accent/15 text-accent text-sm font-medium hover:bg-accent/25 transition">
+            I Understand
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">

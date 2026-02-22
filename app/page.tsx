@@ -304,6 +304,8 @@ function Dashboard() {
           if (firstWl) selectSymbol(firstWl.symbol)
         }
       }
+      // If no watchlist stocks, default to ALL tab
+      if (!wlSymbols?.length) setFilter('ALL')
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }
@@ -586,9 +588,11 @@ function Dashboard() {
           </div>
           <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
             <span>{sorted.length} stocks</span>
-            {filter !== 'WATCHLIST' && filter !== 'INDICES' && prefs.minMcap > 0 && (
-              <span>≥{prefs.minMcap.toLocaleString()} Cr</span>
-            )}
+            <div className="flex gap-2">
+              {filter !== 'WATCHLIST' && filter !== 'INDICES' && prefs.minMcap > 0 && (
+                <span>≥{prefs.minMcap.toLocaleString()} Cr</span>
+              )}
+            </div>
           </div>
         </div>
 

@@ -36,8 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </div>
             </nav>
             <SetupPopup />
-            <div className="text-[9px] text-[var(--text-muted)] opacity-30 text-center py-1 border-t border-[var(--border)] fixed bottom-0 left-0 right-0 bg-[var(--bg)]/90 backdrop-blur z-40">
-              For informational purposes only. Not SEBI-registered. Not investment advice. Consult a qualified advisor before trading.
+            <div className="text-[8px] text-[var(--text-muted)] opacity-25 text-center py-0.5 border-t border-[var(--border)] fixed bottom-0 left-0 right-0 bg-[var(--bg)]/90 backdrop-blur z-40">
+              Not SEBI-registered. For informational purposes only. Not investment advice.
             </div>
             <script dangerouslySetInnerHTML={{ __html: `
               fetch('https://trading-scanner-api.onrender.com/').catch(()=>{});
