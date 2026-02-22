@@ -91,16 +91,18 @@ def export_json_to_r2():
     def fetch_all(table: str, select: str = '*', order: str = None):
         """Paginate through all rows — Supabase limits to 1000 per request."""
         all_rows = []
+        PAGE = 500
         offset = 0
         while True:
-            q = sb.table(table).select(select).range(offset, offset + 999)
+            q = sb.table(table).select(select).range(offset, offset + PAGE - 1)
             if order:
                 q = q.order(order)
             r = q.execute()
-            all_rows.extend(r.data or [])
-            if not r.data or len(r.data) < 1000:
+            batch = r.data or []
+            all_rows.extend(batch)
+            if len(batch) < PAGE:
                 break
-            offset += 1000
+            offset += PAGE
         return all_rows
 
     def upload_json(key: str, data):
