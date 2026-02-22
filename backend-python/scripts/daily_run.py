@@ -110,7 +110,7 @@ def export_json_to_r2():
             json.dump(data, f, default=str)
             f.flush()
             client.upload_file(f.name, BUCKET, key,
-                ExtraArgs={'ContentType': 'application/json', 'CacheControl': 'public, max-age=86400'})
+                ExtraArgs={'ContentType': 'application/json', 'CacheControl': 'public, max-age=300'})
             os.unlink(f.name)
 
     try:
@@ -145,6 +145,11 @@ def export_json_to_r2():
         sr_data = {row['sector'].replace('_sr_', ''): row['data'] for row in sr_rows}
         upload_json('api/sr.json', sr_data)
         logger.info("R2 JSON: sr.json (%d symbols)", len(sr_data))
+
+        # Bust cache version so frontend fetches fresh JSONs
+        from app.r2_storage import upload_cache_version
+        upload_cache_version()
+        logger.info("Cache version updated")
 
     except Exception:
         logger.exception("JSON export to R2 failed")
