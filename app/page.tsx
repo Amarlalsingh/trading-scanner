@@ -578,25 +578,38 @@ function Dashboard() {
           onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
           className="hidden md:block absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 z-50"
         />
-        {/* Compact toolbar */}
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--border)]">
-          <select value={filter} onChange={e => setFilter(e.target.value as any)}
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-md px-2 py-1 text-[11px] text-[var(--text)] focus:outline-none min-w-0">
-            <option value="WATCHLIST">★ Watchlist</option>
-            <option value="ALL">All Patterns</option>
-            <option value="INDICES">Indices</option>
-          </select>
-          <select value={sortBy} onChange={e => setSortBy(e.target.value as any)}
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-md px-2 py-1 text-[11px] text-[var(--text)] focus:outline-none min-w-0">
-            <option value="status">Status</option>
-            <option value="score">Score</option>
-            <option value="change_pct">Change</option>
-            <option value="symbol">A-Z</option>
-          </select>
-          <span className="text-[10px] text-[var(--text-muted)] ml-auto">{sorted.length}</span>
+        {/* Toolbar */}
+        <div className="flex items-center gap-1 px-2 py-1.5 border-b border-[var(--border)]">
+          {/* Filter pills */}
+          <div className="flex bg-[var(--surface)] rounded-lg p-0.5 flex-1 min-w-0">
+            {([['WATCHLIST', '★'], ['ALL', 'All'], ['INDICES', 'Idx']] as const).map(([k, label]) => (
+              <button key={k} onClick={() => setFilter(k as any)}
+                className={`flex-1 text-[10px] py-1 rounded-md font-medium transition-all ${
+                  filter === k ? 'bg-[var(--bg)] text-[var(--text)] shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}>{label}</button>
+            ))}
+          </div>
+          {/* Sort button */}
+          <div className="relative group">
+            <button className="w-6 h-6 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition"
+              title={`Sort: ${sortBy}`}>
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M3 7h6M3 12h10M3 17h14"/></svg>
+            </button>
+            <div className="absolute right-0 top-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-xl z-50 py-1 min-w-[100px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
+              {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A–Z']] as const).map(([k, label]) => (
+                <button key={k} onClick={() => setSortBy(k as any)}
+                  className={`w-full text-left px-3 py-1.5 text-[11px] transition ${
+                    sortBy === k ? 'text-accent font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-light)]'
+                  }`}>{label}{sortBy === k ? ' ✓' : ''}</button>
+              ))}
+            </div>
+          </div>
+          {/* Add symbol */}
           <button onClick={() => setAddModalOpen(true)}
-            className="w-6 h-6 flex items-center justify-center rounded-md bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-accent/50 transition text-sm font-bold flex-shrink-0"
-            title="Add symbol">+</button>
+            className="w-6 h-6 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-accent hover:bg-accent/10 transition flex-shrink-0"
+            title="Add symbol">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M12 5v14M5 12h14"/></svg>
+          </button>
         </div>
         <AddSymbolModal open={addModalOpen} onClose={() => setAddModalOpen(false)} onAdd={async (sym) => {
           await watchlist.toggle(sym)
