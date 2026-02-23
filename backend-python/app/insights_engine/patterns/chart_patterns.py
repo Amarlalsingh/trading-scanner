@@ -512,6 +512,10 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
 
         flag = seg.iloc[pole_start + pole_len:]
         if len(flag) < 5: continue
+        
+        # Flag must be consolidating for at least 5 bars
+        # Reject if flag just started (less than 5 bars of actual consolidation)
+        if len(flag) < 8: continue
 
         flag_range = flag['high'].max() - flag['low'].min()
         pole_range = pole['high'].max() - pole['low'].min()
@@ -570,6 +574,9 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
 
         flag = seg.iloc[pole_start + pole_len:]
         if len(flag) < 5: continue
+        
+        # Flag must be consolidating for at least 8 bars
+        if len(flag) < 8: continue
 
         flag_range = flag['high'].max() - flag['low'].min()
         pole_range = pole['high'].max() - pole['low'].min()
@@ -683,8 +690,22 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
             continue
 
         if handle_len > cup_len // 2: continue
+        
+        # CRITICAL: Handle must actually exist and be forming
+        # Reject if handle hasn't started forming (price still at rim level)
+        handle_high = float(handle['high'].max())
+        handle_low = float(handle['low'].min())
+        handle_depth = handle_high - handle_low
+        
+        # Handle must have pulled back at least 3% from rim
+        if handle_low > right_rim * 0.97: continue
+        
+        # Handle range check
         handle_range = float(handle['close'].quantile(0.95) - handle['close'].quantile(0.05))
         if handle_range > depth * 0.33: continue  # Handle max 1/3 of cup depth
+        
+        # Reject if handle is too large (larger than cup)
+        if handle_depth > depth * 0.5: continue
 
         breakout = max(left_rim, right_rim)
         if current > breakout * 1.10: continue
