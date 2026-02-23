@@ -93,20 +93,22 @@ function useWatchlist() {
   return { list, toggle, has: (s: string) => list.includes(s), loaded }
 }
 
-function SymbolSearch({ value, onChange, onAdd }: { value: string; onChange: (v: string) => void; onAdd: (sym: string) => void }) {
+function AddSymbolModal({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (sym: string) => void }) {
+  const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<string[]>([])
-  const [focused, setFocused] = useState(false)
   const debounce = useRef<any>(null)
-  const ref = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => { if (open) { setQuery(''); setSuggestions([]); setTimeout(() => inputRef.current?.focus(), 50) } }, [open])
   useEffect(() => {
-    const handler = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setFocused(false) }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
+    if (!open) return
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [open, onClose])
 
   const search = (q: string) => {
-    onChange(q)
+    setQuery(q)
     clearTimeout(debounce.current)
     if (q.length < 2) { setSuggestions([]); return }
     debounce.current = setTimeout(async () => {
@@ -117,27 +119,33 @@ function SymbolSearch({ value, onChange, onAdd }: { value: string; onChange: (v:
         const bStarts = b.startsWith(upper) ? 0 : 1
         return aStarts - bStarts || a.localeCompare(b)
       })
-      setSuggestions(sorted.slice(0, 8))
+      setSuggestions(sorted.slice(0, 12))
     }, 200)
   }
 
+  if (!open) return null
   return (
-    <div ref={ref} className="relative">
-      <input value={value} onChange={e => search(e.target.value)} onFocus={() => setFocused(true)}
-        placeholder="Search & add symbol..."
-        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-sm placeholder-[var(--text-muted)] focus:outline-none focus:border-accent/50" />
-      {focused && suggestions.length > 0 && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto">
+    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+      <div className="relative bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl w-[90vw] max-w-md overflow-hidden" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border)]">
+          <svg className="w-4 h-4 text-[var(--text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input ref={inputRef} value={query} onChange={e => search(e.target.value)} placeholder="Search symbol..."
+            className="flex-1 bg-transparent text-sm placeholder-[var(--text-muted)] focus:outline-none" />
+          <button onClick={onClose} className="text-[var(--text-muted)] hover:text-[var(--text)] text-xs">ESC</button>
+        </div>
+        <div className="max-h-[40vh] overflow-y-auto">
+          {suggestions.length === 0 && query.length >= 2 && <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">No results</div>}
+          {suggestions.length === 0 && query.length < 2 && <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Type to search stocks...</div>}
           {suggestions.map(sym => (
-            <button key={sym} onClick={() => { onAdd(sym); onChange(''); setSuggestions([]); setFocused(false) }}
-              className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--surface-light)] transition flex items-center gap-2">
-              <StarOutline className="w-3 h-3 text-yellow-500/50" />
+            <button key={sym} onClick={() => { onAdd(sym); onClose() }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-[var(--surface-light)] transition flex items-center gap-3">
               <span className="font-medium">{sym}</span>
-              <span className="text-[10px] text-[var(--text-muted)] ml-auto">+ Add</span>
+              <span className="text-[10px] text-[var(--text-muted)] ml-auto">+ Add to watchlist</span>
             </button>
           ))}
         </div>
-      )}
+      </div>
     </div>
   )
 }
@@ -167,8 +175,8 @@ function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
   const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
-  const [search, setSearch] = useState('')
   const [panelOpen, setPanelOpen] = useState(true)
+  const [addModalOpen, setAddModalOpen] = useState(false)
   const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
   const dragging = useRef(false)
   const watchlist = useWatchlist()
@@ -496,7 +504,6 @@ function Dashboard() {
       if (s.signal === null) return false
       return mcapOk && peOk
     })
-    .filter(s => !search || s.symbol.toLowerCase().includes(search.toLowerCase()))
 
   const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'EXIT': 5, 'BREAKOUT_WEAK': 4, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 2, 'FORMING': 1 }
 
@@ -571,48 +578,37 @@ function Dashboard() {
           onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
           className="hidden md:block absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 z-50"
         />
-        {/* Filters */}
-        <div className="p-3 border-b border-[var(--border)] space-y-2">
-          <SymbolSearch value={search} onChange={setSearch} onAdd={async (sym) => {
-            await watchlist.toggle(sym)
-            if (!stocks.find(s => s.symbol === sym)) {
-              const rows = await fetchStockRows([sym])
-              if (rows.length) setStocks(prev => [...prev, ...rows])
-            }
-            selectSymbol(sym)
-          }} />
+        {/* Compact toolbar */}
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--border)]">
           <select value={filter} onChange={e => setFilter(e.target.value as any)}
-            className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-accent/50">
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-md px-2 py-1 text-[11px] text-[var(--text)] focus:outline-none min-w-0">
             <option value="WATCHLIST">★ Watchlist</option>
             <option value="ALL">All Patterns</option>
             <option value="INDICES">Indices</option>
           </select>
-          <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-            {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A-Z']] as const).map(([k, label]) => (
-              <button key={k} onClick={() => setSortBy(k as any)}
-                className={`flex-1 text-[10px] py-1 rounded-md font-medium transition ${
-                  sortBy === k ? 'bg-[var(--surface-light)] text-[var(--text)] shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-            <span>{sorted.length} stocks</span>
-            <div className="flex gap-2">
-              {filter !== 'WATCHLIST' && filter !== 'INDICES' && prefs.minMcap > 0 && (
-                <span>≥{prefs.minMcap.toLocaleString()} Cr</span>
-              )}
-            </div>
-          </div>
+          <select value={sortBy} onChange={e => setSortBy(e.target.value as any)}
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-md px-2 py-1 text-[11px] text-[var(--text)] focus:outline-none min-w-0">
+            <option value="status">Status</option>
+            <option value="score">Score</option>
+            <option value="change_pct">Change</option>
+            <option value="symbol">A-Z</option>
+          </select>
+          <span className="text-[10px] text-[var(--text-muted)] ml-auto">{sorted.length}</span>
+          <button onClick={() => setAddModalOpen(true)}
+            className="w-6 h-6 flex items-center justify-center rounded-md bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-accent/50 transition text-sm font-bold flex-shrink-0"
+            title="Add symbol">+</button>
         </div>
+        <AddSymbolModal open={addModalOpen} onClose={() => setAddModalOpen(false)} onAdd={async (sym) => {
+          await watchlist.toggle(sym)
+          if (!stocks.find(s => s.symbol === sym)) {
+            const rows = await fetchStockRows([sym])
+            if (rows.length) setStocks(prev => [...prev, ...rows])
+          }
+          selectSymbol(sym)
+        }} />
 
         {/* Stock list */}
         <div className="flex-1 overflow-y-auto">
-          <div className="px-3 py-1.5 text-[10px] font-medium text-gray-400 dark:text-gray-600 uppercase tracking-wider">
-            {filter === 'WATCHLIST' ? '★ Watchlist' : filter} ({sorted.length})
-            {signalLoading && <span className="ml-2 text-blue-400">loading...</span>}
-          </div>
           {(() => {
             const showSections = filter === 'ALL' && sortBy === 'status'
             let lastSection = ''
@@ -640,6 +636,46 @@ function Dashboard() {
             </div>
           )}
         </div>
+
+        {/* Bottom info bar — selected stock details */}
+        {selectedStock && (
+          <div className="border-t border-[var(--border)] px-3 py-2 bg-[var(--surface)] space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm">{selectedStock.symbol}</span>
+              {selectedStock.signal && (
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
+                }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
+              )}
+              {selectedStock.status && (
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  selectedStock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
+                  selectedStock.status === 'NEAR_BREAKOUT' || selectedStock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-500/20 text-yellow-400' :
+                  'bg-gray-700 text-gray-400'
+                }`}>{selectedStock.status.replace(/_/g, ' ')}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              {selectedStock.price && <span className="font-mono">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
+              {selectedStock.change_pct !== null && (
+                <span className={`font-mono ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                  {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
+                </span>
+              )}
+              {selectedStock.fundamental_score != null && selectedStock.fundamental_score > 0 && (
+                <span className={`text-[9px] font-bold ${
+                  selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
+                }`}>F{selectedStock.fundamental_score}</span>
+              )}
+              {selectedStock.surfer_status && (
+                <span className={`text-[9px] font-bold ${
+                  selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
+                  selectedStock.surfer_status === 'EXIT' ? 'text-bear' : 'text-accent'
+                }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Chart + details panel — order-1 puts it on the left */}
