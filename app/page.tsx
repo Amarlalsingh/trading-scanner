@@ -174,7 +174,7 @@ function Dashboard() {
   const [confTip, setConfTip] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
-  const [sortBy, setSortBy] = useState<'status' | 'surfer_status' | 'score' | 'change_pct' | 'symbol'>('status')
+  const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
   const [panelOpen, setPanelOpen] = useState(true)
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
@@ -439,6 +439,20 @@ function Dashboard() {
 
     // Build rows for ALL requested symbols (not just those with signals)
     const allSymbols = new Set([...symbols, ...Array.from(patternMap.keys()), ...Array.from(surferMap.keys())])
+    
+    // Map backend statuses to unified action-based statuses
+    const mapToActionStatus = (patStatus: string | null, surfStatus: string | null): string | null => {
+      // BREAKOUT: Entry signals
+      if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT' || surfStatus === 'ENTRY') return 'BREAKOUT'
+      // BREAKDOWN: Exit signals
+      if (surfStatus === 'EXIT') return 'BREAKDOWN'
+      // WATCH: Approaching entry
+      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'WATCH'
+      // TRENDING: In trend/pattern
+      if (surfStatus === 'SURFING' || patStatus === 'FORMING') return 'TRENDING'
+      return null
+    }
+    
     const rows: StockRow[] = []
     allSymbols.forEach(sym => {
       const pat: any = patternMap.get(sym)
@@ -446,9 +460,12 @@ function Dashboard() {
       const primary = pat || surf
       const patStatus = pat?.drawing?.status ?? null
       const surfStatus = surf?.drawing?.status ?? null
-      const pu = URGENCY[patStatus || ''] || 0
-      const su = URGENCY[surfStatus || ''] || 0
+      const actionStatus = mapToActionStatus(patStatus, surfStatus)
+      
+      const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'BREAKDOWN': 4, 'WATCH': 3, 'TRENDING': 2 }
+      const urgency = URGENCY[actionStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
+      
       const fund = fundMap.get(sym)
       const px = priceMap.get(sym)
       const change = px && px.prev_close ? ((px.close - px.prev_close) / px.prev_close) * 100 : null
@@ -459,10 +476,10 @@ function Dashboard() {
         insight_code: primary?.pattern ?? null,
         price: px?.close ?? null,
         change_pct: change ? Math.round(change * 100) / 100 : null,
-        status: patStatus,
+        status: actionStatus,
         surfer_status: surfStatus,
         is_surfer: !!surf,
-        urgency: Math.max(pu, su) + confluence,
+        urgency: urgency + confluence,
         market_cap: fund?.market_cap ?? null,
         pe_ratio: fund?.pe_ratio ?? null,
         fundamental_score: fund?.fundamental_score ?? null,
@@ -505,20 +522,13 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, '52W_BREAKOUT': 6, 'EXIT': 5, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 2, 'FORMING': 1 }
-  const SURFER_RANK: Record<string, number> = { 'EXIT': 5, 'ENTRY': 4, 'NEAR_EMA': 2, 'SURFING': 2 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 4, 'BREAKDOWN': 4, 'WATCH': 3, 'TRENDING': 2 }
 
-  const getStockRank = (s: StockRow) => {
-    const patRank = STATUS_RANK[s.status || ''] || 0
-    const surfRank = SURFER_RANK[s.surfer_status || ''] || 0
-    return Math.max(patRank, surfRank)
-  }
   const getSection = (s: StockRow) => {
-    const patRank = STATUS_RANK[s.status || ''] || 0
-    const surfRank = SURFER_RANK[s.surfer_status || ''] || 0
-    if (patRank >= 4 || surfRank >= 4) return 'BREAKOUT / ENTRY / EXIT'
-    if (patRank >= 3 || surfRank >= 2) return 'NEAR BREAKOUT / SURFING'
-    if (patRank >= 1) return 'FORMING'
+    if (s.status === 'BREAKOUT') return 'BREAKOUT'
+    if (s.status === 'BREAKDOWN') return 'BREAKDOWN'
+    if (s.status === 'WATCH') return 'WATCH'
+    if (s.status === 'TRENDING') return 'TRENDING'
     return 'OTHER'
   }
 
@@ -526,13 +536,7 @@ function Dashboard() {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
     if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
     if (sortBy === 'score') return (b.score ?? -999) - (a.score ?? -999)
-    if (sortBy === 'surfer_status') {
-      const ra = SURFER_RANK[a.surfer_status || ''] || 0
-      const rb = SURFER_RANK[b.surfer_status || ''] || 0
-      if (ra !== rb) return rb - ra
-      return (b.score ?? -999) - (a.score ?? -999)
-    }
-    // Default 'status': pattern rank → score
+    // Default 'status': rank → score
     const ra = STATUS_RANK[a.status || ''] || 0
     const rb = STATUS_RANK[b.status || ''] || 0
     if (ra !== rb) return rb - ra
@@ -610,7 +614,7 @@ function Dashboard() {
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M3 7h6M3 12h10M3 17h14"/></svg>
             </button>
             <div className="absolute right-0 top-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-xl z-50 py-1 min-w-[100px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
-              {([['status', 'Pattern'], ['surfer_status', 'Surfer'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A–Z']] as const).map(([k, label]) => (
+              {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A–Z']] as const).map(([k, label]) => (
                 <button key={k} onClick={() => setSortBy(k as any)}
                   className={`w-full text-left px-3 py-1.5 text-[11px] transition ${
                     sortBy === k ? 'text-accent font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-light)]'
@@ -823,34 +827,21 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
   stock: StockRow; selected: boolean; onSelect: (s: string) => void
   watched: boolean; onToggleWatch: (s: string) => void
 }) {
-  // Surfer colors (purple/blue tones)
-  const SURFER_COLOR: Record<string, string> = {
-    'ENTRY': 'text-purple-400',
-    'EXIT': 'text-bear',
-    'NEAR_EMA': 'text-blue-400',
-    'SURFING': 'text-blue-400',
-  }
-  // Pattern colors (green/yellow/orange tones)
-  const PATTERN_COLOR: Record<string, string> = {
+  const STATUS_COLOR: Record<string, string> = {
     'BREAKOUT': 'text-bull',
-    '52W_BREAKOUT': 'text-bull',
-    'NEAR_BREAKOUT': 'text-cyan-400',
-    'FORMING': 'text-[var(--text-muted)]',
+    'WATCH': 'text-cyan-400',
+    'TRENDING': 'text-blue-400',
+    'BREAKDOWN': 'text-bear',
   }
-  
-  // Border priority: EXIT > ENTRY > BREAKOUT > others
-  const BORDER_PRI: Record<string, number> = { 'EXIT': 5, 'ENTRY': 4, 'BREAKOUT': 3, '52W_BREAKOUT': 3, 'NEAR_BREAKOUT': 2, 'NEAR_EMA': 1, 'SURFING': 1, 'FORMING': 0 }
-  const surfPri = BORDER_PRI[stock.surfer_status || ''] || 0
-  const patPri = BORDER_PRI[stock.status || ''] || 0
-  const borderStatus = surfPri >= patPri ? stock.surfer_status : stock.status
-  
   const BORDER_COLOR: Record<string, string> = {
-    'EXIT': 'border-bear', 'ENTRY': 'border-purple-400',
-    'BREAKOUT': 'border-bull', '52W_BREAKOUT': 'border-bull',
-    'NEAR_BREAKOUT': 'border-cyan-400', 'NEAR_EMA': 'border-blue-400',
-    'SURFING': 'border-blue-400', 'FORMING': 'border-[var(--text-muted)]/30',
+    'BREAKOUT': 'border-bull',
+    'WATCH': 'border-cyan-400',
+    'TRENDING': 'border-blue-400',
+    'BREAKDOWN': 'border-bear',
   }
-  const borderColor = BORDER_COLOR[borderStatus || ''] || 'border-transparent'
+  
+  const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
+  const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
 
   return (
     <div
@@ -876,7 +867,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         )}
       </div>
 
-      {/* Col 3: Price + change + statuses — all right-aligned, stacked */}
+      {/* Col 3: Price + change + status */}
       <div className="text-right pl-3 min-w-[70px]">
         <div className="font-mono text-[11px] leading-tight">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
         {stock.change_pct !== null && (
@@ -884,18 +875,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
             {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
           </div>
         )}
-        {/* Surfer status */}
-        {stock.surfer_status && (
-          <div className={`text-[9px] font-semibold leading-tight ${SURFER_COLOR[stock.surfer_status]}`}>
-            {stock.surfer_status === 'SURFING' ? '↗ Surf' : stock.surfer_status.replace(/_/g, ' ')}
-          </div>
-        )}
-        {/* Pattern status */}
-        {stock.status && (
-          <div className={`text-[9px] font-semibold leading-tight ${PATTERN_COLOR[stock.status]}`}>
-            {stock.status.replace(/_/g, ' ')}
-          </div>
-        )}
+        {stock.status && <div className={`text-[9px] font-semibold leading-tight ${statusColor}`}>{stock.status}</div>}
       </div>
     </div>
   )
