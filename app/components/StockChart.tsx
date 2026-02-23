@@ -749,6 +749,10 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
       </div>
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
+        {/* Legend overlay — inside chart canvas area */}
+        <div className="absolute top-2 left-3 z-[5] pointer-events-none opacity-60">
+          <span className="text-sm font-bold">{symbol}</span>
+        </div>
         <div ref={containerRef} className="w-full h-full" />
       </div>
     </div>

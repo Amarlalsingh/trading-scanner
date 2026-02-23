@@ -83,7 +83,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             curr_below = float(recent['close'].iloc[i]) < float(recent_ema.iloc[i])
             if prev_above and curr_below:
                 crossings_below += 1
-        if crossings_below > 2:
+        if crossings_below > 1:  # Stricter: max 1 crossing
             continue
 
         # 5. Count bounces and track bounce heights for target calculation

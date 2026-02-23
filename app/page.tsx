@@ -714,21 +714,7 @@ function Dashboard() {
         {selected ? (
           <>
             {/* Chart */}
-            <div className="flex-1 min-h-0 p-2 relative" style={{ minHeight: '400px' }}>
-              {/* Legend overlay — top-left like TradingView */}
-              {selectedStock && (
-                <div className="absolute top-4 left-4 z-20 pointer-events-none">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-lg font-bold text-[var(--text)]">{selected}</span>
-                    {selectedStock.price && <span className="font-mono text-base text-[var(--text)]">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
-                    {selectedStock.change_pct !== null && (
-                      <span className={`font-mono text-sm ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-                        {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
+            <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
               <ChartErrorBoundary symbol={selected}>
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null

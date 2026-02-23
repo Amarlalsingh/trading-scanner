@@ -137,9 +137,9 @@ def detect_52w_breakout(df: pd.DataFrame, symbol: str) -> Optional[Dict]:
     # 52-week high (excluding last 3 days to detect fresh breakout)
     high_52w = float(high.iloc[-252:-3].max()) if len(high) >= 255 else float(high.iloc[:-3].max())
 
-    # Did price break above 52W high in last 3 days?
-    recent_high = float(high.iloc[-3:].max())
-    if recent_high <= high_52w:
+    # Did price CLOSE above 52W high in last 3 days?
+    recent_close_max = float(close.iloc[-3:].max())
+    if recent_close_max <= high_52w:
         # Check if near 52W high (within 3%) — NEAR_BREAKOUT
         if current < high_52w * 0.97:
             return None
