@@ -485,6 +485,16 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
         if flag_drift > 0.02: continue
 
         current = seg['close'].iloc[-1]
+        breakout_level = pole['close'].iloc[-1]  # Top of pole
+        
+        # Status logic
+        if current > breakout_level * 1.02:
+            status = 'BREAKOUT'
+        elif current > breakout_level * 0.98:
+            status = 'NEAR_BREAKOUT'
+        else:
+            status = 'FORMING'
+        
         sl = max(round(flag['low'].min() * 0.99, 2), round(current * 0.92, 2))
         target = round(current + pole_range, 2)
         rr = _rr_ratio(current, sl, target)
@@ -496,6 +506,7 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
             'pattern': 'Bull Flag', 'signal_type': 'BUY',
             'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
             'extra': {
+                'status': status,
                 'drawing_points': [
                     {'date': _to_date(pole['ts'].iloc[0]), 'price': round(pole['close'].iloc[0], 2)},
                     {'date': _to_date(pole['ts'].iloc[-1]), 'price': round(pole['close'].iloc[-1], 2)},
@@ -532,6 +543,16 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
         if flag_drift < -0.02: continue
 
         current = seg['close'].iloc[-1]
+        breakdown_level = pole['close'].iloc[-1]  # Bottom of pole
+        
+        # Status logic
+        if current < breakdown_level * 0.98:
+            status = 'BREAKOUT'  # Bear flag breakout = breakdown
+        elif current < breakdown_level * 1.02:
+            status = 'NEAR_BREAKOUT'
+        else:
+            status = 'FORMING'
+        
         sl = min(round(flag['high'].max() * 1.01, 2), round(current * 1.08, 2))
         target = round(current - pole_range, 2)
         rr = _rr_ratio(current, sl, target)
@@ -543,6 +564,7 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
             'pattern': 'Bear Flag', 'signal_type': 'SELL',
             'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': max(target, current * 0.8), 'risk_reward': rr,
             'extra': {
+                'status': status,
                 'drawing_points': [
                     {'date': _to_date(pole['ts'].iloc[0]), 'price': round(pole['close'].iloc[0], 2)},
                     {'date': _to_date(pole['ts'].iloc[-1]), 'price': round(pole['close'].iloc[-1], 2)},
