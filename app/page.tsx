@@ -174,7 +174,7 @@ function Dashboard() {
   const [confTip, setConfTip] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
-  const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
+  const [sortBy, setSortBy] = useState<'status' | 'surfer_status' | 'score' | 'change_pct' | 'symbol'>('status')
   const [panelOpen, setPanelOpen] = useState(true)
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
@@ -505,20 +505,19 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'EXIT': 5, 'BREAKOUT_WEAK': 4, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 2, 'FORMING': 1 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, '52W_BREAKOUT': 6, 'EXIT': 5, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 2, 'FORMING': 1 }
+  const SURFER_RANK: Record<string, number> = { 'EXIT': 5, 'ENTRY': 4, 'NEAR_EMA': 2, 'SURFING': 2 }
 
   const getStockRank = (s: StockRow) => {
-    // Surfers get their own tier (rank 2), patterns get theirs
     const patRank = STATUS_RANK[s.status || ''] || 0
-    const surfRank = s.is_surfer ? 2 : 0
-    // If stock has a high-priority pattern status, that wins
-    return patRank >= 3 ? patRank : Math.max(patRank, surfRank)
+    const surfRank = SURFER_RANK[s.surfer_status || ''] || 0
+    return Math.max(patRank, surfRank)
   }
   const getSection = (s: StockRow) => {
     const patRank = STATUS_RANK[s.status || ''] || 0
-    if (patRank >= 4) return 'BREAKOUT'
-    if (patRank >= 3) return 'NEAR BREAKOUT'
-    if (s.is_surfer) return 'SURFING'
+    const surfRank = SURFER_RANK[s.surfer_status || ''] || 0
+    if (patRank >= 4 || surfRank >= 4) return 'BREAKOUT / ENTRY / EXIT'
+    if (patRank >= 3 || surfRank >= 2) return 'NEAR BREAKOUT / SURFING'
     if (patRank >= 1) return 'FORMING'
     return 'OTHER'
   }
@@ -527,10 +526,16 @@ function Dashboard() {
     if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
     if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
     if (sortBy === 'score') return (b.score ?? -999) - (a.score ?? -999)
-    // Default 'status': section → surfer → confidence
-    const ra = getStockRank(a), rb = getStockRank(b)
+    if (sortBy === 'surfer_status') {
+      const ra = SURFER_RANK[a.surfer_status || ''] || 0
+      const rb = SURFER_RANK[b.surfer_status || ''] || 0
+      if (ra !== rb) return rb - ra
+      return (b.score ?? -999) - (a.score ?? -999)
+    }
+    // Default 'status': pattern rank → score
+    const ra = STATUS_RANK[a.status || ''] || 0
+    const rb = STATUS_RANK[b.status || ''] || 0
     if (ra !== rb) return rb - ra
-    if (a.is_surfer !== b.is_surfer) return a.is_surfer ? -1 : 1
     return (b.score ?? -999) - (a.score ?? -999)
   }
 
@@ -605,7 +610,7 @@ function Dashboard() {
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M3 7h6M3 12h10M3 17h14"/></svg>
             </button>
             <div className="absolute right-0 top-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-xl z-50 py-1 min-w-[100px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
-              {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A–Z']] as const).map(([k, label]) => (
+              {([['status', 'Pattern'], ['surfer_status', 'Surfer'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A–Z']] as const).map(([k, label]) => (
                 <button key={k} onClick={() => setSortBy(k as any)}
                   className={`w-full text-left px-3 py-1.5 text-[11px] transition ${
                     sortBy === k ? 'text-accent font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-light)]'
@@ -818,33 +823,34 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
   stock: StockRow; selected: boolean; onSelect: (s: string) => void
   watched: boolean; onToggleWatch: (s: string) => void
 }) {
-  // Single best status badge
-  const STATUS_PRI: Record<string, number> = { 'BREAKOUT': 5, 'EXIT': 4, 'BREAKOUT_WEAK': 3, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 1, 'FORMING': 1 }
-  const patPri = STATUS_PRI[stock.status || ''] || 0
-  const surfPri = STATUS_PRI[stock.surfer_status || ''] || 0
-  const badge = patPri >= surfPri ? stock.status : stock.surfer_status
-  const badgeLabel = badge === 'SURFING' ? '↗ Surfing' : badge?.replace(/_/g, ' ') || ''
-
-  // Color system: each status gets a unique, readable color
-  const STATUS_COLOR: Record<string, string> = {
-    'BREAKOUT': 'text-bull',           // green — confirmed breakout
-    'ENTRY': 'text-bull',              // green — entry signal
-    'NEAR_BREAKOUT': 'text-cyan-400',  // cyan — approaching, distinct from green
-    'BREAKOUT_WEAK': 'text-teal-400',  // teal — weaker breakout
-    'EXIT': 'text-bear',               // red — sell signal
-    'NEAR_EMA': 'text-blue-400',       // blue — near moving average
-    'SURFING': 'text-blue-400',        // blue — riding trend
-    'FORMING': 'text-[var(--text-muted)]', // gray — nothing actionable
+  // Surfer colors (purple/blue tones)
+  const SURFER_COLOR: Record<string, string> = {
+    'ENTRY': 'text-purple-400',
+    'EXIT': 'text-bear',
+    'NEAR_EMA': 'text-blue-400',
+    'SURFING': 'text-blue-400',
   }
+  // Pattern colors (green/yellow/orange tones)
+  const PATTERN_COLOR: Record<string, string> = {
+    'BREAKOUT': 'text-bull',
+    '52W_BREAKOUT': 'text-bull',
+    'NEAR_BREAKOUT': 'text-cyan-400',
+    'FORMING': 'text-[var(--text-muted)]',
+  }
+  
+  // Border priority: EXIT > ENTRY > BREAKOUT > others
+  const BORDER_PRI: Record<string, number> = { 'EXIT': 5, 'ENTRY': 4, 'BREAKOUT': 3, '52W_BREAKOUT': 3, 'NEAR_BREAKOUT': 2, 'NEAR_EMA': 1, 'SURFING': 1, 'FORMING': 0 }
+  const surfPri = BORDER_PRI[stock.surfer_status || ''] || 0
+  const patPri = BORDER_PRI[stock.status || ''] || 0
+  const borderStatus = surfPri >= patPri ? stock.surfer_status : stock.status
+  
   const BORDER_COLOR: Record<string, string> = {
-    'BREAKOUT': 'border-bull', 'ENTRY': 'border-bull',
-    'NEAR_BREAKOUT': 'border-cyan-400', 'BREAKOUT_WEAK': 'border-teal-400',
-    'EXIT': 'border-bear',
-    'NEAR_EMA': 'border-blue-400', 'SURFING': 'border-blue-400',
-    'FORMING': 'border-[var(--text-muted)]/30',
+    'EXIT': 'border-bear', 'ENTRY': 'border-purple-400',
+    'BREAKOUT': 'border-bull', '52W_BREAKOUT': 'border-bull',
+    'NEAR_BREAKOUT': 'border-cyan-400', 'NEAR_EMA': 'border-blue-400',
+    'SURFING': 'border-blue-400', 'FORMING': 'border-[var(--text-muted)]/30',
   }
-  const badgeClass = STATUS_COLOR[badge || ''] || 'text-[var(--text-muted)]'
-  const borderColor = BORDER_COLOR[badge || ''] || 'border-transparent'
+  const borderColor = BORDER_COLOR[borderStatus || ''] || 'border-transparent'
 
   return (
     <div
@@ -870,15 +876,26 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         )}
       </div>
 
-      {/* Col 3: Price + change + badge — all right-aligned, stacked */}
-      <div className="text-right pl-3 min-w-[58px]">
+      {/* Col 3: Price + change + statuses — all right-aligned, stacked */}
+      <div className="text-right pl-3 min-w-[70px]">
         <div className="font-mono text-[11px] leading-tight">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
         {stock.change_pct !== null && (
           <div className={`font-mono text-[10px] leading-tight ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
             {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
           </div>
         )}
-        {badge && <div className={`text-[9px] font-semibold leading-tight ${badgeClass}`}>{badgeLabel}</div>}
+        {/* Surfer status */}
+        {stock.surfer_status && (
+          <div className={`text-[9px] font-semibold leading-tight ${SURFER_COLOR[stock.surfer_status]}`}>
+            {stock.surfer_status === 'SURFING' ? '↗ Surf' : stock.surfer_status.replace(/_/g, ' ')}
+          </div>
+        )}
+        {/* Pattern status */}
+        {stock.status && (
+          <div className={`text-[9px] font-semibold leading-tight ${PATTERN_COLOR[stock.status]}`}>
+            {stock.status.replace(/_/g, ' ')}
+          </div>
+        )}
       </div>
     </div>
   )
