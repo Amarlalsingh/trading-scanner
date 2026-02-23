@@ -684,31 +684,31 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
   return (
     <div className="relative w-full h-full flex flex-col">
-      {/* Toolbar — single row like TradingView: interval | horizon | overlays | draw */}
-      <div className="flex items-center gap-1 px-2 py-1 border-b border-gray-800/50 flex-shrink-0 overflow-x-auto overflow-y-visible relative scrollbar-none"
+      {/* Toolbar */}
+      <div className="flex items-center gap-1 px-2 py-1 border-b border-gray-800/50 flex-shrink-0 overflow-visible relative"
         style={{ zIndex: 10 }}>
         {/* Interval */}
         {(['1D', '1W', '1M'] as CandleInterval[]).map(i => (
           <button key={i} onClick={() => setInterval(i)}
-            className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition whitespace-nowrap ${interval === i ? 'text-white bg-blue-600/30' : 'text-gray-500 hover:text-gray-300'}`}>
+            className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${interval === i ? 'text-white bg-blue-600/30' : 'text-gray-500 hover:text-gray-300'}`}>
             {i === '1D' ? 'D' : i === '1W' ? 'W' : 'M'}
           </button>
         ))}
 
-        <div className="w-px h-3.5 bg-gray-800 flex-shrink-0" />
+        <div className="w-px h-3.5 bg-gray-800" />
 
         {/* Horizon */}
-        {(['1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
+        {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
           <button key={h} onClick={() => { userPickedHorizon.current = true; setHorizon(h); setActiveHorizon(h) }}
-            className={`px-1.5 py-0.5 rounded text-[11px] transition whitespace-nowrap ${horizon === h ? 'text-white bg-gray-700' : 'text-gray-500 hover:text-gray-300'}`}>
+            className={`px-1.5 py-0.5 rounded text-[11px] transition ${activeHorizon === h ? 'text-white bg-gray-700' : 'text-gray-500 hover:text-gray-300'}`}>
             {h}
           </button>
         ))}
 
-        <div className="w-px h-3.5 bg-gray-800 flex-shrink-0" />
+        <div className="w-px h-3.5 bg-gray-800" />
 
-        {/* Overlays — inline toggles */}
-        <div className="flex gap-0.5 flex-shrink-0">
+        {/* Overlays */}
+        <div className="flex gap-0.5">
           <MAToggle type="EMA" config={emaConfig} onChange={setEmaConfig} />
           <MAToggle type="SMA" config={smaConfig} onChange={setSmaConfig} />
         </div>
@@ -719,33 +719,33 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
             return next
           })
-        }} className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition whitespace-nowrap flex-shrink-0 ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
-          Pat
+        }} className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+          Patterns
         </button>
         <button onClick={() => setShowSR(v => !v)}
-          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition whitespace-nowrap flex-shrink-0 ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
           S/R
         </button>
 
-        <div className="w-px h-3.5 bg-gray-800 flex-shrink-0" />
+        <div className="w-px h-3.5 bg-gray-800" />
 
         {/* Draw tools */}
         <button onClick={() => { setDrawMode(d => d === 'hline' ? 'none' : 'hline'); setMeasureResult(null) }}
           title="Horizontal line"
-          className={`px-1.5 py-0.5 rounded text-[11px] transition flex-shrink-0 ${drawMode === 'hline' ? 'text-amber-400 bg-amber-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
-          ─
+          className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'hline' ? 'text-amber-400 bg-amber-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          ─ Line
         </button>
         <button onClick={() => { setDrawMode(d => d === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setMeasureResult(null) }}
           title="Measure"
-          className={`px-1.5 py-0.5 rounded text-[11px] transition flex-shrink-0 ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
-          ↕
+          className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          📏 Measure
         </button>
         {getUserLines(symbol).length > 0 && (
           <button onClick={() => { saveUserLines(symbol, []); drawUserLines() }}
-            className="px-1.5 py-0.5 rounded text-[11px] text-red-400/60 hover:text-red-400 transition flex-shrink-0">✕</button>
+            className="px-1.5 py-0.5 rounded text-[11px] text-red-400/60 hover:text-red-400 transition">✕ Clear</button>
         )}
-        {measureResult && <span className="text-[11px] font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded flex-shrink-0">{measureResult}</span>}
-        {drawMode !== 'none' && <span className="text-[10px] text-gray-500 animate-pulse flex-shrink-0">Click chart...</span>}
+        {measureResult && <span className="text-[11px] font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded">{measureResult}</span>}
+        {drawMode !== 'none' && <span className="text-[10px] text-gray-500 animate-pulse">Click on chart...</span>}
       </div>
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}

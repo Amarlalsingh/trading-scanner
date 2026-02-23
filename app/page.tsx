@@ -859,14 +859,15 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         )}
       </div>
 
-      {/* Col 3: Price + change — right-aligned, no badge text */}
-      <div className="text-right pl-3 min-w-[52px]">
+      {/* Col 3: Price + change + badge — all right-aligned, stacked */}
+      <div className="text-right pl-3 min-w-[58px]">
         <div className="font-mono text-[11px] leading-tight">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
         {stock.change_pct !== null && (
           <div className={`font-mono text-[10px] leading-tight ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
             {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
           </div>
         )}
+        {badge && <div className={`text-[9px] font-semibold leading-tight ${badgeClass}`}>{badgeLabel}</div>}
       </div>
     </div>
   )
