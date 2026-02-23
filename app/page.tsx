@@ -522,7 +522,7 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 4, 'BREAKDOWN': 4, 'WATCH': 3, 'TRENDING': 2 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 5, 'BREAKDOWN': 4, 'WATCH': 3, 'TRENDING': 2 }
 
   const getSection = (s: StockRow) => {
     if (s.status === 'BREAKOUT') return 'BREAKOUT'
