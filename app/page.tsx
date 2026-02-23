@@ -684,20 +684,22 @@ function Dashboard() {
                 <span>Details</span>
                 {selectedStock.status && <span className={`text-[9px] font-bold ${
                   selectedStock.status === 'BREAKOUT' ? 'text-bull' :
-                  selectedStock.status === 'NEAR_BREAKOUT' || selectedStock.status === 'BREAKOUT_WEAK' ? 'text-amber-400' :
+                  selectedStock.status === 'NEAR_BREAKOUT' ? 'text-cyan-400' :
+                  selectedStock.status === 'BREAKOUT_WEAK' ? 'text-teal-400' :
                   'text-[var(--text-muted)]'
                 }`}>{selectedStock.status.replace(/_/g, ' ')}</span>}
                 {selectedStock.surfer_status && <span className={`text-[9px] font-bold ${
                   selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
                   selectedStock.surfer_status === 'EXIT' ? 'text-bear' :
-                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-amber-400' : 'text-accent'
-                }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>}
+                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-blue-400' :
+                  selectedStock.surfer_status === 'SURFING' ? 'text-blue-400' : 'text-[var(--text-muted)]'
+                }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Surfing' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>}
                 <span className="ml-auto group-open:rotate-180 transition">▾</span>
               </summary>
               <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2 text-[11px]">
                 {selectedStock.market_cap != null && <div><span className="text-[var(--text-muted)]">MCap</span><br/><span className="font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span></div>}
                 {selectedStock.pe_ratio != null && <div><span className="text-[var(--text-muted)]">PE</span><br/><span className="font-mono">{selectedStock.pe_ratio}</span></div>}
-                {selectedStock.fundamental_score != null && <div><span className="text-[var(--text-muted)]">F-Score</span><br/><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-yellow-400' : ''}`}>{selectedStock.fundamental_score}</span></div>}
+                {selectedStock.fundamental_score != null && <div><span className="text-[var(--text-muted)]">F-Score</span><br/><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-cyan-400' : ''}`}>{selectedStock.fundamental_score}</span></div>}
                 {selectedStock.score != null && <div><span className="text-[var(--text-muted)]">Confidence</span><br/><span className="font-mono">{(selectedStock.score * 100).toFixed(0)}%</span></div>}
                 {selectedStock.status && <div><span className="text-[var(--text-muted)]">Pattern</span><br/><span>{selectedStock.status.replace(/_/g, ' ')}</span></div>}
                 {selectedStock.surfer_status && <div><span className="text-[var(--text-muted)]">Surfer</span><br/><span>{selectedStock.surfer_status.replace(/_/g, ' ')}</span></div>}
@@ -712,7 +714,21 @@ function Dashboard() {
         {selected ? (
           <>
             {/* Chart */}
-            <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
+            <div className="flex-1 min-h-0 p-2 relative" style={{ minHeight: '400px' }}>
+              {/* Legend overlay — top-left like TradingView */}
+              {selectedStock && (
+                <div className="absolute top-4 left-4 z-20 pointer-events-none">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-lg font-bold text-[var(--text)]">{selected}</span>
+                    {selectedStock.price && <span className="font-mono text-base text-[var(--text)]">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
+                    {selectedStock.change_pct !== null && (
+                      <span className={`font-mono text-sm ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                        {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
               <ChartErrorBoundary symbol={selected}>
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
@@ -821,19 +837,28 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
   const patPri = STATUS_PRI[stock.status || ''] || 0
   const surfPri = STATUS_PRI[stock.surfer_status || ''] || 0
   const badge = patPri >= surfPri ? stock.status : stock.surfer_status
-  const badgeLabel = badge === 'SURFING' ? '↗' : badge?.replace(/_/g, ' ') || ''
-  const badgeClass = !badge ? '' :
-    badge === 'BREAKOUT' || badge === 'ENTRY' ? 'text-bull' :
-    badge === 'EXIT' ? 'text-bear' :
-    badge === 'NEAR_BREAKOUT' || badge === 'BREAKOUT_WEAK' || badge === 'NEAR_EMA' ? 'text-amber-400' :
-    badge === 'SURFING' ? 'text-accent' : 'text-[var(--text-muted)]'
+  const badgeLabel = badge === 'SURFING' ? '↗ Surfing' : badge?.replace(/_/g, ' ') || ''
 
-  // Left border color based on status
-  const borderColor = !badge ? 'border-transparent' :
-    badge === 'BREAKOUT' || badge === 'ENTRY' ? 'border-bull' :
-    badge === 'EXIT' ? 'border-bear' :
-    badge === 'NEAR_BREAKOUT' || badge === 'BREAKOUT_WEAK' || badge === 'NEAR_EMA' ? 'border-amber-400' :
-    'border-accent/40'
+  // Color system: each status gets a unique, readable color
+  const STATUS_COLOR: Record<string, string> = {
+    'BREAKOUT': 'text-bull',           // green — confirmed breakout
+    'ENTRY': 'text-bull',              // green — entry signal
+    'NEAR_BREAKOUT': 'text-cyan-400',  // cyan — approaching, distinct from green
+    'BREAKOUT_WEAK': 'text-teal-400',  // teal — weaker breakout
+    'EXIT': 'text-bear',               // red — sell signal
+    'NEAR_EMA': 'text-blue-400',       // blue — near moving average
+    'SURFING': 'text-blue-400',        // blue — riding trend
+    'FORMING': 'text-[var(--text-muted)]', // gray — nothing actionable
+  }
+  const BORDER_COLOR: Record<string, string> = {
+    'BREAKOUT': 'border-bull', 'ENTRY': 'border-bull',
+    'NEAR_BREAKOUT': 'border-cyan-400', 'BREAKOUT_WEAK': 'border-teal-400',
+    'EXIT': 'border-bear',
+    'NEAR_EMA': 'border-blue-400', 'SURFING': 'border-blue-400',
+    'FORMING': 'border-[var(--text-muted)]/30',
+  }
+  const badgeClass = STATUS_COLOR[badge || ''] || 'text-[var(--text-muted)]'
+  const borderColor = BORDER_COLOR[badge || ''] || 'border-transparent'
 
   return (
     <div
@@ -855,7 +880,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         <span className="font-medium text-sm truncate">{stock.symbol}</span>
         {stock.signal && <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'}`} />}
         {stock.fundamental_score != null && stock.fundamental_score > 0 && (
-          <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-amber-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
+          <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-cyan-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
         )}
       </div>
 

@@ -486,7 +486,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         grid: { vertLines: { color: grid + '22' }, horzLines: { color: grid + '44' } },
         crosshair: { mode: 0 },
         rightPriceScale: { borderColor: border, scaleMargins: { top: 0.05, bottom: 0.2 } },
-        timeScale: { borderColor: border, timeVisible: false, minBarSpacing: 2, rightOffset: 15 },
+        timeScale: { borderColor: border, timeVisible: false, minBarSpacing: 2, rightOffset: 5 },
       })
       chartRef.current = chart
 
