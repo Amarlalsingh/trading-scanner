@@ -491,9 +491,9 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
       chartRef.current = chart
 
       const cs = chart.addCandlestickSeries({
-        upColor: '#22c55e', downColor: '#ef4444',
-        borderUpColor: '#22c55e', borderDownColor: '#ef4444',
-        wickUpColor: '#22c55e99', wickDownColor: '#ef444499',
+        upColor: '#089981', downColor: '#F23645',
+        borderUpColor: '#089981', borderDownColor: '#F23645',
+        wickUpColor: '#08998199', wickDownColor: '#F2364599',
       })
       candleSeriesRef.current = cs
       const vs = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'volume' })
@@ -528,7 +528,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
       candlesRef.current = candles
 
       cs.setData(candles.map((c: any) => ({ time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close })))
-      vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? (isDark ? '#22c55e35' : '#22c55e55') : (isDark ? '#ef444435' : '#ef444455') })))
+      vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? '#08998142' : '#F2364542' })))
 
       // Pattern lines
       const { data: sigs } = await supabase.from('signals')

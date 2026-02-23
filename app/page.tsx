@@ -582,21 +582,18 @@ function Dashboard() {
         <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--border)]">
           {/* Filter — sliding indicator */}
           {(() => {
-            const tabs = [['WATCHLIST', '★', 'Watchlist'], ['ALL', '◎', 'All'], ['INDICES', '⊞', 'Indices']] as const
+            const tabs = [['WATCHLIST', 'Watchlist'], ['ALL', 'All'], ['INDICES', 'Indices']] as const
             const idx = tabs.findIndex(([k]) => k === filter)
             return (
               <div className="relative flex bg-[var(--surface)] rounded-lg p-[3px] flex-1 min-w-0">
                 {/* Sliding pill */}
                 <div className="absolute top-[3px] bottom-[3px] rounded-md bg-[var(--bg)] shadow-sm transition-all duration-200 ease-out"
                   style={{ width: `calc(${100/tabs.length}% - 2px)`, left: `calc(${idx * 100/tabs.length}% + 1px)` }} />
-                {tabs.map(([k, icon, label]) => (
+                {tabs.map(([k, label]) => (
                   <button key={k} onClick={() => setFilter(k as any)}
-                    className={`relative z-10 flex-1 flex items-center justify-center gap-1 text-[10px] py-1 rounded-md font-medium transition-colors duration-150 ${
+                    className={`relative z-10 flex-1 text-[10px] py-1 rounded-md font-medium transition-colors duration-150 ${
                       filter === k ? 'text-[var(--text)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                    }`}>
-                    <span>{icon}</span>
-                    {filter === k && <span className="hidden sm:inline">{label}</span>}
-                  </button>
+                    }`}>{label}</button>
                 ))}
               </div>
             )
