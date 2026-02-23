@@ -684,66 +684,59 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
   return (
     <div className="relative w-full h-full flex flex-col">
-      <div className="flex items-center gap-2 sm:gap-3 px-2 py-1.5 border-b border-gray-800/50 flex-shrink-0 overflow-visible relative"
+      {/* Top toolbar — compact: interval + overlays + draw tools */}
+      <div className="flex items-center gap-1.5 px-2 py-1 border-b border-gray-800/50 flex-shrink-0 overflow-visible relative"
         style={{ zIndex: 10 }}>
-        <div className="flex gap-0.5 text-[11px]">
-          {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
-            <button key={h} onClick={() => { userPickedHorizon.current = true; setHorizon(h); setActiveHorizon(h) }}
-              className={`px-2 py-0.5 rounded transition ${horizon === h ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-              {h}
+        {/* Interval dropdown */}
+        <select value={interval} onChange={e => setInterval(e.target.value as CandleInterval)}
+          className="bg-transparent text-[11px] font-medium text-gray-300 focus:outline-none cursor-pointer py-0.5">
+          <option value="1D" className="bg-gray-900">Daily</option>
+          <option value="1W" className="bg-gray-900">Weekly</option>
+          <option value="1M" className="bg-gray-900">Monthly</option>
+        </select>
+
+        <div className="w-px h-3.5 bg-gray-800" />
+
+        {/* Overlays dropdown */}
+        <div className="relative group/ov">
+          <button className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-gray-500 hover:text-gray-300 transition">
+            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+            Overlays
+          </button>
+          <div className="absolute left-0 top-full mt-1 bg-gray-900 border border-gray-700 rounded-lg shadow-xl z-[100] py-1 min-w-[140px] opacity-0 invisible group-hover/ov:opacity-100 group-hover/ov:visible transition-all">
+            <div className="px-2 py-1"><MAToggle type="EMA" config={emaConfig} onChange={setEmaConfig} /></div>
+            <div className="px-2 py-1"><MAToggle type="SMA" config={smaConfig} onChange={setSmaConfig} /></div>
+            <button onClick={() => {
+              setShowPatterns(v => {
+                const next = !v
+                patternSeriesRef.current.forEach(s => { try { s.series.applyOptions({ visible: next }) } catch {} })
+                surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
+                return next
+              })
+            }} className={`w-full text-left px-2 py-1 text-[11px] transition flex items-center gap-1.5 ${showPatterns ? 'text-gray-300' : 'text-gray-600'}`}>
+              <span className={`w-3 h-3 rounded border text-[8px] flex items-center justify-center ${showPatterns ? 'bg-blue-600 border-blue-500 text-white' : 'border-gray-600'}`}>{showPatterns ? '✓' : ''}</span>
+              Patterns
             </button>
-          ))}
-        </div>
-        <div className="w-px h-4 bg-gray-800" />
-        <div className="flex gap-0.5 text-[11px]">
-          {(['1D', '1W', '1M'] as CandleInterval[]).map(i => (
-            <button key={i} onClick={() => setInterval(i)}
-              className={`px-2 py-0.5 rounded transition ${interval === i ? 'bg-blue-600/30 text-blue-400' : 'text-gray-500 hover:text-gray-300'}`}>
-              {i === '1D' ? 'Daily' : i === '1W' ? 'Weekly' : 'Monthly'}
+            <button onClick={() => setShowSR(v => !v)}
+              className={`w-full text-left px-2 py-1 text-[11px] transition flex items-center gap-1.5 ${showSR ? 'text-gray-300' : 'text-gray-600'}`}>
+              <span className={`w-3 h-3 rounded border text-[8px] flex items-center justify-center ${showSR ? 'bg-blue-600 border-blue-500 text-white' : 'border-gray-600'}`}>{showSR ? '✓' : ''}</span>
+              Support / Resistance
             </button>
-          ))}
+          </div>
         </div>
-        <div className="w-px h-4 bg-gray-800" />
-        <div className="flex gap-1">
-          <MAToggle type="SMA" config={smaConfig} onChange={setSmaConfig} />
-          <MAToggle type="EMA" config={emaConfig} onChange={setEmaConfig} />
-        </div>
-        <div className="w-px h-4 bg-gray-800" />
-        <button onClick={() => {
-          setShowPatterns(v => {
-            const next = !v
-            patternSeriesRef.current.forEach(s => { try { s.series.applyOptions({ visible: next }) } catch {} })
-            surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
-            return next
-          })
-        }} title="Toggle Patterns"
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
-          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            {showPatterns
-              ? <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
-              : <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></>}
-          </svg>
-          Patterns
-        </button>
-        <button onClick={() => setShowSR(v => !v)} title="Toggle S/R Levels"
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
-          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            {showSR
-              ? <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
-              : <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></>}
-          </svg>
-          S/R
-        </button>
-        <div className="w-px h-4 bg-gray-800" />
+
+        <div className="w-px h-3.5 bg-gray-800" />
+
+        {/* Draw tools */}
         <button onClick={() => { setDrawMode(d => d === 'hline' ? 'none' : 'hline'); setMeasureResult(null) }}
-          title="Draw horizontal line (click on chart)"
-          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${drawMode === 'hline' ? 'text-yellow-400 bg-yellow-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
-          ─ Line
+          title="Draw horizontal line"
+          className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'hline' ? 'text-yellow-400 bg-yellow-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          ─
         </button>
         <button onClick={() => { setDrawMode(d => d === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setMeasureResult(null) }}
-          title="Measure: click two candles"
-          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
-          📏 Measure
+          title="Measure"
+          className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          ↕
         </button>
         {getUserLines(symbol).length > 0 && (
           <button onClick={() => { saveUserLines(symbol, []); drawUserLines() }}
@@ -762,6 +755,15 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
         <div ref={containerRef} className="w-full h-full" />
+      </div>
+      {/* Bottom time frame bar */}
+      <div className="flex items-center justify-center gap-0.5 px-2 py-1 border-t border-gray-800/50 flex-shrink-0">
+        {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
+          <button key={h} onClick={() => { userPickedHorizon.current = true; setHorizon(h); setActiveHorizon(h) }}
+            className={`px-2.5 py-0.5 rounded text-[11px] transition ${horizon === h ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
+            {h}
+          </button>
+        ))}
       </div>
     </div>
   )

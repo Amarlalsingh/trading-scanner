@@ -659,10 +659,9 @@ function Dashboard() {
           )}
         </div>
 
-        {/* Bottom info bar — selected stock details */}
+        {/* Bottom info bar */}
         {selectedStock && (
           <div className="border-t border-[var(--border)] bg-[var(--surface)]">
-            {/* Summary row — always visible */}
             <div className="flex items-center gap-2 px-3 py-2">
               <button onClick={() => watchlist.toggle(selected!)} className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
                 {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
@@ -674,36 +673,24 @@ function Dashboard() {
                   {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
                 </span>
               )}
-              <div className="flex items-center gap-1 ml-auto">
-                {selectedStock.signal && (
-                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                    selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
-                  }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-                )}
-                <button onClick={() => {
-                    const url = `${window.location.origin}?symbol=${selected}`
-                    if (navigator.share) navigator.share({ title: `${selected} — Scanr`, url })
-                    else navigator.clipboard.writeText(url).then(() => alert(`Link copied`))
-                  }}
-                  className="text-[var(--text-muted)] hover:text-[var(--text)] transition p-0.5" title="Share">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13" /></svg>
-                </button>
-              </div>
+              {selectedStock.signal && (
+                <span className={`ml-auto px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
+                }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
+              )}
             </div>
-            {/* Expandable detail */}
             <details className="group">
               <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
                 <span>Details</span>
-                {selectedStock.status && <span className={`px-1 py-0.5 rounded text-[9px] font-bold ${
-                  selectedStock.status === 'BREAKOUT' ? 'bg-bull/15 text-bull' :
-                  selectedStock.status === 'NEAR_BREAKOUT' || selectedStock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-400/15 text-yellow-400' :
-                  'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                {selectedStock.status && <span className={`text-[9px] font-bold ${
+                  selectedStock.status === 'BREAKOUT' ? 'text-bull' :
+                  selectedStock.status === 'NEAR_BREAKOUT' || selectedStock.status === 'BREAKOUT_WEAK' ? 'text-amber-400' :
+                  'text-[var(--text-muted)]'
                 }`}>{selectedStock.status.replace(/_/g, ' ')}</span>}
-                {selectedStock.surfer_status && <span className={`px-1 py-0.5 rounded text-[9px] font-bold ${
-                  selectedStock.surfer_status === 'ENTRY' ? 'bg-bull/15 text-bull' :
-                  selectedStock.surfer_status === 'EXIT' ? 'bg-bear/15 text-bear' :
-                  selectedStock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-400/15 text-yellow-400' :
-                  'bg-accent/10 text-accent'
+                {selectedStock.surfer_status && <span className={`text-[9px] font-bold ${
+                  selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
+                  selectedStock.surfer_status === 'EXIT' ? 'text-bear' :
+                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-amber-400' : 'text-accent'
                 }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>}
                 <span className="ml-auto group-open:rotate-180 transition">▾</span>
               </summary>
@@ -829,26 +816,33 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
   stock: StockRow; selected: boolean; onSelect: (s: string) => void
   watched: boolean; onToggleWatch: (s: string) => void
 }) {
-  // Single best status badge — pattern wins if high priority, else surfer
+  // Single best status badge
   const STATUS_PRI: Record<string, number> = { 'BREAKOUT': 5, 'EXIT': 4, 'BREAKOUT_WEAK': 3, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 1, 'FORMING': 1 }
   const patPri = STATUS_PRI[stock.status || ''] || 0
   const surfPri = STATUS_PRI[stock.surfer_status || ''] || 0
   const badge = patPri >= surfPri ? stock.status : stock.surfer_status
   const badgeLabel = badge === 'SURFING' ? '↗' : badge?.replace(/_/g, ' ') || ''
   const badgeClass = !badge ? '' :
-    badge === 'BREAKOUT' || badge === 'ENTRY' ? 'bg-bull/15 text-bull' :
-    badge === 'EXIT' ? 'bg-bear/15 text-bear' :
-    badge === 'NEAR_BREAKOUT' || badge === 'BREAKOUT_WEAK' || badge === 'NEAR_EMA' ? 'bg-yellow-400/15 text-yellow-400' :
-    badge === 'SURFING' ? 'bg-accent/10 text-accent' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+    badge === 'BREAKOUT' || badge === 'ENTRY' ? 'text-bull' :
+    badge === 'EXIT' ? 'text-bear' :
+    badge === 'NEAR_BREAKOUT' || badge === 'BREAKOUT_WEAK' || badge === 'NEAR_EMA' ? 'text-amber-400' :
+    badge === 'SURFING' ? 'text-accent' : 'text-[var(--text-muted)]'
+
+  // Left border color based on status
+  const borderColor = !badge ? 'border-transparent' :
+    badge === 'BREAKOUT' || badge === 'ENTRY' ? 'border-bull' :
+    badge === 'EXIT' ? 'border-bear' :
+    badge === 'NEAR_BREAKOUT' || badge === 'BREAKOUT_WEAK' || badge === 'NEAR_EMA' ? 'border-amber-400' :
+    'border-accent/40'
 
   return (
     <div
       data-symbol={stock.symbol}
       onClick={() => onSelect(stock.symbol)}
       className={`grid items-center px-3 py-2 cursor-pointer border-l-2 transition ${
-        selected ? 'bg-[var(--surface-light)] border-accent' : 'border-transparent hover:bg-[var(--surface-light)]/50'
+        selected ? `bg-[var(--surface-light)] ${borderColor}` : `${borderColor} hover:bg-[var(--surface-light)]/50`
       }`}
-      style={{ gridTemplateColumns: '20px 1fr 58px 56px' }}
+      style={{ gridTemplateColumns: '20px 1fr auto' }}
     >
       {/* Col 1: Star */}
       <button onClick={e => { e.stopPropagation(); onToggleWatch(stock.symbol) }}
@@ -861,23 +855,21 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         <span className="font-medium text-sm truncate">{stock.symbol}</span>
         {stock.signal && <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'}`} />}
         {stock.fundamental_score != null && stock.fundamental_score > 0 && (
-          <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
+          <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-amber-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
         )}
       </div>
 
-      {/* Col 3: Price + change — always same width */}
-      <div className="text-right">
+      {/* Col 3: Price + change + status stacked right */}
+      <div className="text-right pl-3">
         <div className="font-mono text-[11px]">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
-        {stock.change_pct !== null && (
-          <div className={`font-mono text-[10px] ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-            {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
-          </div>
-        )}
-      </div>
-
-      {/* Col 4: Status badge — always same width, single badge */}
-      <div className="flex justify-end">
-        {badge && <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${badgeClass}`}>{badgeLabel}</span>}
+        <div className="flex items-center justify-end gap-1.5">
+          {stock.change_pct !== null && (
+            <span className={`font-mono text-[10px] ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+              {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
+            </span>
+          )}
+          {badge && <span className={`text-[9px] font-semibold ${badgeClass}`}>{badgeLabel}</span>}
+        </div>
       </div>
     </div>
   )
