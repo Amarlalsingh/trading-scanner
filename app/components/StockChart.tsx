@@ -684,86 +684,72 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
   return (
     <div className="relative w-full h-full flex flex-col">
-      {/* Top toolbar — compact: interval + overlays + draw tools */}
-      <div className="flex items-center gap-1.5 px-2 py-1 border-b border-gray-800/50 flex-shrink-0 overflow-visible relative"
+      {/* Toolbar — single row like TradingView: interval | horizon | overlays | draw */}
+      <div className="flex items-center gap-1 px-2 py-1 border-b border-gray-800/50 flex-shrink-0 overflow-x-auto overflow-y-visible relative scrollbar-none"
         style={{ zIndex: 10 }}>
-        {/* Interval dropdown */}
-        <select value={interval} onChange={e => setInterval(e.target.value as CandleInterval)}
-          className="bg-transparent text-[11px] font-medium text-gray-300 focus:outline-none cursor-pointer py-0.5">
-          <option value="1D" className="bg-gray-900">Daily</option>
-          <option value="1W" className="bg-gray-900">Weekly</option>
-          <option value="1M" className="bg-gray-900">Monthly</option>
-        </select>
-
-        <div className="w-px h-3.5 bg-gray-800" />
-
-        {/* Overlays dropdown */}
-        <div className="relative group/ov">
-          <button className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-gray-500 hover:text-gray-300 transition">
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
-            Overlays
+        {/* Interval */}
+        {(['1D', '1W', '1M'] as CandleInterval[]).map(i => (
+          <button key={i} onClick={() => setInterval(i)}
+            className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition whitespace-nowrap ${interval === i ? 'text-white bg-blue-600/30' : 'text-gray-500 hover:text-gray-300'}`}>
+            {i === '1D' ? 'D' : i === '1W' ? 'W' : 'M'}
           </button>
-          <div className="absolute left-0 top-full mt-1 bg-gray-900 border border-gray-700 rounded-lg shadow-xl z-[100] py-1 min-w-[140px] opacity-0 invisible group-hover/ov:opacity-100 group-hover/ov:visible transition-all">
-            <div className="px-2 py-1"><MAToggle type="EMA" config={emaConfig} onChange={setEmaConfig} /></div>
-            <div className="px-2 py-1"><MAToggle type="SMA" config={smaConfig} onChange={setSmaConfig} /></div>
-            <button onClick={() => {
-              setShowPatterns(v => {
-                const next = !v
-                patternSeriesRef.current.forEach(s => { try { s.series.applyOptions({ visible: next }) } catch {} })
-                surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
-                return next
-              })
-            }} className={`w-full text-left px-2 py-1 text-[11px] transition flex items-center gap-1.5 ${showPatterns ? 'text-gray-300' : 'text-gray-600'}`}>
-              <span className={`w-3 h-3 rounded border text-[8px] flex items-center justify-center ${showPatterns ? 'bg-blue-600 border-blue-500 text-white' : 'border-gray-600'}`}>{showPatterns ? '✓' : ''}</span>
-              Patterns
-            </button>
-            <button onClick={() => setShowSR(v => !v)}
-              className={`w-full text-left px-2 py-1 text-[11px] transition flex items-center gap-1.5 ${showSR ? 'text-gray-300' : 'text-gray-600'}`}>
-              <span className={`w-3 h-3 rounded border text-[8px] flex items-center justify-center ${showSR ? 'bg-blue-600 border-blue-500 text-white' : 'border-gray-600'}`}>{showSR ? '✓' : ''}</span>
-              Support / Resistance
-            </button>
-          </div>
-        </div>
+        ))}
 
-        <div className="w-px h-3.5 bg-gray-800" />
+        <div className="w-px h-3.5 bg-gray-800 flex-shrink-0" />
+
+        {/* Horizon */}
+        {(['1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
+          <button key={h} onClick={() => { userPickedHorizon.current = true; setHorizon(h); setActiveHorizon(h) }}
+            className={`px-1.5 py-0.5 rounded text-[11px] transition whitespace-nowrap ${horizon === h ? 'text-white bg-gray-700' : 'text-gray-500 hover:text-gray-300'}`}>
+            {h}
+          </button>
+        ))}
+
+        <div className="w-px h-3.5 bg-gray-800 flex-shrink-0" />
+
+        {/* Overlays — inline toggles */}
+        <div className="flex gap-0.5 flex-shrink-0">
+          <MAToggle type="EMA" config={emaConfig} onChange={setEmaConfig} />
+          <MAToggle type="SMA" config={smaConfig} onChange={setSmaConfig} />
+        </div>
+        <button onClick={() => {
+          setShowPatterns(v => {
+            const next = !v
+            patternSeriesRef.current.forEach(s => { try { s.series.applyOptions({ visible: next }) } catch {} })
+            surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
+            return next
+          })
+        }} className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition whitespace-nowrap flex-shrink-0 ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+          Pat
+        </button>
+        <button onClick={() => setShowSR(v => !v)}
+          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition whitespace-nowrap flex-shrink-0 ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+          S/R
+        </button>
+
+        <div className="w-px h-3.5 bg-gray-800 flex-shrink-0" />
 
         {/* Draw tools */}
         <button onClick={() => { setDrawMode(d => d === 'hline' ? 'none' : 'hline'); setMeasureResult(null) }}
-          title="Draw horizontal line"
-          className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'hline' ? 'text-yellow-400 bg-yellow-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          title="Horizontal line"
+          className={`px-1.5 py-0.5 rounded text-[11px] transition flex-shrink-0 ${drawMode === 'hline' ? 'text-amber-400 bg-amber-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
           ─
         </button>
         <button onClick={() => { setDrawMode(d => d === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setMeasureResult(null) }}
           title="Measure"
-          className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
+          className={`px-1.5 py-0.5 rounded text-[11px] transition flex-shrink-0 ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
           ↕
         </button>
         {getUserLines(symbol).length > 0 && (
           <button onClick={() => { saveUserLines(symbol, []); drawUserLines() }}
-            title="Clear all lines"
-            className="px-1.5 py-0.5 rounded text-[11px] text-red-400/60 hover:text-red-400 transition">
-            ✕ Clear
-          </button>
+            className="px-1.5 py-0.5 rounded text-[11px] text-red-400/60 hover:text-red-400 transition flex-shrink-0">✕</button>
         )}
-        {measureResult && (
-          <span className="text-[11px] font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded">{measureResult}</span>
-        )}
-        {drawMode !== 'none' && (
-          <span className="text-[10px] text-gray-500 animate-pulse">Click on chart...</span>
-        )}
+        {measureResult && <span className="text-[11px] font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded flex-shrink-0">{measureResult}</span>}
+        {drawMode !== 'none' && <span className="text-[10px] text-gray-500 animate-pulse flex-shrink-0">Click chart...</span>}
       </div>
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
         <div ref={containerRef} className="w-full h-full" />
-      </div>
-      {/* Bottom time frame bar */}
-      <div className="flex items-center justify-center gap-0.5 px-2 py-1 border-t border-gray-800/50 flex-shrink-0">
-        {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
-          <button key={h} onClick={() => { userPickedHorizon.current = true; setHorizon(h); setActiveHorizon(h) }}
-            className={`px-2.5 py-0.5 rounded text-[11px] transition ${horizon === h ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-            {h}
-          </button>
-        ))}
       </div>
     </div>
   )
