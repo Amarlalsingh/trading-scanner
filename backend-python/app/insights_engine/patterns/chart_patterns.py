@@ -25,8 +25,8 @@ def _to_date(ts) -> str:
     return pd.Timestamp(ts).strftime('%Y-%m-%d')
 
 
-def _pivots(highs, lows, bars_left: int = 6, bars_right: int = 6):
-    """Find pivot highs and lows using N-bar confirmation (stock-pattern style)."""
+def _pivots(highs, lows, bars_left: int = 4, bars_right: int = 4):
+    """Find pivot highs and lows using N-bar confirmation (relaxed from 6 to 4 bars)."""
     ph, pl = [], []
     for i in range(bars_left, len(highs) - bars_right):
         if highs.iloc[i] == highs.iloc[i - bars_left:i + bars_right + 1].max():
@@ -109,6 +109,14 @@ def detect_head_and_shoulders(df: pd.DataFrame) -> Optional[Dict]:
                 # Pre-breakout: price must not have breached below neckline
                 if _was_breached(seg, neckline, rs, 'below'): continue
 
+                # Status logic
+                if current < neckline * 0.98:
+                    status = 'BREAKOUT'  # Breakdown below neckline
+                elif current < neckline * 1.02:
+                    status = 'NEAR_BREAKOUT'
+                else:
+                    status = 'FORMING'
+
                 sl = round(hp * 1.01, 2)
                 target = round(neckline - (hp - neckline), 2)
                 rr = _rr_ratio(current, sl, target)
@@ -121,6 +129,7 @@ def detect_head_and_shoulders(df: pd.DataFrame) -> Optional[Dict]:
                     'buy_price': round(current, 2), 'stop_loss': sl,
                     'target_price': max(target, current * 0.85), 'risk_reward': rr,
                     'extra': {
+                        'status': status,
                         'drawing_points': [
                             {'date': _to_date(seg['ts'].iloc[ls]), 'price': round(lp, 2)},
                             {'date': _to_date(seg['ts'].iloc[neck_idx]), 'price': round(neckline, 2)},
@@ -170,6 +179,14 @@ def detect_inverse_head_and_shoulders(df: pd.DataFrame) -> Optional[Dict]:
                 current = seg['close'].iloc[-1]
                 if _was_breached(seg, neckline, rs, 'above'): continue
 
+                # Status logic
+                if current > neckline * 1.02:
+                    status = 'BREAKOUT'
+                elif current > neckline * 0.98:
+                    status = 'NEAR_BREAKOUT'
+                else:
+                    status = 'FORMING'
+
                 sl = round(hp * 0.99, 2)
                 target = round(neckline + (neckline - hp), 2)
                 rr = _rr_ratio(current, sl, target)
@@ -181,6 +198,7 @@ def detect_inverse_head_and_shoulders(df: pd.DataFrame) -> Optional[Dict]:
                     'pattern': 'Inverse Head & Shoulders', 'signal_type': 'BUY',
                     'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
                     'extra': {
+                        'status': status,
                         'drawing_points': [
                             {'date': _to_date(seg['ts'].iloc[ls]), 'price': round(lp, 2)},
                             {'date': _to_date(seg['ts'].iloc[neck_idx]), 'price': round(neckline, 2)},
@@ -232,6 +250,14 @@ def detect_double_top(df: pd.DataFrame) -> Optional[Dict]:
             current = seg['close'].iloc[-1]
             if current > max(a_price, c_price) * 0.98: continue  # still at tops
 
+            # Status logic
+            if current < neckline * 0.98:
+                status = 'BREAKOUT'
+            elif current < neckline * 1.02:
+                status = 'NEAR_BREAKOUT'
+            else:
+                status = 'FORMING'
+
             sl = round(max(a_price, c_price) * 1.01, 2)
             target = round(neckline - (max(a_price, c_price) - neckline), 2)
             rr = _rr_ratio(current, sl, target)
@@ -242,6 +268,7 @@ def detect_double_top(df: pd.DataFrame) -> Optional[Dict]:
                 'buy_price': round(current, 2), 'stop_loss': sl,
                 'target_price': max(target, current * 0.85), 'risk_reward': rr,
                 'extra': {
+                    'status': status,
                     'drawing_points': [
                         {'date': _to_date(seg['ts'].iloc[a_idx]), 'price': round(a_price, 2)},
                         {'date': _to_date(seg['ts'].iloc[neck_idx]), 'price': round(neckline, 2)},
@@ -284,6 +311,14 @@ def detect_double_bottom(df: pd.DataFrame) -> Optional[Dict]:
             current = seg['close'].iloc[-1]
             if current < min(a_price, c_price) * 1.02: continue
 
+            # Status logic
+            if current > neckline * 1.02:
+                status = 'BREAKOUT'
+            elif current > neckline * 0.98:
+                status = 'NEAR_BREAKOUT'
+            else:
+                status = 'FORMING'
+
             sl = round(min(a_price, c_price) * 0.99, 2)
             target = round(neckline + (neckline - min(a_price, c_price)), 2)
             rr = _rr_ratio(current, sl, target)
@@ -293,6 +328,7 @@ def detect_double_bottom(df: pd.DataFrame) -> Optional[Dict]:
                 'pattern': 'Double Bottom', 'signal_type': 'BUY',
                 'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
                 'extra': {
+                    'status': status,
                     'drawing_points': [
                         {'date': _to_date(seg['ts'].iloc[a_idx]), 'price': round(a_price, 2)},
                         {'date': _to_date(seg['ts'].iloc[neck_idx]), 'price': round(neckline, 2)},
