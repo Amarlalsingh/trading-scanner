@@ -661,8 +661,9 @@ function Dashboard() {
 
         {/* Bottom info bar — selected stock details */}
         {selectedStock && (
-          <div className="border-t border-[var(--border)] px-3 py-2 bg-[var(--surface)]">
-            <div className="flex items-center gap-2">
+          <div className="border-t border-[var(--border)] bg-[var(--surface)]">
+            {/* Summary row — always visible */}
+            <div className="flex items-center gap-2 px-3 py-2">
               <button onClick={() => watchlist.toggle(selected!)} className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
                 {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
               </button>
@@ -673,33 +674,48 @@ function Dashboard() {
                   {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
                 </span>
               )}
-              {selectedStock.signal && (
-                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                  selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
-                }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-              )}
-              {selectedStock.status && (
-                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                  selectedStock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
-                  selectedStock.status === 'NEAR_BREAKOUT' || selectedStock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-500/20 text-yellow-400' :
-                  'bg-gray-700 text-gray-400'
-                }`}>{selectedStock.status.replace(/_/g, ' ')}</span>
-              )}
-              {selectedStock.surfer_status && (
-                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                  selectedStock.surfer_status === 'ENTRY' ? 'bg-bull/15 text-bull' :
-                  selectedStock.surfer_status === 'EXIT' ? 'bg-bear/15 text-bear' : 'bg-accent/10 text-accent'
-                }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>
-              )}
-              <button onClick={() => {
-                  const url = `${window.location.origin}?symbol=${selected}`
-                  if (navigator.share) navigator.share({ title: `${selected} — Scanr`, url })
-                  else navigator.clipboard.writeText(url).then(() => alert(`Link copied`))
-                }}
-                className="ml-auto text-[var(--text-muted)] hover:text-[var(--text)] transition p-0.5" title="Share">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13" /></svg>
-              </button>
+              <div className="flex items-center gap-1 ml-auto">
+                {selectedStock.signal && (
+                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                    selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
+                  }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
+                )}
+                <button onClick={() => {
+                    const url = `${window.location.origin}?symbol=${selected}`
+                    if (navigator.share) navigator.share({ title: `${selected} — Scanr`, url })
+                    else navigator.clipboard.writeText(url).then(() => alert(`Link copied`))
+                  }}
+                  className="text-[var(--text-muted)] hover:text-[var(--text)] transition p-0.5" title="Share">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13" /></svg>
+                </button>
+              </div>
             </div>
+            {/* Expandable detail */}
+            <details className="group">
+              <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
+                <span>Details</span>
+                {selectedStock.status && <span className={`px-1 py-0.5 rounded text-[9px] font-bold ${
+                  selectedStock.status === 'BREAKOUT' ? 'bg-bull/15 text-bull' :
+                  selectedStock.status === 'NEAR_BREAKOUT' || selectedStock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-400/15 text-yellow-400' :
+                  'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                }`}>{selectedStock.status.replace(/_/g, ' ')}</span>}
+                {selectedStock.surfer_status && <span className={`px-1 py-0.5 rounded text-[9px] font-bold ${
+                  selectedStock.surfer_status === 'ENTRY' ? 'bg-bull/15 text-bull' :
+                  selectedStock.surfer_status === 'EXIT' ? 'bg-bear/15 text-bear' :
+                  selectedStock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-400/15 text-yellow-400' :
+                  'bg-accent/10 text-accent'
+                }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>}
+                <span className="ml-auto group-open:rotate-180 transition">▾</span>
+              </summary>
+              <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2 text-[11px]">
+                {selectedStock.market_cap != null && <div><span className="text-[var(--text-muted)]">MCap</span><br/><span className="font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span></div>}
+                {selectedStock.pe_ratio != null && <div><span className="text-[var(--text-muted)]">PE</span><br/><span className="font-mono">{selectedStock.pe_ratio}</span></div>}
+                {selectedStock.fundamental_score != null && <div><span className="text-[var(--text-muted)]">F-Score</span><br/><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-yellow-400' : ''}`}>{selectedStock.fundamental_score}</span></div>}
+                {selectedStock.score != null && <div><span className="text-[var(--text-muted)]">Confidence</span><br/><span className="font-mono">{(selectedStock.score * 100).toFixed(0)}%</span></div>}
+                {selectedStock.status && <div><span className="text-[var(--text-muted)]">Pattern</span><br/><span>{selectedStock.status.replace(/_/g, ' ')}</span></div>}
+                {selectedStock.surfer_status && <div><span className="text-[var(--text-muted)]">Surfer</span><br/><span>{selectedStock.surfer_status.replace(/_/g, ' ')}</span></div>}
+              </div>
+            </details>
           </div>
         )}
       </div>
@@ -813,39 +829,45 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
   stock: StockRow; selected: boolean; onSelect: (s: string) => void
   watched: boolean; onToggleWatch: (s: string) => void
 }) {
+  // Single best status badge — pattern wins if high priority, else surfer
+  const STATUS_PRI: Record<string, number> = { 'BREAKOUT': 5, 'EXIT': 4, 'BREAKOUT_WEAK': 3, 'NEAR_BREAKOUT': 3, 'ENTRY': 3, 'NEAR_EMA': 2, 'SURFING': 1, 'FORMING': 1 }
+  const patPri = STATUS_PRI[stock.status || ''] || 0
+  const surfPri = STATUS_PRI[stock.surfer_status || ''] || 0
+  const badge = patPri >= surfPri ? stock.status : stock.surfer_status
+  const badgeLabel = badge === 'SURFING' ? '↗' : badge?.replace(/_/g, ' ') || ''
+  const badgeClass = !badge ? '' :
+    badge === 'BREAKOUT' || badge === 'ENTRY' ? 'bg-bull/15 text-bull' :
+    badge === 'EXIT' ? 'bg-bear/15 text-bear' :
+    badge === 'NEAR_BREAKOUT' || badge === 'BREAKOUT_WEAK' || badge === 'NEAR_EMA' ? 'bg-yellow-400/15 text-yellow-400' :
+    badge === 'SURFING' ? 'bg-accent/10 text-accent' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+
   return (
     <div
       data-symbol={stock.symbol}
       onClick={() => onSelect(stock.symbol)}
-      className={`flex items-center gap-2 px-3 py-2 cursor-pointer border-l-2 transition ${
+      className={`grid items-center px-3 py-2 cursor-pointer border-l-2 transition ${
         selected ? 'bg-[var(--surface-light)] border-accent' : 'border-transparent hover:bg-[var(--surface-light)]/50'
       }`}
+      style={{ gridTemplateColumns: '20px 1fr 58px 56px' }}
     >
+      {/* Col 1: Star */}
       <button onClick={e => { e.stopPropagation(); onToggleWatch(stock.symbol) }}
-        className="text-yellow-500/30 hover:text-yellow-500 transition flex-shrink-0">
+        className="text-yellow-500/30 hover:text-yellow-500 transition">
         {watched ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
       </button>
 
-      {/* Symbol + signal dot */}
-      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+      {/* Col 2: Symbol + extras */}
+      <div className="flex items-center gap-1.5 min-w-0">
         <span className="font-medium text-sm truncate">{stock.symbol}</span>
-        {stock.signal && (
-          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-            stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'
-          }`} />
-        )}
+        {stock.signal && <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'}`} />}
         {stock.fundamental_score != null && stock.fundamental_score > 0 && (
-          <span className={`text-[9px] font-bold flex-shrink-0 ${
-            stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
-          }`}>F{stock.fundamental_score}</span>
+          <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
         )}
       </div>
 
-      {/* Price + change — right-aligned columns */}
-      <div className="flex-shrink-0 text-right">
-        {stock.price ? (
-          <div className="font-mono text-[11px]">₹{stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
-        ) : <div className="text-[11px] text-[var(--text-muted)]">—</div>}
+      {/* Col 3: Price + change — always same width */}
+      <div className="text-right">
+        <div className="font-mono text-[11px]">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
         {stock.change_pct !== null && (
           <div className={`font-mono text-[10px] ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
             {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
@@ -853,26 +875,10 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         )}
       </div>
 
-      {/* Status badges */}
-      {(stock.status || stock.surfer_status) && (
-        <div className="flex flex-col gap-0.5 flex-shrink-0 items-end w-[60px]">
-          {stock.status && (
-            <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
-              stock.status === 'BREAKOUT' ? 'bg-bull/15 text-bull' :
-              stock.status === 'NEAR_BREAKOUT' || stock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-400/15 text-yellow-400' :
-              'bg-[var(--surface-light)] text-[var(--text-muted)]'
-            }`}>{stock.status.replace(/_/g, ' ')}</span>
-          )}
-          {stock.surfer_status && (
-            <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
-              stock.surfer_status === 'ENTRY' ? 'bg-bull/15 text-bull' :
-              stock.surfer_status === 'EXIT' ? 'bg-bear/15 text-bear' :
-              stock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-400/15 text-yellow-400' :
-              'bg-accent/10 text-accent'
-            }`}>{stock.surfer_status === 'SURFING' ? '↗' : stock.surfer_status.replace(/_/g, ' ')}</span>
-          )}
-        </div>
-      )}
+      {/* Col 4: Status badge — always same width, single badge */}
+      <div className="flex justify-end">
+        {badge && <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${badgeClass}`}>{badgeLabel}</span>}
+      </div>
     </div>
   )
 }
