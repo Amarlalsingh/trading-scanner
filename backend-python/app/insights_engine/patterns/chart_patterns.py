@@ -648,7 +648,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
 
         if handle_len > cup_len // 2: continue
         handle_range = float(handle['close'].quantile(0.95) - handle['close'].quantile(0.05))
-        if handle_range > depth * 0.50: continue
+        if handle_range > depth * 0.33: continue  # Handle max 1/3 of cup depth
 
         breakout = max(left_rim, right_rim)
         if current > breakout * 1.10: continue
