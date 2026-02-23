@@ -6,7 +6,7 @@ import { supabase } from './lib/supabase'
 import { fetchCDN } from './lib/cdn'
 import { usePrefs } from './lib/prefs'
 import StockChart from './components/StockChart'
-import { ArrowUpIcon, ArrowDownIcon, StarIcon } from '@heroicons/react/24/solid'
+import { StarIcon } from '@heroicons/react/24/solid'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
 
 interface StockRow {
@@ -661,9 +661,18 @@ function Dashboard() {
 
         {/* Bottom info bar — selected stock details */}
         {selectedStock && (
-          <div className="border-t border-[var(--border)] px-3 py-2 bg-[var(--surface)] space-y-1">
+          <div className="border-t border-[var(--border)] px-3 py-2 bg-[var(--surface)]">
             <div className="flex items-center gap-2">
+              <button onClick={() => watchlist.toggle(selected!)} className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
+                {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
+              </button>
               <span className="font-semibold text-sm">{selectedStock.symbol}</span>
+              {selectedStock.price && <span className="font-mono text-sm">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
+              {selectedStock.change_pct !== null && (
+                <span className={`font-mono text-xs ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                  {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
+                </span>
+              )}
               {selectedStock.signal && (
                 <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                   selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
@@ -676,25 +685,20 @@ function Dashboard() {
                   'bg-gray-700 text-gray-400'
                 }`}>{selectedStock.status.replace(/_/g, ' ')}</span>
               )}
-            </div>
-            <div className="flex items-center gap-3 text-xs">
-              {selectedStock.price && <span className="font-mono">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
-              {selectedStock.change_pct !== null && (
-                <span className={`font-mono ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-                  {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
-                </span>
-              )}
-              {selectedStock.fundamental_score != null && selectedStock.fundamental_score > 0 && (
-                <span className={`text-[9px] font-bold ${
-                  selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
-                }`}>F{selectedStock.fundamental_score}</span>
-              )}
               {selectedStock.surfer_status && (
-                <span className={`text-[9px] font-bold ${
-                  selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
-                  selectedStock.surfer_status === 'EXIT' ? 'text-bear' : 'text-accent'
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  selectedStock.surfer_status === 'ENTRY' ? 'bg-bull/15 text-bull' :
+                  selectedStock.surfer_status === 'EXIT' ? 'bg-bear/15 text-bear' : 'bg-accent/10 text-accent'
                 }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>
               )}
+              <button onClick={() => {
+                  const url = `${window.location.origin}?symbol=${selected}`
+                  if (navigator.share) navigator.share({ title: `${selected} — Scanr`, url })
+                  else navigator.clipboard.writeText(url).then(() => alert(`Link copied`))
+                }}
+                className="ml-auto text-[var(--text-muted)] hover:text-[var(--text)] transition p-0.5" title="Share">
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13" /></svg>
+              </button>
             </div>
           </div>
         )}
@@ -704,66 +708,6 @@ function Dashboard() {
       <div className="flex-1 flex flex-col overflow-hidden order-1">
         {selected ? (
           <>
-            {/* Header */}
-            <div className="flex items-center gap-2 sm:gap-4 px-3 sm:px-4 py-2 sm:py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50 flex-wrap">
-              <button onClick={() => watchlist.toggle(selected)} className="text-yellow-500/60 hover:text-yellow-500 transition">
-                {watchlist.has(selected) ? <StarIcon className="w-5 h-5 text-yellow-500" /> : <StarOutline className="w-5 h-5" />}
-              </button>
-              <h2 className="text-lg font-bold">{selected}</h2>
-              {selectedStock && (
-                <>
-                  <span className="font-mono text-lg">
-                    ₹{selectedStock.price?.toLocaleString('en-IN', { minimumFractionDigits: 1 })}
-                  </span>
-                  {selectedStock.change_pct !== null && (
-                    <span className={`flex items-center gap-1 text-sm font-medium ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-                      {selectedStock.change_pct >= 0 ? <ArrowUpIcon className="w-3 h-3" /> : <ArrowDownIcon className="w-3 h-3" />}
-                      {Math.abs(selectedStock.change_pct).toFixed(2)}%
-                    </span>
-                  )}
-                  {selectedStock.signal && (
-                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                      selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
-                    }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-                  )}
-                  {selectedStock.score !== null && selectedStock.status && (
-                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                      selectedStock.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
-                      selectedStock.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
-                      selectedStock.status === 'BREAKOUT_WEAK' ? 'bg-yellow-500/20 text-yellow-400' :
-                      'bg-gray-700 text-gray-400'
-                    }`}>{selectedStock.status.replace(/_/g, ' ')}</span>
-                  )}
-                  {selectedStock.surfer_status && (
-                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                      selectedStock.surfer_status === 'ENTRY' ? 'bg-bull/20 text-bull' :
-                      selectedStock.surfer_status === 'EXIT' ? 'bg-bear/20 text-bear' :
-                      selectedStock.surfer_status === 'NEAR_EMA' ? 'bg-yellow-500/20 text-yellow-400' :
-                      'bg-blue-500/20 text-blue-400'
-                    }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Trending' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>
-                  )}
-                </>
-              )}
-              {/* Share button */}
-              <button
-                onClick={() => {
-                  const url = `${window.location.origin}?symbol=${selected}`
-                  if (navigator.share) {
-                    navigator.share({ title: `${selected} — Scanr`, url })
-                  } else {
-                    navigator.clipboard.writeText(url)
-                      .then(() => alert(`Link copied: ${url}`))
-                  }
-                }}
-                className="ml-auto text-gray-500 hover:text-gray-300 transition p-1"
-                title="Share"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13" />
-                </svg>
-              </button>
-            </div>
-
             {/* Chart */}
             <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
               <ChartErrorBoundary symbol={selected}>
@@ -873,7 +817,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
     <div
       data-symbol={stock.symbol}
       onClick={() => onSelect(stock.symbol)}
-      className={`flex items-center gap-2 px-3 py-2.5 cursor-pointer border-l-2 transition ${
+      className={`flex items-center gap-2 px-3 py-2 cursor-pointer border-l-2 transition ${
         selected ? 'bg-[var(--surface-light)] border-accent' : 'border-transparent hover:bg-[var(--surface-light)]/50'
       }`}
     >
@@ -882,32 +826,36 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
         {watched ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
       </button>
 
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-sm truncate">{stock.symbol}</span>
-          {stock.signal && (
-            <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-              stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'
-            }`} />
-          )}
-        </div>
-        <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
-          {stock.price && <span className="font-mono">₹{stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>}
-          {stock.change_pct !== null && (
-            <span className={stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}>
-              {stock.change_pct.toFixed(1)}%
-            </span>
-          )}
-          {stock.fundamental_score != null && stock.fundamental_score > 0 && (
-            <span className={`text-[9px] font-bold ${
-              stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
-            }`}>F{stock.fundamental_score}</span>
-          )}
-        </div>
+      {/* Symbol + signal dot */}
+      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        <span className="font-medium text-sm truncate">{stock.symbol}</span>
+        {stock.signal && (
+          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+            stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'
+          }`} />
+        )}
+        {stock.fundamental_score != null && stock.fundamental_score > 0 && (
+          <span className={`text-[9px] font-bold flex-shrink-0 ${
+            stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
+          }`}>F{stock.fundamental_score}</span>
+        )}
       </div>
 
+      {/* Price + change — right-aligned columns */}
+      <div className="flex-shrink-0 text-right">
+        {stock.price ? (
+          <div className="font-mono text-[11px]">₹{stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
+        ) : <div className="text-[11px] text-[var(--text-muted)]">—</div>}
+        {stock.change_pct !== null && (
+          <div className={`font-mono text-[10px] ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+            {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
+          </div>
+        )}
+      </div>
+
+      {/* Status badges */}
       {(stock.status || stock.surfer_status) && (
-        <div className="flex flex-col gap-0.5 flex-shrink-0 items-end">
+        <div className="flex flex-col gap-0.5 flex-shrink-0 items-end w-[60px]">
           {stock.status && (
             <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
               stock.status === 'BREAKOUT' ? 'bg-bull/15 text-bull' :
