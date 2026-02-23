@@ -25,7 +25,7 @@ def _to_date(ts) -> str:
     return pd.Timestamp(ts).strftime('%Y-%m-%d')
 
 
-def _pivots(highs, lows, bars_left: int = 4, bars_right: int = 4):
+def _pivots(highs, lows, bars_left: int = 3, bars_right: int = 3):
     """Find pivot highs and lows using N-bar confirmation (relaxed from 6 to 4 bars)."""
     ph, pl = [], []
     for i in range(bars_left, len(highs) - bars_right):
