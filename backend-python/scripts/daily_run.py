@@ -140,6 +140,15 @@ def export_json_to_r2():
         upload_json('api/results.json', rows)
         logger.info("R2 JSON: results.json (%d rows)", len(rows))
 
+        # result_history.json — historical result-day reactions
+        try:
+            rows = fetch_all('result_history')
+            rh_data = {row['symbol']: row['data'] for row in rows if row.get('data')}
+            upload_json('api/result_history.json', rh_data)
+            logger.info("R2 JSON: result_history.json (%d symbols)", len(rh_data))
+        except Exception:
+            logger.debug("result_history table may not exist yet")
+
         # sr.json — support/resistance keyed by symbol
         sr_rows = [row for row in all_market if row['sector'].startswith('_sr_')]
         sr_data = {row['sector'].replace('_sr_', ''): row['data'] for row in sr_rows}
