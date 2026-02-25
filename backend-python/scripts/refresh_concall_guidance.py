@@ -43,13 +43,20 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
   ],
   "key_highlights": ["one line each, max 5"],
   "risks": ["one line each, max 3"],
-  "tone": "confident"
+  "tone": "confident",
+  "tone_reasoning": "why this tone"
 }
 Rules:
-- guidance = forward-looking targets with specific numbers only
-- actuals_mentioned = this quarter's reported numbers (max 5 most important)
-- tone = confident/cautious/neutral based on management language
-- Be concise. Skip if no clear data found.'''
+- guidance = forward-looking targets with SPECIFIC NUMBERS only. Vague statements like "we expect improvement" are NOT guidance.
+- actuals_mentioned = this quarter's reported numbers (max 5 most important: revenue, profit, EBITDA, margins)
+- tone: judge by SUBSTANCE not words. Use these criteria:
+  * "confident" = giving specific forward targets, raising guidance, beating previous guidance
+  * "cautious" = lowering guidance, hedging with wide ranges, emphasizing risks, vague on outlook
+  * "defensive" = blaming external factors, avoiding direct answers in Q&A, deflecting margin questions
+  * "neutral" = standard reporting, no strong signals either way
+  Most concalls should be "neutral" — truly confident or cautious is rare.
+- tone_reasoning = one sentence explaining why you chose this tone
+- Be concise. Skip empty arrays.'''
 
 
 def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
@@ -112,34 +119,38 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
 
     pdf_b64 = base64.b64encode(r.content).decode()
 
-    # Call Gemini
+    # Call Gemini with retry
     try:
-        resp = httpx.post(
-            f"{GEMINI_URL}?key={GEMINI_KEY}",
-            json={
-                'contents': [{'parts': [
-                    {'inline_data': {'mime_type': 'application/pdf', 'data': pdf_b64}},
-                    {'text': EXTRACT_PROMPT}
-                ]}],
-                'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 2000}
-            },
-            timeout=90
-        )
-        if resp.status_code == 429:
-            logger.warning("Gemini rate limited, waiting 60s")
-            time.sleep(60)
-            return None
+        resp = None
+        for attempt in range(3):
+            resp = httpx.post(
+                f"{GEMINI_URL}?key={GEMINI_KEY}",
+                json={
+                    'contents': [{'parts': [
+                        {'inline_data': {'mime_type': 'application/pdf', 'data': pdf_b64}},
+                        {'text': EXTRACT_PROMPT}
+                    ]}],
+                    'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 2000}
+                },
+                timeout=90
+            )
+            if resp.status_code != 429:
+                break
+            wait = 30 * (attempt + 1)
+            logger.warning("Gemini rate limited, retry %d/3 in %ds", attempt + 1, wait)
+            time.sleep(wait)
+
+        if not resp or resp.status_code == 429:
+            return 'RATE_LIMITED'
         if resp.status_code != 200:
             logger.warning("Gemini error %d: %s", resp.status_code, resp.text[:200])
             return None
 
         text = resp.json()['candidates'][0]['content']['parts'][0]['text'].strip()
-        # Clean markdown fences
         if text.startswith('```'):
             text = text.split('\n', 1)[1]
         if text.endswith('```'):
             text = text.rsplit('```', 1)[0]
-        # Fix common JSON issues: trailing commas
         import re
         text = re.sub(r',\s*([}\]])', r'\1', text.strip())
         return json.loads(text)
@@ -166,36 +177,36 @@ def main():
     if cal.data:
         symbols.update(r['symbol'] for r in cal.data)
 
-    # Check what's already processed
-    existing = set()
+    # Check what's already processed — skip symbols with any recent data
+    existing_symbols = set()
     try:
         r = sb.table('concall_guidance').select('symbol, quarter').execute()
-        existing = {(row['symbol'], row['quarter']) for row in (r.data or [])}
+        existing_symbols = {row['symbol'] for row in (r.data or [])}
     except Exception:
         pass
 
-    logger.info("Processing concalls for %d symbols (%d already stored)", len(symbols), len(existing))
+    to_process = sorted(symbols - existing_symbols)
+    logger.info("Processing concalls: %d symbols total, %d already done, %d to process",
+                len(symbols), len(existing_symbols), len(to_process))
 
     client = httpx.Client(headers={'User-Agent': 'Mozilla/5.0'}, timeout=30)
     processed = 0
 
-    for symbol in sorted(symbols):
+    for symbol in to_process:
         try:
             links = get_concall_links(symbol, client)
             if not links:
                 continue
 
-            # Only process the latest concall (most recent quarter)
             link = links[0]
             guidance = extract_guidance(link['url'], client)
+            if guidance == 'RATE_LIMITED':
+                logger.info("Rate limited — stopping. Will resume next run. Processed %d so far.", processed)
+                break
             if not guidance:
                 continue
 
             quarter = guidance.get('quarter', 'Unknown')
-
-            # Skip if already stored
-            if (symbol, quarter) in existing:
-                continue
 
             sb.table('concall_guidance').upsert({
                 'symbol': symbol,
