@@ -786,6 +786,12 @@ function Dashboard() {
                           return <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${color}`}>S2 · {w}w</span>
                         })()}
                         {sig.risk_reward && <span className="text-[var(--text-muted)] text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
+                        {sig.confidence != null && (() => {
+                          const c = sig.confidence
+                          const label = c >= 0.7 ? 'A' : c >= 0.5 ? 'B' : c >= 0.3 ? 'C' : 'D'
+                          const color = c >= 0.7 ? 'text-bull' : c >= 0.5 ? 'text-cyan-400' : c >= 0.3 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
+                          return <span className={`text-xs font-bold ${color}`}>{label}</span>
+                        })()}
                         <span className={`text-[var(--text-muted)] text-xs transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
                       </div>
                       {activeSignals.has(i) && (

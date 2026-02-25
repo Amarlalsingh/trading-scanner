@@ -64,7 +64,7 @@ export function SetupPopup() {
             <span className="text-sm mt-0.5">📅</span>
             <div>
               <div className="text-xs font-medium">Results</div>
-              <div className="text-[10px] text-[var(--text-muted)]">Upcoming earnings dates for watchlist stocks</div>
+              <div className="text-[10px] text-[var(--text-muted)]">Earnings calendar, result-day reactions, concall guidance & quarterly trends</div>
             </div>
           </div>
         </div>
