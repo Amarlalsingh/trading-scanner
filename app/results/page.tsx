@@ -8,13 +8,36 @@ import Link from 'next/link'
 interface ResultEntry { symbol: string; company: string; meeting_date: string }
 interface Reaction { date: string; change_pct: number; vol_ratio: number }
 interface ResultHistory { reactions: Reaction[]; avg_move: number; bias: string; up_ratio: string; quarterly: any }
-interface ConcallQuarter { quarter: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; tone: string }
+interface ConcallQuarter { quarter: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; tone: string; tone_reasoning?: string }
+interface PriceData { symbol: string; close: number; prev_close: number }
+interface SignalData { symbol: string; signal_type: string; pattern: string; confidence: number; drawing?: any; confirmations?: any }
+
+function daysUntil(dateStr: string): number {
+  try {
+    const d = new Date(dateStr)
+    const now = new Date()
+    now.setHours(0, 0, 0, 0)
+    return Math.round((d.getTime() - now.getTime()) / 86400000)
+  } catch { return 999 }
+}
+
+function daysLabel(n: number): { text: string; color: string } {
+  if (n === 0) return { text: 'Today', color: 'text-bear font-bold' }
+  if (n === 1) return { text: 'Tomorrow', color: 'text-yellow-400 font-bold' }
+  if (n <= 3) return { text: `In ${n} days`, color: 'text-yellow-400' }
+  if (n <= 7) return { text: `In ${n} days`, color: 'text-[var(--text)]' }
+  return { text: `In ${n} days`, color: 'text-[var(--text-muted)]' }
+}
 
 export default function Results() {
   const [results, setResults] = useState<ResultEntry[]>([])
   const [history, setHistory] = useState<Record<string, ResultHistory>>({})
   const [concalls, setConcalls] = useState<Record<string, ConcallQuarter[]>>({})
+  const [prices, setPrices] = useState<Map<string, PriceData>>(new Map())
+  const [signals, setSignals] = useState<Map<string, SignalData[]>>(new Map())
+  const [watchlist, setWatchlist] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<'watchlist' | 'all'>('watchlist')
 
   useEffect(() => {
     Promise.all([
@@ -22,190 +45,276 @@ export default function Results() {
         .catch(() => supabase.from('result_calendar').select('*').order('meeting_date').then(r => r.data || [])),
       fetchCDN<Record<string, ResultHistory>>('api/result_history.json').catch(() => ({})),
       fetchCDN<Record<string, ConcallQuarter[]>>('api/concall_guidance.json').catch(() => ({})),
-    ]).then(([cal, hist, cc]) => {
+      fetchCDN<PriceData[]>('api/prices.json').catch(() => []),
+      fetchCDN<SignalData[]>('api/signals.json').catch(() => []),
+      supabase.from('watchlist').select('symbol').then(r => r.data || []),
+    ]).then(([cal, hist, cc, px, sigs, wl]) => {
       setResults(cal)
       setHistory(hist)
       setConcalls(cc)
+      const pm = new Map<string, PriceData>()
+      for (const p of px) pm.set(p.symbol, p)
+      setPrices(pm)
+      const sm = new Map<string, SignalData[]>()
+      for (const s of sigs) {
+        const arr = sm.get(s.symbol) || []
+        arr.push(s)
+        sm.set(s.symbol, arr)
+      }
+      setSignals(sm)
+      setWatchlist(new Set(wl.map((r: any) => r.symbol)))
       setLoading(false)
     })
   }, [])
 
   const today = new Date().toISOString().slice(0, 10)
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
   const parseDate = (d: string) => { try { return new Date(d).toISOString().slice(0, 10) } catch { return d } }
 
-  const todayResults = results.filter(r => parseDate(r.meeting_date) === today)
-  const tomorrowResults = results.filter(r => parseDate(r.meeting_date) === tomorrow)
-  const upcomingResults = results.filter(r => parseDate(r.meeting_date) > tomorrow)
-    .sort((a, b) => parseDate(a.meeting_date).localeCompare(parseDate(b.meeting_date)))
+  // Sort by date, filter by watchlist
+  const sorted = results
+    .map(r => ({ ...r, _date: parseDate(r.meeting_date), _days: daysUntil(parseDate(r.meeting_date)) }))
+    .filter(r => r._days >= 0)
+    .filter(r => filter === 'all' || watchlist.has(r.symbol))
+    .sort((a, b) => a._days - b._days)
 
-  const upcomingByDate: Record<string, ResultEntry[]> = {}
-  upcomingResults.forEach(r => { const d = parseDate(r.meeting_date); (upcomingByDate[d] ||= []).push(r) })
+  // Group: imminent (0-3 days), upcoming (4-14), later (15+)
+  const imminent = sorted.filter(r => r._days <= 3)
+  const upcoming = sorted.filter(r => r._days > 3 && r._days <= 14)
+  const later = sorted.filter(r => r._days > 14)
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto">
-      <div className="flex items-center gap-4 mb-5">
-        <h1 className="text-lg font-semibold tracking-tight">Results Calendar</h1>
-        <div className="flex-1" />
-        <span className="text-[10px] text-[var(--text-muted)]">{results.length} upcoming</span>
+    <div className="max-w-2xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
+      <div className="flex items-center gap-3 mb-5">
+        <h1 className="text-lg font-semibold tracking-tight">Results</h1>
+        <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
+          {(['watchlist', 'all'] as const).map(f => (
+            <button key={f} onClick={() => setFilter(f)}
+              className={`px-2.5 py-1 rounded-md text-[10px] font-medium transition ${
+                filter === f ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
+              }`}>{f === 'watchlist' ? `Watchlist (${sorted.length})` : `All (${results.filter(r => daysUntil(parseDate(r.meeting_date)) >= 0).length})`}</button>
+          ))}
+        </div>
       </div>
 
-      {results.length === 0 ? (
+      {sorted.length === 0 ? (
         <div className="text-center py-16 text-[var(--text-muted)]">
-          <p className="text-sm mb-1">No upcoming results for watchlist stocks</p>
-          <p className="text-[11px] opacity-60">Fetched from BSE corporate filings</p>
+          <p className="text-sm mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results'}</p>
+          {filter === 'watchlist' && <button onClick={() => setFilter('all')} className="text-accent text-xs hover:underline">View all →</button>}
         </div>
       ) : (
-        <div className="space-y-4">
-          {todayResults.length > 0 && <Section label="Today" dot="bg-bear" results={todayResults} history={history} concalls={concalls} />}
-          {tomorrowResults.length > 0 && <Section label="Tomorrow" dot="bg-yellow-400" results={tomorrowResults} history={history} concalls={concalls} />}
-          {Object.entries(upcomingByDate).map(([date, entries]) => {
-            const d = new Date(date)
-            const label = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
-            return <Section key={date} label={label} results={entries} history={history} concalls={concalls} />
-          })}
+        <div className="space-y-6">
+          {imminent.length > 0 && (
+            <ResultSection label="Imminent" sublabel="0-3 days" dot="bg-bear" entries={imminent}
+              history={history} concalls={concalls} prices={prices} signals={signals} />
+          )}
+          {upcoming.length > 0 && (
+            <ResultSection label="This week / next" sublabel="4-14 days" entries={upcoming}
+              history={history} concalls={concalls} prices={prices} signals={signals} />
+          )}
+          {later.length > 0 && (
+            <ResultSection label="Later" entries={later}
+              history={history} concalls={concalls} prices={prices} signals={signals} />
+          )}
         </div>
       )}
     </div>
   )
 }
 
-function Section({ label, dot, results, history, concalls }: {
-  label: string; dot?: string; results: ResultEntry[]; history: Record<string, ResultHistory>; concalls: Record<string, ConcallQuarter[]>
+function ResultSection({ label, sublabel, dot, entries, history, concalls, prices, signals }: {
+  label: string; sublabel?: string; dot?: string
+  entries: (ResultEntry & { _days: number })[]
+  history: Record<string, ResultHistory>
+  concalls: Record<string, ConcallQuarter[]>
+  prices: Map<string, PriceData>
+  signals: Map<string, SignalData[]>
 }) {
   return (
     <div>
       <div className="flex items-center gap-2 mb-2 px-1">
-        {dot && <div className={`w-1.5 h-1.5 rounded-full ${dot}`} />}
+        {dot && <div className={`w-1.5 h-1.5 rounded-full ${dot} animate-pulse`} />}
         <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
-        <span className="text-[10px] text-[var(--text-muted)] opacity-50">{results.length}</span>
+        {sublabel && <span className="text-[10px] text-[var(--text-muted)] opacity-50">{sublabel}</span>}
+        <span className="text-[10px] text-[var(--text-muted)] opacity-50">{entries.length}</span>
       </div>
       <div className="space-y-2">
-        {results.map((r, i) => <ResultCard key={i} entry={r} hist={history[r.symbol]} concall={concalls[r.symbol]} />)}
+        {entries.map((r, i) => (
+          <BriefingCard key={i} entry={r} hist={history[r.symbol]} concall={concalls[r.symbol]}
+            price={prices.get(r.symbol)} sigs={signals.get(r.symbol)} />
+        ))}
       </div>
     </div>
   )
 }
 
-function ResultCard({ entry, hist, concall }: { entry: ResultEntry; hist?: ResultHistory; concall?: ConcallQuarter[] }) {
+function BriefingCard({ entry, hist, concall, price, sigs }: {
+  entry: ResultEntry & { _days: number }
+  hist?: ResultHistory
+  concall?: ConcallQuarter[]
+  price?: PriceData
+  sigs?: SignalData[]
+}) {
   const [expanded, setExpanded] = useState(false)
   const latest = concall?.[0]
+  const dl = daysLabel(entry._days)
+  const changePct = price?.prev_close ? Math.round((price.close - price.prev_close) / price.prev_close * 1000) / 10 : null
+  const topSignal = sigs?.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))?.[0]
+  const conf = topSignal?.confirmations
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+      {/* Header — always visible */}
       <div className="flex items-center gap-3 p-3 cursor-pointer hover:bg-[var(--surface-light)] transition"
         onClick={() => setExpanded(!expanded)}>
-        <Link href={`/?symbol=${entry.symbol}`} onClick={e => e.stopPropagation()}
-          className="text-sm font-medium min-w-[80px] hover:text-accent transition">{entry.symbol}</Link>
-        <span className="text-[11px] text-[var(--text-muted)] flex-1 truncate">{entry.company}</span>
+        <div className="min-w-[80px]">
+          <Link href={`/?symbol=${entry.symbol}`} onClick={e => e.stopPropagation()}
+            className="text-sm font-semibold hover:text-accent transition">{entry.symbol}</Link>
+          <div className={`text-[10px] ${dl.color}`}>{dl.text}</div>
+        </div>
 
-        {/* Mini reaction badges */}
-        {hist?.reactions && hist.reactions.length > 0 && (
-          <div className="flex items-center gap-1">
-            {hist.reactions.slice(0, 4).map((r, i) => (
-              <span key={i} className={`text-[9px] font-mono px-1 py-0.5 rounded ${
-                r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'
-              }`}>{r.change_pct >= 0 ? '+' : ''}{r.change_pct}%</span>
-            ))}
+        {/* Quick stats row */}
+        <div className="flex-1 flex items-center gap-3 overflow-hidden">
+          {/* Price */}
+          {price && (
+            <div className="text-right">
+              <div className="font-mono text-[11px]">₹{price.close.toLocaleString('en-IN')}</div>
+              {changePct != null && <div className={`font-mono text-[9px] ${changePct >= 0 ? 'text-bull' : 'text-bear'}`}>{changePct >= 0 ? '+' : ''}{changePct}%</div>}
+            </div>
+          )}
+
+          {/* Reaction history mini badges */}
+          {hist?.reactions && hist.reactions.length > 0 && (
+            <div className="hidden sm:flex items-center gap-0.5">
+              {hist.reactions.slice(0, 4).map((r, i) => (
+                <span key={i} className={`text-[8px] font-mono px-1 rounded ${
+                  r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'
+                }`}>{r.change_pct >= 0 ? '+' : ''}{r.change_pct}%</span>
+              ))}
+            </div>
+          )}
+
+          {/* Tone badge */}
+          {latest && (
+            <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium hidden sm:inline ${
+              latest.tone === 'confident' ? 'bg-bull/10 text-bull' :
+              latest.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' :
+              latest.tone === 'defensive' ? 'bg-bear/10 text-bear' :
+              'bg-[var(--surface-light)] text-[var(--text-muted)]'
+            }`}>{latest.tone}</span>
+          )}
+        </div>
+
+        {/* Avg move */}
+        {hist?.avg_move ? (
+          <div className="text-right min-w-[50px]">
+            <div className="text-[9px] text-[var(--text-muted)]">Avg move</div>
+            <div className="font-mono text-xs font-semibold">±{hist.avg_move}%</div>
           </div>
-        )}
+        ) : null}
 
-        <span className={`text-[var(--text-muted)] text-xs transition ${expanded ? 'rotate-180' : ''}`}>▼</span>
+        <span className={`text-[var(--text-muted)] text-xs transition flex-shrink-0 ${expanded ? 'rotate-180' : ''}`}>▼</span>
       </div>
 
-      {expanded && hist && (
+      {/* Expanded briefing */}
+      {expanded && (
         <div className="px-3 pb-3 pt-1 border-t border-[var(--border)] space-y-3">
-          {/* Result day history */}
-          {hist.reactions?.length > 0 && (
+
+          {/* Pre-result setup */}
+          {conf && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Result Day History</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Pre-Result Setup</div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                {conf.rsi != null && (
+                  <span className="text-[var(--text-muted)]">RSI <span className={`font-mono ${conf.rsi > 70 ? 'text-bear' : conf.rsi < 30 ? 'text-bull' : 'text-[var(--text)]'}`}>{conf.rsi}</span></span>
+                )}
+                {conf.trend_template_score != null && (
+                  <span className="text-[var(--text-muted)]">Trend <span className={`font-mono ${conf.trend_template_score >= 5 ? 'text-bull' : ''}`}>{conf.trend_template_score}/7</span></span>
+                )}
+                {conf.volume_ratio != null && (
+                  <span className="text-[var(--text-muted)]">Vol <span className="font-mono">{conf.volume_ratio}x</span></span>
+                )}
+                {conf.pct_from_high != null && (
+                  <span className="text-[var(--text-muted)]">From 52W high <span className={`font-mono ${Math.abs(conf.pct_from_high) < 10 ? 'text-bull' : 'text-bear'}`}>{conf.pct_from_high}%</span></span>
+                )}
+                {topSignal?.pattern && (
+                  <span className="text-[var(--text-muted)]">Pattern <span className="text-[var(--text)]">{topSignal.pattern}</span></span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Result day history */}
+          {hist?.reactions && hist.reactions.length > 0 && (
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Result Day History</div>
               <div className="space-y-1">
                 {hist.reactions.map((r, i) => (
                   <div key={i} className="flex items-center gap-2 text-xs">
-                    <span className="text-[var(--text-muted)] font-mono w-[75px]">{r.date}</span>
+                    <span className="text-[var(--text-muted)] font-mono w-[72px] text-[10px]">{r.date}</span>
                     <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
                       <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/50' : 'bg-bear/50'}`}
-                        style={{ width: `${Math.min(Math.abs(r.change_pct) / (hist.avg_move * 2) * 100, 100)}%`, marginLeft: r.change_pct < 0 ? 'auto' : undefined }} />
+                        style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
                     </div>
-                    <span className={`font-mono w-[45px] text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                    <span className={`font-mono w-[42px] text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
                       {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
                     </span>
-                    {r.vol_ratio > 1.5 && <span className="text-[9px] text-[var(--text-muted)]">{r.vol_ratio}x vol</span>}
                   </div>
                 ))}
               </div>
-              <div className="flex items-center gap-3 mt-2 text-[10px]">
-                <span className="text-[var(--text-muted)]">Avg move: <span className="font-mono font-semibold text-[var(--text)]">±{hist.avg_move}%</span></span>
-                <span className="text-[var(--text-muted)]">Bias: <span className={`font-semibold ${hist.bias === 'bullish' ? 'text-bull' : hist.bias === 'bearish' ? 'text-bear' : 'text-[var(--text)]'}`}>{hist.bias} ({hist.up_ratio})</span></span>
+              <div className="flex gap-4 mt-1.5 text-[10px] text-[var(--text-muted)]">
+                <span>Avg: <span className="font-mono font-semibold text-[var(--text)]">±{hist.avg_move}%</span></span>
+                <span>Bias: <span className={`font-semibold ${hist.bias === 'bullish' ? 'text-bull' : hist.bias === 'bearish' ? 'text-bear' : ''}`}>{hist.bias} ({hist.up_ratio})</span></span>
               </div>
             </div>
           )}
 
           {/* Quarterly trend */}
-          {hist.quarterly && (
+          {hist?.quarterly && (Object.keys(hist.quarterly).length > 0) && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">Quarterly Trend</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Quarterly Trend</div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                 {hist.quarterly.sales_growth_ttm != null && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--text-muted)]">Revenue TTM</span>
-                    <span className={`font-mono ${hist.quarterly.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{hist.quarterly.sales_growth_ttm}%</span>
-                  </div>
+                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Revenue TTM</span><span className={`font-mono ${hist.quarterly.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{hist.quarterly.sales_growth_ttm}%</span></div>
                 )}
                 {hist.quarterly.profit_growth_ttm != null && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--text-muted)]">Profit TTM</span>
-                    <span className={`font-mono ${hist.quarterly.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{hist.quarterly.profit_growth_ttm}%</span>
-                  </div>
-                )}
-                {hist.quarterly.sales_qoq_growth != null && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--text-muted)]">Revenue QoQ</span>
-                    <span className={`font-mono ${hist.quarterly.sales_qoq_growth > 0 ? 'text-bull' : 'text-bear'}`}>{hist.quarterly.sales_qoq_growth}%</span>
-                  </div>
-                )}
-                {hist.quarterly.profit_qoq_growth != null && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--text-muted)]">Profit QoQ</span>
-                    <span className={`font-mono ${hist.quarterly.profit_qoq_growth > 0 ? 'text-bull' : 'text-bear'}`}>{hist.quarterly.profit_qoq_growth}%</span>
-                  </div>
+                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Profit TTM</span><span className={`font-mono ${hist.quarterly.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{hist.quarterly.profit_growth_ttm}%</span></div>
                 )}
                 {hist.quarterly.opm_latest != null && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--text-muted)]">OPM</span>
-                    <span className="font-mono">{hist.quarterly.opm_latest}%{hist.quarterly.opm_expanding ? ' ↑' : ''}</span>
-                  </div>
+                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">OPM</span><span className="font-mono">{hist.quarterly.opm_latest}%{hist.quarterly.opm_expanding ? ' ↑' : ''}</span></div>
                 )}
               </div>
             </div>
           )}
 
-          {/* Concall Guidance */}
+          {/* Concall guidance */}
           {latest && (
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Concall — {latest.quarter}</span>
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Last Concall — {latest.quarter}</span>
                 <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${
-                  latest.tone === 'confident' ? 'bg-bull/10 text-bull' : latest.tone === 'cautious' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                  latest.tone === 'confident' ? 'bg-bull/10 text-bull' :
+                  latest.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' :
+                  latest.tone === 'defensive' ? 'bg-bear/10 text-bear' :
+                  'bg-[var(--surface-light)] text-[var(--text-muted)]'
                 }`}>{latest.tone}</span>
               </div>
+              {latest.tone_reasoning && <div className="text-[10px] text-[var(--text-muted)] mb-2 italic">{latest.tone_reasoning}</div>}
               {latest.guidance.length > 0 && (
                 <div className="mb-2">
                   <div className="text-[9px] text-[var(--text-muted)] mb-1">Forward Guidance</div>
                   {latest.guidance.map((g, i) => (
                     <div key={i} className="text-xs flex gap-2 py-0.5">
-                      <span className="text-[var(--text-muted)] min-w-[100px]">{g.metric}</span>
+                      <span className="text-[var(--text-muted)]">{g.metric}</span>
                       <span className="font-mono">{g.target}</span>
-                      {g.timeframe && <span className="text-[var(--text-muted)] text-[10px]">({g.timeframe})</span>}
+                      {g.timeframe && <span className="text-[9px] text-[var(--text-muted)]">({g.timeframe})</span>}
                     </div>
                   ))}
                 </div>
               )}
               {latest.highlights.length > 0 && (
                 <div className="mb-2">
-                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Key Highlights</div>
                   {latest.highlights.map((h, i) => (
                     <div key={i} className="text-[11px] text-[var(--text-muted)] py-0.5">• {h}</div>
                   ))}
@@ -213,7 +322,6 @@ function ResultCard({ entry, hist, concall }: { entry: ResultEntry; hist?: Resul
               )}
               {latest.risks.length > 0 && (
                 <div>
-                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Risks Mentioned</div>
                   {latest.risks.map((r, i) => (
                     <div key={i} className="text-[11px] text-bear/70 py-0.5">⚠ {r}</div>
                   ))}
@@ -221,12 +329,6 @@ function ResultCard({ entry, hist, concall }: { entry: ResultEntry; hist?: Resul
               )}
             </div>
           )}
-        </div>
-      )}
-
-      {expanded && !hist && (
-        <div className="px-3 pb-3 pt-1 border-t border-[var(--border)] text-[11px] text-[var(--text-muted)]">
-          History populates after next morning refresh
         </div>
       )}
     </div>
