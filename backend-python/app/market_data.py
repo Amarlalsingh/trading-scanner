@@ -281,14 +281,16 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
 # ── 4. MARKET BREADTH ──────────────────────────────────
 
 def compute_market_breadth(adjusted_data: dict) -> Dict:
-    """Compute market breadth: % above 200/50 SMA, new 52W highs/lows.
+    """Compute market breadth: % above 20/50/200 SMA, new 52W highs/lows, advance/decline.
     adjusted_data = {symbol: DataFrame} from ingest."""
-    import numpy as np
 
     above_200 = 0
     above_50 = 0
+    above_20 = 0
     new_highs = 0
     new_lows = 0
+    advancing = 0
+    declining = 0
     total = 0
 
     for symbol, df in adjusted_data.items():
@@ -297,26 +299,28 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
             continue
         total += 1
         close = float(df['close'].iloc[-1])
+        prev_close = float(df['close'].iloc[-2]) if len(df) >= 2 else close
+        sma20 = float(df['close'].rolling(20).mean().iloc[-1])
         sma50 = float(df['close'].rolling(50).mean().iloc[-1])
         sma200 = float(df['close'].rolling(200).mean().iloc[-1])
 
-        if close > sma200:
-            above_200 += 1
-        if close > sma50:
-            above_50 += 1
+        if close > sma200: above_200 += 1
+        if close > sma50: above_50 += 1
+        if close > sma20: above_20 += 1
+        if close > prev_close: advancing += 1
+        elif close < prev_close: declining += 1
 
         high_52w = float(df['high'].iloc[-252:].max())
         low_52w = float(df['low'].iloc[-252:].min())
-        # New high/low = within 1% of 52W extreme in last 5 days
         recent_high = float(df['high'].iloc[-5:].max())
         recent_low = float(df['low'].iloc[-5:].min())
-        if recent_high >= high_52w * 0.99:
-            new_highs += 1
-        if recent_low <= low_52w * 1.01:
-            new_lows += 1
+        if recent_high >= high_52w * 0.99: new_highs += 1
+        if recent_low <= low_52w * 1.01: new_lows += 1
 
     if total == 0:
         return {}
+
+    hl_ratio = round(new_highs / max(new_lows, 1), 2)
 
     return {
         'total': total,
@@ -324,6 +328,11 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
         'above_200_pct': round(above_200 / total * 100, 1),
         'above_50_sma': above_50,
         'above_50_pct': round(above_50 / total * 100, 1),
+        'above_20_sma': above_20,
+        'above_20_pct': round(above_20 / total * 100, 1),
         'new_52w_highs': new_highs,
         'new_52w_lows': new_lows,
+        'hl_ratio': hl_ratio,
+        'advancing': advancing,
+        'declining': declining,
     }
