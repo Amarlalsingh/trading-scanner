@@ -92,6 +92,7 @@ def compute_reactions(symbol: str, result_dates: list[str]) -> list[dict]:
             'date': rd,
             'change_pct': change,
             'vol_ratio': vol_ratio,
+            'week_after': round((float(df.loc[min(idx + 5, len(df) - 1), 'close']) - close_before) / close_before * 100, 1) if idx + 5 < len(df) else None,
         })
 
     return reactions

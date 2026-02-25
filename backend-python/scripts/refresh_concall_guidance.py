@@ -38,8 +38,11 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
   "guidance": [
     {"metric": "Revenue Growth", "target": "15-18%", "timeframe": "FY26"}
   ],
-  "actuals_mentioned": [
+  "actuals": [
     {"metric": "Revenue", "value": "₹X Cr", "yoy_change": "+12%"}
+  ],
+  "prev_guidance_met": [
+    {"metric": "Revenue Growth", "guided": "15%", "actual": "18%", "verdict": "beat"}
   ],
   "key_highlights": ["one line each, max 5"],
   "risks": ["one line each, max 3"],
@@ -47,16 +50,17 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
   "tone_reasoning": "why this tone"
 }
 Rules:
-- guidance = forward-looking targets with SPECIFIC NUMBERS only. Vague statements like "we expect improvement" are NOT guidance.
-- actuals_mentioned = this quarter's reported numbers (max 5 most important: revenue, profit, EBITDA, margins)
-- tone: judge by SUBSTANCE not words. Use these criteria:
-  * "confident" = giving specific forward targets, raising guidance, beating previous guidance
-  * "cautious" = lowering guidance, hedging with wide ranges, emphasizing risks, vague on outlook
-  * "defensive" = blaming external factors, avoiding direct answers in Q&A, deflecting margin questions
+- guidance: forward-looking targets with SPECIFIC NUMBERS only. Max 5. Skip vague statements.
+- actuals: ONLY the 5 most important: Revenue, Profit/PAT, EBITDA/Operating Profit, Margins (OPM/EBITDA%), and one key business metric. Nothing else.
+- prev_guidance_met: if management mentions whether they met/beat/missed their OWN previous guidance, capture it. verdict = "beat"/"met"/"missed". Skip if not discussed.
+- tone: judge by SUBSTANCE not words:
+  * "confident" = raising guidance, beating previous targets, giving specific forward numbers
+  * "cautious" = lowering/maintaining guidance, hedging, wide ranges, emphasizing risks
+  * "defensive" = blaming external factors, avoiding Q&A answers, deflecting margin questions
   * "neutral" = standard reporting, no strong signals either way
-  Most concalls should be "neutral" — truly confident or cautious is rare.
-- tone_reasoning = one sentence explaining why you chose this tone
-- Be concise. Skip empty arrays.'''
+  Most concalls should be "neutral". Truly confident or cautious is rare.
+- tone_reasoning: one sentence explaining why
+- Be concise. Return valid JSON only.'''
 
 
 def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
@@ -218,10 +222,12 @@ def main():
                 'quarter': quarter,
                 'transcript_url': link['url'],
                 'guidance': guidance.get('guidance', []),
-                'actuals': guidance.get('actuals_mentioned', []),
+                'actuals': guidance.get('actuals', []),
                 'highlights': guidance.get('key_highlights', []),
                 'risks': guidance.get('risks', []),
                 'tone': guidance.get('tone', 'neutral'),
+                'tone_reasoning': guidance.get('tone_reasoning', ''),
+                'prev_guidance_met': guidance.get('prev_guidance_met', []),
             }, on_conflict='symbol,quarter').execute()
 
             processed += 1

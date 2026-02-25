@@ -158,6 +158,8 @@ def export_json_to_r2():
                     'quarter': row['quarter'], 'guidance': row.get('guidance', []),
                     'actuals': row.get('actuals', []), 'highlights': row.get('highlights', []),
                     'risks': row.get('risks', []), 'tone': row.get('tone', 'neutral'),
+                    'tone_reasoning': row.get('tone_reasoning', ''),
+                    'prev_guidance_met': row.get('prev_guidance_met', []),
                 })
             upload_json('api/concall_guidance.json', cg)
             logger.info("R2 JSON: concall_guidance.json (%d symbols)", len(cg))

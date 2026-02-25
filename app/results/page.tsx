@@ -6,9 +6,9 @@ import { supabase } from '../lib/supabase'
 import Link from 'next/link'
 
 interface ResultEntry { symbol: string; company: string; meeting_date: string }
-interface Reaction { date: string; change_pct: number; vol_ratio: number }
+interface Reaction { date: string; change_pct: number; vol_ratio: number; week_after?: number }
 interface ResultHistory { reactions: Reaction[]; avg_move: number; bias: string; up_ratio: string; quarterly: any }
-interface ConcallQuarter { quarter: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; tone: string; tone_reasoning?: string }
+interface ConcallQuarter { quarter: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; tone: string; tone_reasoning?: string; prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[] }
 interface PriceData { symbol: string; close: number; prev_close: number }
 interface SignalData { symbol: string; signal_type: string; pattern: string; confidence: number; drawing?: any; confirmations?: any }
 
@@ -260,6 +260,11 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
                     <span className={`font-mono w-[42px] text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
                       {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
                     </span>
+                    {r.week_after != null && (
+                      <span className={`font-mono text-[10px] w-[52px] text-right ${r.week_after >= 0 ? 'text-bull/60' : 'text-bear/60'}`}>
+                        1w: {r.week_after >= 0 ? '+' : ''}{r.week_after}%
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -301,6 +306,22 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
                 }`}>{latest.tone}</span>
               </div>
               {latest.tone_reasoning && <div className="text-[10px] text-[var(--text-muted)] mb-2 italic">{latest.tone_reasoning}</div>}
+              {latest.prev_guidance_met && latest.prev_guidance_met.length > 0 && (
+                <div className="mb-2">
+                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Guidance vs Actual</div>
+                  {latest.prev_guidance_met.map((g, i) => (
+                    <div key={i} className="text-xs flex items-center gap-2 py-0.5">
+                      <span className={`text-[10px] w-4 ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-yellow-400'}`}>
+                        {g.verdict === 'beat' ? '✓' : g.verdict === 'missed' ? '✗' : '—'}
+                      </span>
+                      <span className="text-[var(--text-muted)]">{g.metric}:</span>
+                      <span className="font-mono text-[var(--text-muted)]">guided {g.guided}</span>
+                      <span className="text-[var(--text-muted)]">→</span>
+                      <span className={`font-mono ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : ''}`}>{g.actual}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {latest.guidance.length > 0 && (
                 <div className="mb-2">
                   <div className="text-[9px] text-[var(--text-muted)] mb-1">Forward Guidance</div>

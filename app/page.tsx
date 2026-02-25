@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, Suspense, Component, ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { supabase } from './lib/supabase'
 import { fetchCDN } from './lib/cdn'
 import { usePrefs } from './lib/prefs'
@@ -198,6 +199,7 @@ function Dashboard() {
   const cdnPrices = useRef<Map<string, any>>(new Map())
   const cdnSignals = useRef<Map<string, any[]>>(new Map())
   const cdnFundamentals = useRef<Map<string, any>>(new Map())
+  const cdnResults = useRef<Map<string, { meeting_date: string; days: number }>>(new Map())
   const cdnLoaded = useRef(false)
   const cdnLoading = useRef<Promise<void> | null>(null)
 
@@ -206,10 +208,11 @@ function Dashboard() {
     if (cdnLoading.current) return cdnLoading.current
     cdnLoading.current = (async () => {
       try {
-        const [prices, signals, funds] = await Promise.all([
+        const [prices, signals, funds, results] = await Promise.all([
           fetchCDN<any[]>('api/prices.json'),
           fetchCDN<any[]>('api/signals.json'),
           fetchCDN<any[]>('api/fundamentals.json'),
+          fetchCDN<any[]>('api/results.json').catch(() => []),
         ])
         for (const p of prices) cdnPrices.current.set(p.symbol, p)
         for (const s of signals) {
@@ -218,10 +221,16 @@ function Dashboard() {
           cdnSignals.current.set(s.symbol, arr)
         }
         for (const f of funds) cdnFundamentals.current.set(f.symbol, f)
+        const now = new Date(); now.setHours(0,0,0,0)
+        for (const r of results) {
+          try {
+            const d = new Date(r.meeting_date)
+            const days = Math.round((d.getTime() - now.getTime()) / 86400000)
+            if (days >= 0 && days <= 7) cdnResults.current.set(r.symbol, { meeting_date: r.meeting_date, days })
+          } catch {}
+        }
         cdnLoaded.current = true
-      } catch {
-        // CDN failed — fetchStockRows will fall back to Supabase
-      }
+      } catch {}
     })()
     return cdnLoading.current
   }
@@ -660,7 +669,8 @@ function Dashboard() {
                     </div>
                   )}
                   <StockListItem stock={s} selected={selected === s.symbol}
-                    onSelect={(sym) => { selectSymbol(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle} />
+                    onSelect={(sym) => { selectSymbol(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle}
+                    resultDays={cdnResults.current.get(s.symbol)?.days} />
                 </div>
               )
             })
@@ -691,6 +701,12 @@ function Dashboard() {
                   selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
                 }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
               )}
+              {(() => {
+                const rd = cdnResults.current.get(selectedStock.symbol)
+                return rd ? <Link href="/results" className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-yellow-400/15 text-yellow-400 hover:bg-yellow-400/25 transition">
+                  Results {rd.days === 0 ? 'today' : rd.days === 1 ? 'tomorrow' : `in ${rd.days}d`}
+                </Link> : null
+              })()}
             </div>
             <details className="group">
               <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
@@ -779,7 +795,11 @@ function Dashboard() {
                           {sig.stop_loss && <div><span className="text-[var(--text-muted)]">Risk</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-[var(--text-muted)]">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
                           {sig.confidence != null && <div><span className="text-[var(--text-muted)]">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-[var(--text-muted)] hover:text-[var(--text)] text-[10px]">ⓘ</button>}</div>}
-                          <div><span className="text-[var(--text-muted)]">Detected</span><br/><span>{sig.detected_on}</span></div>
+                          <div><span className="text-[var(--text-muted)]">Detected</span><br/><span>{(() => {
+                            const d = new Date(sig.detected_on); const now = new Date(); now.setHours(0,0,0,0)
+                            const days = Math.round((now.getTime() - d.getTime()) / 86400000)
+                            return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d ago`
+                          })()}</span></div>
                           {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-[var(--text-muted)]">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
                           {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-[10px] text-[var(--text-muted)] bg-[var(--surface-light)] rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
                         </div>
@@ -827,9 +847,10 @@ function Dashboard() {
   )
 }
 
-function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
+function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resultDays }: {
   stock: StockRow; selected: boolean; onSelect: (s: string) => void
   watched: boolean; onToggleWatch: (s: string) => void
+  resultDays?: number
 }) {
   const STATUS_COLOR: Record<string, string> = {
     'BREAKOUT': 'text-bull',
@@ -867,6 +888,11 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
       {/* Col 2: Symbol + extras */}
       <div className="flex items-center gap-1.5 min-w-0">
         <span className="font-medium text-sm truncate">{stock.symbol}</span>
+        {resultDays != null && resultDays <= 3 && (
+          <span className="text-[8px] px-1 py-0.5 rounded bg-yellow-400/15 text-yellow-400 font-bold flex-shrink-0">
+            {resultDays === 0 ? 'RES' : resultDays === 1 ? 'RES 1d' : `RES ${resultDays}d`}
+          </span>
+        )}
         {stock.fundamental_score != null && stock.fundamental_score > 0 && (
           <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-cyan-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
         )}

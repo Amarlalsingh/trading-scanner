@@ -10,6 +10,8 @@ create table if not exists concall_guidance (
   highlights jsonb default '[]',
   risks jsonb default '[]',
   tone text default 'neutral',
+  tone_reasoning text default '',
+  prev_guidance_met jsonb default '[]',
   created_at timestamptz default now(),
   primary key (symbol, quarter)
 );
