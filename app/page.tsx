@@ -441,11 +441,11 @@ function Dashboard() {
     const allSymbols = new Set([...symbols, ...Array.from(patternMap.keys()), ...Array.from(surferMap.keys())])
     
     // Map backend statuses to unified action-based statuses
-    const mapToActionStatus = (patStatus: string | null, surfStatus: string | null): string | null => {
+    const mapToActionStatus = (patStatus: string | null, surfStatus: string | null, signalType: string | null): string | null => {
+      // EXIT: All SELL signals
+      if (signalType === 'SELL') return 'EXIT'
       // BREAKOUT: Entry signals
       if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT' || surfStatus === 'ENTRY') return 'BREAKOUT'
-      // BREAKDOWN: Exit signals
-      if (surfStatus === 'EXIT') return 'BREAKDOWN'
       // WATCH: Approaching entry
       if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'WATCH'
       // TRENDING: In trend/pattern
@@ -460,9 +460,10 @@ function Dashboard() {
       const primary = pat || surf
       const patStatus = pat?.drawing?.status ?? null
       const surfStatus = surf?.drawing?.status ?? null
-      const actionStatus = mapToActionStatus(patStatus, surfStatus)
+      const signalType = primary?.signal_type ?? null
+      const actionStatus = mapToActionStatus(patStatus, surfStatus, signalType)
       
-      const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'BREAKDOWN': 4, 'WATCH': 3, 'TRENDING': 2 }
+      const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'EXIT': 4, 'WATCH': 3, 'TRENDING': 2 }
       const urgency = URGENCY[actionStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
       
@@ -522,11 +523,11 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 5, 'BREAKDOWN': 4, 'WATCH': 3, 'TRENDING': 2 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 5, 'EXIT': 4, 'WATCH': 3, 'TRENDING': 2 }
 
   const getSection = (s: StockRow) => {
     if (s.status === 'BREAKOUT') return 'BREAKOUT'
-    if (s.status === 'BREAKDOWN') return 'BREAKDOWN'
+    if (s.status === 'EXIT') return 'EXIT'
     if (s.status === 'WATCH') return 'WATCH'
     if (s.status === 'TRENDING') return 'TRENDING'
     return 'OTHER'
@@ -831,13 +832,13 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
     'BREAKOUT': 'text-bull',
     'WATCH': 'text-cyan-400',
     'TRENDING': 'text-blue-400',
-    'BREAKDOWN': 'text-bear',
+    'EXIT': 'text-bear',
   }
   const BORDER_COLOR: Record<string, string> = {
     'BREAKOUT': 'border-bull',
     'WATCH': 'border-cyan-400',
     'TRENDING': 'border-blue-400',
-    'BREAKDOWN': 'border-bear',
+    'EXIT': 'border-bear',
   }
   
   const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
@@ -861,7 +862,6 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
       {/* Col 2: Symbol + extras */}
       <div className="flex items-center gap-1.5 min-w-0">
         <span className="font-medium text-sm truncate">{stock.symbol}</span>
-        {stock.signal && <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${stock.signal === 'BUY' ? 'bg-bull' : 'bg-bear'}`} />}
         {stock.fundamental_score != null && stock.fundamental_score > 0 && (
           <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-cyan-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
         )}
