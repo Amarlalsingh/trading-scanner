@@ -20,3 +20,7 @@ create index idx_concall_symbol on concall_guidance(symbol);
 
 alter table concall_guidance enable row level security;
 create policy "concall_public_read" on concall_guidance for select using (true);
+
+-- Migration: add columns if table already exists
+alter table concall_guidance add column if not exists tone_reasoning text default '';
+alter table concall_guidance add column if not exists prev_guidance_met jsonb default '[]';

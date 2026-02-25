@@ -252,6 +252,7 @@ export default function Market() {
                 </div>
                 <span className={`font-mono text-[11px] w-[42px] text-right tabular-nums ${wc >= 0 ? 'text-bull' : 'text-bear'}`}>{wc >= 0 ? '+' : ''}{wc}%</span>
                 {mom.label && <span className={`text-[9px] w-[85px] text-right ${mom.color}`}>{mom.label}</span>}
+                {hasSectorStocks && <span className="text-[9px] text-[var(--text-muted)] opacity-50 w-[20px] text-right">{(sectorRS[sectorKey] || []).length}</span>}
               </div>
             </div>
           )
