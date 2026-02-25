@@ -237,10 +237,14 @@ export default function Market() {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
           const wc = s.weekly_changes?.[0] ?? 0
           const mom = sectorMomentum(s)
-          const hasSectorStocks = !!sectorRS[s.sector.replace(/^(Nifty |NIFTY )/, '')]
+          const sectorKey = s.sector.replace(/^(Nifty |NIFTY )/, '')
+          const hasSectorStocks = !!sectorRS[sectorKey]
+          const isActive = rsFilter === sectorKey
           return (
-            <div key={i} className={`${hasSectorStocks ? 'cursor-pointer hover:bg-[var(--surface-light)] -mx-2 px-2 py-1 rounded-lg transition' : 'py-0.5'}`}
-              onClick={() => { if (hasSectorStocks) setRsFilter(s.sector.replace(/^(Nifty |NIFTY )/, '')) }}>
+            <div key={i} className={`${hasSectorStocks ? 'cursor-pointer -mx-2 px-2 py-1 rounded-lg transition' : 'py-0.5'} ${
+              isActive ? 'bg-accent/10 border border-accent/20' : hasSectorStocks ? 'hover:bg-[var(--surface-light)]' : ''
+            }`}
+              onClick={() => { if (hasSectorStocks) setRsFilter(isActive ? 'all' : sectorKey) }}>
               <div className="flex items-center gap-2">
                 <span className="text-xs w-[90px] truncate">{name}</span>
                 <div className="flex-1">
@@ -258,18 +262,22 @@ export default function Market() {
 
   // --- RS Stock List ---
   const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter
+  const isSectorFilter = rsFilter !== 'all' && rsFilter !== 'watchlist'
   const stockList = (
     <div>
-      <div className="flex items-center gap-2 mb-3 flex-wrap">
-        {(['watchlist', 'all', ...rsSectors] as RSFilter[]).map(f => {
-          const label = f === 'all' ? 'All' : f === 'watchlist' ? 'Watchlist' : f
-          return (
-            <button key={f} onClick={() => setRsFilter(f)}
-              className={`px-2 py-1 rounded-lg text-[10px] font-medium transition border ${
-                rsFilter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}>{label}</button>
-          )
-        })}
+      <div className="flex items-center gap-2 mb-3">
+        {(['watchlist', 'all'] as RSFilter[]).map(f => (
+          <button key={f} onClick={() => setRsFilter(f)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border ${
+              rsFilter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}>{f === 'watchlist' ? 'Watchlist' : 'All'}</button>
+        ))}
+        {isSectorFilter && (
+          <button onClick={() => setRsFilter('all')}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-accent/30 bg-accent/10 text-[var(--text)] flex items-center gap-1">
+            {rsFilter} <span className="text-[var(--text-muted)] hover:text-[var(--text)]">×</span>
+          </button>
+        )}
         <div className="flex-1" />
         <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
           {['1w','1m','3m','6m','1y'].map(p => (
