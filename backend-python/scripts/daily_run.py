@@ -149,6 +149,21 @@ def export_json_to_r2():
         except Exception:
             logger.debug("result_history table may not exist yet")
 
+        # concall_guidance.json — LLM-extracted concall guidance
+        try:
+            rows = fetch_all('concall_guidance')
+            cg = {}
+            for row in rows:
+                cg.setdefault(row['symbol'], []).append({
+                    'quarter': row['quarter'], 'guidance': row.get('guidance', []),
+                    'actuals': row.get('actuals', []), 'highlights': row.get('highlights', []),
+                    'risks': row.get('risks', []), 'tone': row.get('tone', 'neutral'),
+                })
+            upload_json('api/concall_guidance.json', cg)
+            logger.info("R2 JSON: concall_guidance.json (%d symbols)", len(cg))
+        except Exception:
+            logger.debug("concall_guidance table may not exist yet")
+
         # sr.json — support/resistance keyed by symbol
         sr_rows = [row for row in all_market if row['sector'].startswith('_sr_')]
         sr_data = {row['sector'].replace('_sr_', ''): row['data'] for row in sr_rows}

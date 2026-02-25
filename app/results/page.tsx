@@ -8,10 +8,12 @@ import Link from 'next/link'
 interface ResultEntry { symbol: string; company: string; meeting_date: string }
 interface Reaction { date: string; change_pct: number; vol_ratio: number }
 interface ResultHistory { reactions: Reaction[]; avg_move: number; bias: string; up_ratio: string; quarterly: any }
+interface ConcallQuarter { quarter: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; tone: string }
 
 export default function Results() {
   const [results, setResults] = useState<ResultEntry[]>([])
   const [history, setHistory] = useState<Record<string, ResultHistory>>({})
+  const [concalls, setConcalls] = useState<Record<string, ConcallQuarter[]>>({})
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -19,9 +21,11 @@ export default function Results() {
       fetchCDN<ResultEntry[]>('api/results.json')
         .catch(() => supabase.from('result_calendar').select('*').order('meeting_date').then(r => r.data || [])),
       fetchCDN<Record<string, ResultHistory>>('api/result_history.json').catch(() => ({})),
-    ]).then(([cal, hist]) => {
+      fetchCDN<Record<string, ConcallQuarter[]>>('api/concall_guidance.json').catch(() => ({})),
+    ]).then(([cal, hist, cc]) => {
       setResults(cal)
       setHistory(hist)
+      setConcalls(cc)
       setLoading(false)
     })
   }, [])
@@ -55,12 +59,12 @@ export default function Results() {
         </div>
       ) : (
         <div className="space-y-4">
-          {todayResults.length > 0 && <Section label="Today" dot="bg-bear" results={todayResults} history={history} />}
-          {tomorrowResults.length > 0 && <Section label="Tomorrow" dot="bg-yellow-400" results={tomorrowResults} history={history} />}
+          {todayResults.length > 0 && <Section label="Today" dot="bg-bear" results={todayResults} history={history} concalls={concalls} />}
+          {tomorrowResults.length > 0 && <Section label="Tomorrow" dot="bg-yellow-400" results={tomorrowResults} history={history} concalls={concalls} />}
           {Object.entries(upcomingByDate).map(([date, entries]) => {
             const d = new Date(date)
             const label = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
-            return <Section key={date} label={label} results={entries} history={history} />
+            return <Section key={date} label={label} results={entries} history={history} concalls={concalls} />
           })}
         </div>
       )}
@@ -68,8 +72,8 @@ export default function Results() {
   )
 }
 
-function Section({ label, dot, results, history }: {
-  label: string; dot?: string; results: ResultEntry[]; history: Record<string, ResultHistory>
+function Section({ label, dot, results, history, concalls }: {
+  label: string; dot?: string; results: ResultEntry[]; history: Record<string, ResultHistory>; concalls: Record<string, ConcallQuarter[]>
 }) {
   return (
     <div>
@@ -79,14 +83,15 @@ function Section({ label, dot, results, history }: {
         <span className="text-[10px] text-[var(--text-muted)] opacity-50">{results.length}</span>
       </div>
       <div className="space-y-2">
-        {results.map((r, i) => <ResultCard key={i} entry={r} hist={history[r.symbol]} />)}
+        {results.map((r, i) => <ResultCard key={i} entry={r} hist={history[r.symbol]} concall={concalls[r.symbol]} />)}
       </div>
     </div>
   )
 }
 
-function ResultCard({ entry, hist }: { entry: ResultEntry; hist?: ResultHistory }) {
+function ResultCard({ entry, hist, concall }: { entry: ResultEntry; hist?: ResultHistory; concall?: ConcallQuarter[] }) {
   const [expanded, setExpanded] = useState(false)
+  const latest = concall?.[0]
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
@@ -174,6 +179,46 @@ function ResultCard({ entry, hist }: { entry: ResultEntry; hist?: ResultHistory 
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Concall Guidance */}
+          {latest && (
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Concall — {latest.quarter}</span>
+                <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${
+                  latest.tone === 'confident' ? 'bg-bull/10 text-bull' : latest.tone === 'cautious' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                }`}>{latest.tone}</span>
+              </div>
+              {latest.guidance.length > 0 && (
+                <div className="mb-2">
+                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Forward Guidance</div>
+                  {latest.guidance.map((g, i) => (
+                    <div key={i} className="text-xs flex gap-2 py-0.5">
+                      <span className="text-[var(--text-muted)] min-w-[100px]">{g.metric}</span>
+                      <span className="font-mono">{g.target}</span>
+                      {g.timeframe && <span className="text-[var(--text-muted)] text-[10px]">({g.timeframe})</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {latest.highlights.length > 0 && (
+                <div className="mb-2">
+                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Key Highlights</div>
+                  {latest.highlights.map((h, i) => (
+                    <div key={i} className="text-[11px] text-[var(--text-muted)] py-0.5">• {h}</div>
+                  ))}
+                </div>
+              )}
+              {latest.risks.length > 0 && (
+                <div>
+                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Risks Mentioned</div>
+                  {latest.risks.map((r, i) => (
+                    <div key={i} className="text-[11px] text-bear/70 py-0.5">⚠ {r}</div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

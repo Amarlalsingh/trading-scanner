@@ -43,10 +43,12 @@ jobs:
           WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         working-directory: backend-python
         run: |
           python scripts/refresh_results.py
           python scripts/refresh_result_history.py
+          python scripts/refresh_concall_guidance.py
 
   weekly-fundamentals:
     if: >
