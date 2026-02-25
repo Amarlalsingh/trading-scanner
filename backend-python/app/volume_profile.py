@@ -26,17 +26,16 @@ def compute_volume_zones(df: pd.DataFrame, num_bins: int = 50,
     edges = np.linspace(lo, hi, num_bins + 1)
     vol_at_price = np.zeros(num_bins)
 
-    for _, row in seg.iterrows():
-        bar_lo, bar_hi, vol = float(row['low']), float(row['high']), float(row['volume'])
-        if bar_hi <= bar_lo or vol <= 0:
-            continue
-        # Distribute volume across bins this bar spans
-        for b in range(num_bins):
-            bin_lo, bin_hi = edges[b], edges[b + 1]
-            overlap = max(0, min(bar_hi, bin_hi) - max(bar_lo, bin_lo))
-            bar_range = bar_hi - bar_lo
-            if bar_range > 0:
-                vol_at_price[b] += vol * (overlap / bar_range)
+    lows = seg['low'].values.astype(float)
+    highs = seg['high'].values.astype(float)
+    vols = seg['volume'].values.astype(float)
+    valid = (highs > lows) & (vols > 0)
+    bar_ranges = np.where(valid, highs - lows, 1.0)
+
+    for b in range(num_bins):
+        bin_lo, bin_hi = edges[b], edges[b + 1]
+        overlap = np.maximum(0, np.minimum(highs, bin_hi) - np.maximum(lows, bin_lo))
+        vol_at_price[b] = np.sum(np.where(valid, vols * overlap / bar_ranges, 0))
 
     # Find HVNs: bins with volume > 1.5x median
     median_vol = float(np.median(vol_at_price))

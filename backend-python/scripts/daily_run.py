@@ -241,33 +241,48 @@ def main():
 
     # (signals deleted per-stock inside scanner before new ones are written)
 
-    # Step 6: Run scanner (parallel with semaphore)
-    from app.scanner import run_scanner_for_symbol
-    import asyncio
+    # Step 6: Run scanner (parallel with ProcessPoolExecutor for true CPU parallelism)
+    from app.scanner import scan_symbol_pure, flush_batches, _signal_batch, _signal_history_batch, _sr_batch, _delete_symbols
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    import multiprocessing
 
-    async def run_all_scanners():
-        sem = asyncio.Semaphore(10)  # 10 concurrent scanners
-        ok = 0
-        failed = 0
+    workers = min(multiprocessing.cpu_count(), 4)  # GH Actions has 2 cores
+    items = list(adjusted_data.items())
+    ok, failed = 0, 0
 
-        async def scan_one(symbol, adj_df):
-            nonlocal ok, failed
-            async with sem:
-                try:
-                    await run_scanner_for_symbol(symbol, adjusted_df=adj_df)
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(scan_symbol_pure, sym, df): sym for sym, df in items}
+        for future in as_completed(futures):
+            sym = futures[future]
+            try:
+                result = future.result()
+                if result is None:
                     ok += 1
-                except Exception:
-                    logger.exception("Scanner failed: %s", symbol)
-                    failed += 1
+                    continue
+                _delete_symbols.add(result['symbol'])
+                for sig in result.get('signals', []):
+                    _signal_batch.append(sig)
+                    _signal_history_batch.append({
+                        'symbol': sig['symbol'], 'pattern': sig['pattern'],
+                        'signal_type': sig['signal_type'], 'detected_on': sig['detected_on'],
+                        'confidence': sig.get('confidence'), 'buy_price': sig.get('buy_price'),
+                        'stop_loss': sig.get('stop_loss'), 'target_price': sig.get('target_price'),
+                        'risk_reward': sig.get('risk_reward'),
+                        'status': sig.get('drawing', {}).get('status'),
+                    })
+                sr = result.get('sr')
+                if sr:
+                    _sr_batch.append(sr)
+                if result.get('signals'):
+                    print(f"  {sym}: {len(result['signals'])} signals queued")
+                ok += 1
+            except Exception:
+                logger.exception("Scanner failed: %s", sym)
+                failed += 1
 
-        await asyncio.gather(*[scan_one(sym, df) for sym, df in adjusted_data.items()])
-        return ok, failed
-
-    ok, failed = asyncio.run(run_all_scanners())
     logger.info("Scanner done: %d ok, %d failed", ok, failed)
 
     # Flush batched S/R + signal deletes
-    from app.scanner import flush_batches
     flush_batches()
     logger.info("Batched writes flushed")
 

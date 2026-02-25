@@ -388,3 +388,117 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
 
     if count:
         print(f"  {symbol}: {count} signals queued")
+
+
+def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
+    """Pure-function scanner: returns results dict instead of mutating globals.
+    Safe for use with ProcessPoolExecutor.
+    """
+    if _is_etf_or_index(symbol):
+        return None
+
+    df = adjusted_df.copy()
+    df.columns = [c.strip().lower() for c in df.columns]
+    df['ts'] = pd.to_datetime(df['date'])
+    for col in ('open', 'high', 'low', 'close', 'volume'):
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    df = df.dropna(subset=['ts', 'close']).sort_values('ts').reset_index(drop=True)
+    if len(df) > 500:
+        df = df.iloc[-500:]
+    if len(df) < 20:
+        return None
+
+    target_date = str(df['ts'].iloc[-1].date())
+
+    # S/R levels
+    sr = None
+    try:
+        from .support_resistance import detect_sr_levels
+        sr_levels = detect_sr_levels(df)
+        if sr_levels:
+            sr = {'sector': f'_sr_{symbol}', 'data': sr_levels}
+    except Exception:
+        pass
+
+    # Patterns (daily + weekly + 52W breakout + surfer)
+    patterns = scan_patterns(df, symbol)
+
+    daily_pattern_names = {p['pattern'] for p in patterns}
+    if len(df) >= 60:
+        wdf = to_weekly(df)
+        if len(wdf) >= 15:
+            weekly_patterns = scan_patterns_weekly(wdf, symbol)
+            weekly_patterns = [p for p in weekly_patterns if p['pattern'] not in daily_pattern_names]
+            for p in weekly_patterns:
+                p['pattern'] = f"{p['pattern']} (W)"
+            patterns.extend(weekly_patterns)
+
+    from .momentum import detect_52w_breakout
+    breakout = detect_52w_breakout(df, symbol)
+    if breakout:
+        patterns.append(breakout)
+
+    from .surfer import detect_surfers
+    for s in detect_surfers(df, symbol):
+        if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
+            mbp = s.get('median_bounce_pct', 10.0)
+            sl_pct = 0.01
+            target_pct = mbp / 100
+            patterns.append({
+                'pattern': f"Surfer {s['ema']}",
+                'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
+                'buy_price': s['price'],
+                'stop_loss': round(s['ema_value'] * (1 - sl_pct), 2),
+                'target_price': round(s['price'] * (1 + target_pct), 2),
+                'risk_reward': round(target_pct / sl_pct, 1) if s['status'] != 'EXIT' else 0,
+                'extra': {
+                    'status': s['status'], 'ema_period': s['ema_period'],
+                    'ema_value': s['ema_value'], 'bounces': s['bounces'],
+                    'median_bounce_pct': mbp,
+                    'distance_to_trendline_pct': s['distance_pct'],
+                    'above_pct': s['above_pct'], 'ema_slope': s['ema_slope'],
+                    'quality': min(s['bounces'] / 6, 1.0),
+                },
+            })
+
+    if not patterns:
+        return {'symbol': symbol, 'signals': [], 'sr': sr}
+
+    buy_conf = compute_confirmations(df, 'BUY', symbol)
+    sell_conf = compute_confirmations(df, 'SELL', symbol)
+
+    has_pattern = any(not p.get('pattern', '').startswith('Surfer') for p in patterns)
+    has_surfer = any(p.get('pattern', '').startswith('Surfer') for p in patterns)
+    has_confluence = has_pattern and has_surfer
+    has_buy = any(p['signal_type'] == 'BUY' for p in patterns)
+    has_sell = any(p['signal_type'] == 'SELL' for p in patterns)
+    has_conflict = has_buy and has_sell
+
+    signals = []
+    for pat in patterns:
+        conf = buy_conf if pat['signal_type'] == 'BUY' else sell_conf
+        quality = pat.get('extra', {}).get('quality', 0.5)
+        rr = pat.get('risk_reward', 0)
+        status = pat.get('extra', {}).get('status', '')
+        confidence = compute_confidence(quality, rr, conf, status=status, has_confluence=has_confluence)
+        if has_conflict:
+            confidence = round(confidence * 0.6, 3)
+
+        signals.append({
+            'symbol': symbol, 'pattern': pat['pattern'],
+            'signal_type': pat['signal_type'], 'detected_on': target_date,
+            'confidence': confidence,
+            'buy_price': pat.get('buy_price'), 'stop_loss': pat.get('stop_loss'),
+            'target_price': pat.get('target_price'), 'risk_reward': rr,
+            'confirmations': conf,
+            'drawing': {
+                'points': pat.get('extra', {}).get('drawing_points'),
+                'breakout_line': pat.get('extra', {}).get('breakout_line'),
+                'breakout_date': pat.get('extra', {}).get('breakout_date'),
+                'status': pat.get('extra', {}).get('status'),
+                'distance_pct': pat.get('extra', {}).get('distance_to_trendline_pct'),
+                'ema_period': pat.get('extra', {}).get('ema_period'),
+            },
+        })
+
+    return {'symbol': symbol, 'signals': signals, 'sr': sr}
