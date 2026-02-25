@@ -442,14 +442,16 @@ function Dashboard() {
     
     // Map backend statuses to unified action-based statuses
     const mapToActionStatus = (patStatus: string | null, surfStatus: string | null, signalType: string | null): string | null => {
-      // EXIT: All SELL signals
-      if (signalType === 'SELL') return 'EXIT'
-      // BREAKOUT: Entry signals
-      if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT' || surfStatus === 'ENTRY') return 'BREAKOUT'
-      // WATCH: Approaching entry
-      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'WATCH'
-      // TRENDING: In trend/pattern
-      if (surfStatus === 'SURFING' || patStatus === 'FORMING') return 'TRENDING'
+      // BREAKDOWN: All SELL signals (bearish pattern confirmed, broke below support)
+      if (signalType === 'SELL') return 'BREAKDOWN'
+      // BREAKOUT: Price broke above pattern resistance
+      if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT') return 'BREAKOUT'
+      // RETEST: Bouncing off EMA support (surfer entry)
+      if (surfStatus === 'ENTRY') return 'RETEST'
+      // APPROACHING: Nearing a key level
+      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'APPROACHING'
+      // FORMING: Pattern still developing
+      if (surfStatus === 'SURFING' || patStatus === 'FORMING') return 'FORMING'
       return null
     }
     
@@ -463,7 +465,7 @@ function Dashboard() {
       const signalType = primary?.signal_type ?? null
       const actionStatus = mapToActionStatus(patStatus, surfStatus, signalType)
       
-      const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'EXIT': 4, 'WATCH': 3, 'TRENDING': 2 }
+      const URGENCY: Record<string, number> = { 'BREAKOUT': 5, 'RETEST': 5, 'BREAKDOWN': 4, 'APPROACHING': 3, 'FORMING': 2 }
       const urgency = URGENCY[actionStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
       
@@ -523,13 +525,14 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 5, 'EXIT': 4, 'WATCH': 3, 'TRENDING': 2 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'RETEST': 5, 'BREAKDOWN': 4, 'APPROACHING': 3, 'FORMING': 2 }
 
   const getSection = (s: StockRow) => {
     if (s.status === 'BREAKOUT') return 'BREAKOUT'
-    if (s.status === 'EXIT') return 'EXIT'
-    if (s.status === 'WATCH') return 'WATCH'
-    if (s.status === 'TRENDING') return 'TRENDING'
+    if (s.status === 'RETEST') return 'RETEST'
+    if (s.status === 'BREAKDOWN') return 'BREAKDOWN'
+    if (s.status === 'APPROACHING') return 'APPROACHING'
+    if (s.status === 'FORMING') return 'FORMING'
     return 'OTHER'
   }
 
@@ -830,15 +833,17 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch }: {
 }) {
   const STATUS_COLOR: Record<string, string> = {
     'BREAKOUT': 'text-bull',
-    'WATCH': 'text-cyan-400',
-    'TRENDING': 'text-blue-400',
-    'EXIT': 'text-bear',
+    'RETEST': 'text-bull',
+    'APPROACHING': 'text-cyan-400',
+    'FORMING': 'text-blue-400',
+    'BREAKDOWN': 'text-bear',
   }
   const BORDER_COLOR: Record<string, string> = {
     'BREAKOUT': 'border-bull',
-    'WATCH': 'border-cyan-400',
-    'TRENDING': 'border-blue-400',
-    'EXIT': 'border-bear',
+    'RETEST': 'border-bull',
+    'APPROACHING': 'border-cyan-400',
+    'FORMING': 'border-blue-400',
+    'BREAKDOWN': 'border-bear',
   }
   
   const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
