@@ -139,7 +139,10 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
             text = text.split('\n', 1)[1]
         if text.endswith('```'):
             text = text.rsplit('```', 1)[0]
-        return json.loads(text.strip())
+        # Fix common JSON issues: trailing commas
+        import re
+        text = re.sub(r',\s*([}\]])', r'\1', text.strip())
+        return json.loads(text)
     except (json.JSONDecodeError, KeyError, IndexError) as e:
         logger.warning("Failed to parse Gemini response: %s", e)
         return None
