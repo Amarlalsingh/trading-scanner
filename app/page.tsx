@@ -615,7 +615,7 @@ function Dashboard() {
             </button>
             <div className="absolute right-0 top-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-xl z-50 py-1 min-w-[100px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
               {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A–Z']] as const).map(([k, label]) => (
-                <button key={k} onClick={() => setSortBy(k as any)}
+                <button key={k} onClick={() => setSortBy(prev => prev === k ? 'status' : k as any)}
                   className={`w-full text-left px-3 py-1.5 text-[11px] transition ${
                     sortBy === k ? 'text-accent font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-light)]'
                   }`}>{label}{sortBy === k ? ' ✓' : ''}</button>

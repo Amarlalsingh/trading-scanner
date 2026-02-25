@@ -240,6 +240,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const [horizon, setHorizon] = useState<Horizon | null>('1Y')
   const [activeHorizon, setActiveHorizon] = useState<Horizon>('1Y')
   const userPickedHorizon = useRef(false)
+  const userBaseHorizon = useRef<Horizon>('1Y')
   const [interval, setInterval] = useState<CandleInterval>('1D')
   const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
@@ -349,16 +350,20 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     const fetchSR = async () => {
       const { data } = await supabase.from('market_cache').select('data').eq('sector', `_sr_${symbol}`).limit(1)
       if (!data?.[0]?.data) return
-      const levels = data[0].data as { price: number; type: string; strength: number }[]
-      const tail = candles.slice(-120)
+      const levels = data[0].data as { price: number; type: string; strength: number; origin?: string }[]
       for (const level of levels) {
         try {
-          const lineData = tail.map((c: any) => ({ time: c.ts, value: level.price }))
+          // Draw from origin date (if available) to end of chart
+          const originDate = level.origin || candles[Math.max(0, candles.length - 120)].ts
+          const lineData = candles
+            .filter((c: any) => c.ts >= originDate)
+            .map((c: any) => ({ time: c.ts, value: level.price }))
+          if (!lineData.length) continue
           const s = chart.addLineSeries({
             color: level.type === 'support' ? '#22c55e88' : '#ef444488',
             lineWidth: 1, lineStyle: LineStyle.Dotted,
             priceLineVisible: false, lastValueVisible: true,
-            title: `${level.type === 'support' ? 'S' : 'R'} ${level.strength}x`,
+            title: level.type === 'support' ? 'S' : 'R',
             crosshairMarkerVisible: false,
             autoscaleInfoProvider: () => null,
           })
@@ -392,7 +397,6 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
           color: line.color, lineWidth: 1, lineStyle: LineStyle.Dashed,
           priceLineVisible: false, lastValueVisible: true, title: line.label,
           crosshairMarkerVisible: false,
-          autoscaleInfoProvider: () => null,
         })
         s.setData(data)
         overlaySeriesRef.current.push(s)
@@ -466,7 +470,8 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     if (chartRef.current) { chartRef.current.remove(); chartRef.current = null }
     candlesRef.current = []
     setLoading(true)
-    setHorizon(activeHorizon)
+    setActiveHorizon(userBaseHorizon.current)
+    setHorizon(userBaseHorizon.current)
     userPickedHorizon.current = false
 
     let disposed = false
@@ -625,12 +630,12 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
                 { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 }, patName)
             }
 
-            // Breakout/trendline/resistance line — dotted for 52W Breakout, solid for others
+            // Breakout/trendline/resistance line — bold for 52W Breakout
             const blPts = cleanPts(s.drawing?.breakout_line || [])
             if (blPts?.length >= 2) {
               const is52W = (s as any).pattern?.includes('52W')
               addPatternLine(blPts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: is52W ? '#06b6d466' : '#06b6d4', lineWidth: is52W ? 1 : 2, lineStyle: is52W ? LineStyle.Dotted : LineStyle.Solid, crosshairMarkerVisible: false }, patName)
+                { color: is52W ? '#06b6d4' : '#06b6d4', lineWidth: is52W ? 3 : 2, lineStyle: LineStyle.Solid, crosshairMarkerVisible: false }, patName)
             }
           } catch {}
         }
@@ -699,7 +704,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
         {/* Horizon */}
         {(['1W', '1M', '3M', '6M', '1Y', '5Y', 'ALL'] as Horizon[]).map(h => (
-          <button key={h} onClick={() => { userPickedHorizon.current = true; setHorizon(h); setActiveHorizon(h) }}
+          <button key={h} onClick={() => { userPickedHorizon.current = true; userBaseHorizon.current = h; setHorizon(h); setActiveHorizon(h) }}
             className={`px-1.5 py-0.5 rounded text-[11px] transition ${activeHorizon === h ? 'text-white bg-gray-700' : 'text-gray-500 hover:text-gray-300'}`}>
             {h}
           </button>

@@ -29,10 +29,11 @@ def detect_sr_levels(df: pd.DataFrame, max_levels: int = 6) -> List[Dict]:
     for i in range(bar_window, n - bar_window):
         h = float(high.iloc[i])
         l = float(low.iloc[i])
+        ts = str(recent['ts'].iloc[i].date()) if hasattr(recent['ts'].iloc[i], 'date') else str(recent['ts'].iloc[i])[:10]
         if h == float(high.iloc[i - bar_window:i + bar_window + 1].max()):
-            pivots.append(('R', h, i))
+            pivots.append(('R', h, i, ts))
         if l == float(low.iloc[i - bar_window:i + bar_window + 1].min()):
-            pivots.append(('S', l, i))
+            pivots.append(('S', l, i, ts))
 
     if not pivots:
         return []
@@ -45,6 +46,7 @@ def detect_sr_levels(df: pd.DataFrame, max_levels: int = 6) -> List[Dict]:
             continue
         cluster_prices = [pivots[i][1]]
         cluster_indices = [pivots[i][2]]
+        cluster_dates = [pivots[i][3]]
         used[i] = True
         for j in range(i + 1, len(pivots)):
             if used[j]:
@@ -52,6 +54,7 @@ def detect_sr_levels(df: pd.DataFrame, max_levels: int = 6) -> List[Dict]:
             if abs(pivots[j][1] - pivots[i][1]) / pivots[i][1] < 0.015:
                 cluster_prices.append(pivots[j][1])
                 cluster_indices.append(pivots[j][2])
+                cluster_dates.append(pivots[j][3])
                 used[j] = True
         avg_price = round(sum(cluster_prices) / len(cluster_prices), 2)
         # Recency boost: most recent touch index as fraction of total bars
@@ -59,10 +62,13 @@ def detect_sr_levels(df: pd.DataFrame, max_levels: int = 6) -> List[Dict]:
         # Score = touches + recency bonus (recent levels score higher)
         score = len(cluster_prices) + recency * 2
         sr_type = 'resistance' if avg_price > current else 'support'
+        # Origin = earliest pivot date in this cluster
+        origin_date = min(cluster_dates)
         levels.append({
             'price': avg_price,
             'type': sr_type,
             'strength': len(cluster_prices),
+            'origin': origin_date,
             '_score': score,
         })
 

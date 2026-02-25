@@ -520,6 +520,7 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
         flag_range = flag['high'].max() - flag['low'].min()
         pole_range = pole['high'].max() - pole['low'].min()
         if flag_range > pole_range * 0.5: continue
+        if pole_range < flag_range * 2: continue  # pole must be >= 2x flag height
 
         flag_drift = (flag['close'].iloc[-1] - flag['close'].iloc[0]) / flag['close'].iloc[0]
         if flag_drift > 0.02: continue

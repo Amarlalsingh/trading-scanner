@@ -75,10 +75,20 @@ def main():
         if (i // 50) % 10 == 0:
             logger.info("Progress: %d/%d", i + len(batch), len(symbols))
 
-    # Upsert to Supabase
+    # Upsert to Supabase — but don't overwrite market_cap from NSE (more accurate)
+    existing = {}
+    try:
+        r = sb.table("fundamentals").select("symbol,market_cap").execute()
+        existing = {row['symbol']: row.get('market_cap') for row in (r.data or [])}
+    except Exception:
+        pass
+
     ok = 0
     for i in range(0, len(all_rows), 500):
         chunk = all_rows[i:i + 500]
+        for row in chunk:
+            if existing.get(row['symbol']):
+                row.pop('market_cap', None)
         sb.table("fundamentals").upsert(chunk, on_conflict="symbol").execute()
         ok += len(chunk)
 
