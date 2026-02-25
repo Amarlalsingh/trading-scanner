@@ -140,12 +140,17 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
 
     # Get Nifty 50 change from indices table
     nifty_change = 0
+    nifty_changes: Dict[str, float] = {}
     try:
-        r = sb.table('indices').select('date,close').eq('name', 'Nifty 50').order('date', desc=True).limit(period_days + 5).execute()
+        r = sb.table('indices').select('date,close').eq('name', 'Nifty 50').order('date', desc=True).limit(260).execute()
         if r.data and len(r.data) >= 2:
             n_now = float(r.data[0]['close'])
             n_old = float(r.data[-1]['close'])
             nifty_change = (n_now - n_old) / n_old * 100
+            for p, label in [(5, '1w'), (20, '1m'), (60, '3m'), (120, '6m'), (252, '1y')]:
+                if len(r.data) > p:
+                    n_old = float(r.data[min(p, len(r.data)-1)]['close'])
+                    nifty_changes[label] = (n_now - n_old) / n_old * 100
     except Exception:
         pass
 
@@ -174,15 +179,18 @@ def get_relative_strength(symbols: List[str], period_days: int = 60) -> List[Dic
             rs = stock_change - nifty_change
 
             changes = {}
-            for p, label in [(5, '1w'), (20, '1m'), (60, '3m')]:
+            rs_by_period = {}
+            for p, label in [(5, '1w'), (20, '1m'), (60, '3m'), (120, '6m'), (252, '1y')]:
                 if len(df) >= p:
                     c = (current - float(df['close'].iloc[-p])) / float(df['close'].iloc[-p]) * 100
                     changes[label] = round(c, 1)
+                    rs_by_period[label] = round(c - nifty_changes.get(label, nifty_change), 1)
 
             results.append({
                 'symbol': sym,
                 'price': round(current, 1),
                 'rs': round(rs, 1),
+                'rs_periods': rs_by_period,
                 'stock_change': round(stock_change, 1),
                 'nifty_change': round(nifty_change, 1),
                 'changes': changes,
