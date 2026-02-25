@@ -201,9 +201,14 @@ def main():
             link = links[0]
             guidance = extract_guidance(link['url'], client)
             if guidance == 'RATE_LIMITED':
-                logger.info("Rate limited — stopping. Will resume next run. Processed %d so far.", processed)
-                break
-            if not guidance:
+                logger.info("Rate limited — sleeping 90s then continuing")
+                time.sleep(90)
+                guidance = extract_guidance(link['url'], client)
+                if guidance == 'RATE_LIMITED':
+                    logger.info("Still rate limited — sleeping 3min")
+                    time.sleep(180)
+                    guidance = extract_guidance(link['url'], client)
+            if guidance == 'RATE_LIMITED' or not guidance:
                 continue
 
             quarter = guidance.get('quarter', 'Unknown')
