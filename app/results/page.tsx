@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { fetchCDN } from '../lib/cdn'
 import { supabase } from '../lib/supabase'
 import Link from 'next/link'
+import FadeIn from '../components/FadeIn'
 
 interface ResultEntry { symbol: string; company: string; meeting_date: string }
 interface Reaction { date: string; change_pct: number; vol_ratio: number; week_after?: number }
@@ -151,8 +152,10 @@ function ResultSection({ label, sublabel, dot, entries, history, concalls, price
       </div>
       <div className="space-y-2">
         {entries.map((r, i) => (
-          <BriefingCard key={i} entry={r} hist={history[r.symbol]} concall={concalls[r.symbol]}
-            price={prices.get(r.symbol)} sigs={signals.get(r.symbol)} />
+          <FadeIn key={i} delay={Math.min(i * 40, 300)}>
+            <BriefingCard entry={r} hist={history[r.symbol]} concall={concalls[r.symbol]}
+              price={prices.get(r.symbol)} sigs={signals.get(r.symbol)} />
+          </FadeIn>
         ))}
       </div>
     </div>

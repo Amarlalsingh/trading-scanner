@@ -453,7 +453,7 @@ function Dashboard() {
       if (signalType === 'SELL') return 'BREAKDOWN'
       if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT') return 'BREAKOUT'
       if (surfStatus === 'ENTRY') return 'RETEST'
-      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'NEAR BREAKOUT'
+      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'WATCH'
       if (surfStatus === 'SURFING' || patStatus === 'FORMING') return 'SETTING UP'
       return null
     }
@@ -468,7 +468,7 @@ function Dashboard() {
       const signalType = primary?.signal_type ?? null
       const actionStatus = mapToActionStatus(patStatus, surfStatus, signalType)
       
-      const URGENCY: Record<string, number> = { 'BREAKOUT': 5, 'RETEST': 5, 'BREAKDOWN': 4, 'NEAR BREAKOUT': 3, 'SETTING UP': 2 }
+      const URGENCY: Record<string, number> = { 'BREAKOUT': 5, 'RETEST': 5, 'BREAKDOWN': 4, 'WATCH': 3, 'SETTING UP': 2 }
       const urgency = URGENCY[actionStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
       
@@ -528,13 +528,13 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'RETEST': 5, 'BREAKDOWN': 4, 'NEAR BREAKOUT': 3, 'SETTING UP': 2 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'RETEST': 5, 'BREAKDOWN': 4, 'WATCH': 3, 'SETTING UP': 2 }
 
   const getSection = (s: StockRow) => {
     if (s.status === 'BREAKOUT') return 'BREAKOUT'
     if (s.status === 'RETEST') return 'RETEST'
     if (s.status === 'BREAKDOWN') return 'BREAKDOWN'
-    if (s.status === 'NEAR BREAKOUT') return 'NEAR BREAKOUT'
+    if (s.status === 'WATCH') return 'WATCH'
     if (s.status === 'SETTING UP') return 'SETTING UP'
     return 'OTHER'
   }
@@ -612,7 +612,7 @@ function Dashboard() {
         <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--border)]">
           {/* Filter — sliding indicator */}
           {(() => {
-            const tabs = [['WATCHLIST', 'Watchlist'], ['ALL', 'All'], ['INDICES', 'Indices']] as const
+            const tabs = [['WATCHLIST', 'Watchlist'], ['ALL', 'Signals'], ['INDICES', 'Indices']] as const
             const idx = tabs.findIndex(([k]) => k === filter)
             return (
               <div className="relative flex bg-[var(--surface)] rounded-lg p-[3px] flex-1 min-w-0">
@@ -722,7 +722,7 @@ function Dashboard() {
                 <span>Details</span>
                 {selectedStock.status && <span className={`text-label font-bold ${
                   selectedStock.status === 'BREAKOUT' || selectedStock.status === 'RETEST' ? 'text-bull' :
-                  selectedStock.status === 'NEAR BREAKOUT' ? 'text-[var(--text-muted)]' :
+                  selectedStock.status === 'WATCH' ? 'text-[var(--text-muted)]' :
                   selectedStock.status === 'BREAKDOWN' ? 'text-bear' :
                   'text-[var(--text-muted)]'
                 }`}>{selectedStock.status}</span>}
@@ -882,12 +882,12 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
 
   const BORDER_COLOR: Record<string, string> = {
     'BREAKOUT': 'border-bull', 'RETEST': 'border-bull',
-    'NEAR BREAKOUT': 'border-[var(--text-muted)]', 'SETTING UP': 'border-[var(--text-muted)]',
+    'WATCH': 'border-[var(--text-muted)]', 'SETTING UP': 'border-[var(--text-muted)]',
     'BREAKDOWN': 'border-bear',
   }
   const STATUS_COLOR: Record<string, string> = {
     'BREAKOUT': 'text-bull', 'RETEST': 'text-bull',
-    'NEAR BREAKOUT': 'text-[var(--text-muted)]', 'SETTING UP': 'text-[var(--text-muted)]',
+    'WATCH': 'text-[var(--text-muted)]', 'SETTING UP': 'text-[var(--text-muted)]',
     'BREAKDOWN': 'text-bear',
   }
   const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
