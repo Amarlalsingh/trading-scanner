@@ -230,19 +230,22 @@ export default function Market() {
   )
 
   // --- Sector Momentum ---
-  const getSectorChange = (s: Sector): number => {
+  const getSectorChange = (s: Sector): number | null => {
     const c = (s as any).changes as Record<string, number> | undefined
     if (c?.[rsPeriod] != null) return c[rsPeriod]
-    if (rsPeriod === '1w') return s.weekly_changes?.[0] ?? 0
-    if (rsPeriod === '1m') return s.weekly_changes?.length >= 4 ? Math.round(s.weekly_changes.reduce((a, b) => a + b, 0) * 10) / 10 : s.weekly_changes?.[0] ?? 0
-    return s.daily_change ?? 0
+    // Fallback for old data without changes dict
+    if (rsPeriod === '1d') return s.daily_change ?? null
+    if (rsPeriod === '1w') return s.weekly_changes?.[0] ?? null
+    if (rsPeriod === '1m' && s.weekly_changes?.length >= 4)
+      return Math.round(s.weekly_changes.reduce((a, b) => a + b, 0) * 10) / 10
+    return null
   }
 
   const sectorPanel = sectors.length > 0 && (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sectors</div>
       <div className="space-y-0.5">
-        {[...sectors].filter(s => s.sector !== 'Nifty 50').sort((a, b) => getSectorChange(b) - getSectorChange(a)).map((s, i) => {
+        {[...sectors].filter(s => s.sector !== 'Nifty 50').sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
           const chg = getSectorChange(s)
           const mom = sectorMomentum(s)
@@ -254,7 +257,7 @@ export default function Market() {
               onClick={() => setRsFilter(isActive ? 'all' : name)}>
               <span className="text-xs flex-1 truncate">{name}</span>
               {mom.label && <span className={`text-[9px] ${mom.color}`}>{mom.label}</span>}
-              <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg >= 0 ? 'text-bull' : 'text-bear'}`}>{chg >= 0 ? '+' : ''}{chg}%</span>
+              <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
             </div>
           )
         })}
