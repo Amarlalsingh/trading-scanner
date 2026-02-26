@@ -7,8 +7,10 @@ import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
-interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number; '6m'?: number; '1y'?: number }; sector?: string; mcap?: number }
+interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: Record<string, number>; sector?: string; mcap?: number }
 interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; above_20_sma?: number; above_20_pct?: number; new_52w_highs: number; new_52w_lows: number; hl_ratio?: number; advancing?: number; declining?: number; date?: string; high_stocks?: { s: string; c: number }[]; low_stocks?: { s: string; c: number }[]; adv_stocks?: { s: string; c: number }[]; dec_stocks?: { s: string; c: number }[] }
+
+const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
 
 type RSFilter = 'all' | 'watchlist' | string
 type StockListPopup = { title: string; stocks: { s: string; c: number }[] } | null
@@ -83,14 +85,35 @@ export default function Market() {
     })
   }, [])
 
+  const [allStocks, setAllStocks] = useState<StockRS[]>([])
+
   useEffect(() => {
     const load = async () => {
       try {
-        const data = await fetchCDN<{ sector: string; data: any }[]>('api/market.json')
-          .catch(async (): Promise<{ sector: string; data: any }[]> => {
-            const r = await supabase.from('market_cache').select('sector, data').not('sector', 'like', '_sr_%').order('sector')
-            return (r.data || []) as any
-          })
+        // Load prices + fundamentals for full sector filtering
+        const [marketData, prices, funds] = await Promise.all([
+          fetchCDN<{ sector: string; data: any }[]>('api/market.json')
+            .catch(async (): Promise<{ sector: string; data: any }[]> => {
+              const r = await supabase.from('market_cache').select('sector, data').not('sector', 'like', '_sr_%').order('sector')
+              return (r.data || []) as any
+            }),
+          fetchCDN<any[]>('api/prices.json').catch(() => []),
+          fetchCDN<any[]>('api/fundamentals.json').catch(() => []),
+        ])
+
+        // Build all stocks with sector + price for sector filtering
+        const fundMap = new Map<string, any>()
+        for (const f of funds) fundMap.set(f.symbol, f)
+        const stocksWithSector: StockRS[] = []
+        for (const p of prices) {
+          const f = fundMap.get(p.symbol)
+          if (!f?.sector) continue
+          const chg = p.prev_close ? round((p.close - p.prev_close) / p.prev_close * 100, 1) : 0
+          stocksWithSector.push({ symbol: p.symbol, price: p.close, rs: 0, stock_change: chg, nifty_change: 0, changes: { '1d': chg }, sector: f.sector, mcap: f.market_cap })
+        }
+        setAllStocks(stocksWithSector)
+
+        const data = marketData
         if (data) {
           const breadthRow = data.find(r => r.sector === '_breadth')
           if (breadthRow) {
@@ -143,7 +166,10 @@ export default function Market() {
         const mapped = INDEX_TO_SECTOR[rsFilter]
         const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(rsFilter.toLowerCase())
         const fromTop = topRS.filter(matcher)
-        return fromTop.length > 0 ? fromTop : watchlistRS.filter(matcher)
+        if (fromTop.length > 0) return fromTop
+        const fromWl = watchlistRS.filter(matcher)
+        if (fromWl.length > 0) return fromWl
+        return allStocks.filter(matcher)
       })()
   ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 50)
   filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
