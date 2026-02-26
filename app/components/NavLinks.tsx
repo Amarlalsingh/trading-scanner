@@ -5,6 +5,7 @@ const links = [
   { href: '/', label: 'Scan' },
   { href: '/market', label: 'Market' },
   { href: '/results', label: 'Results' },
+  { href: '/track-record', label: 'Track Record' },
 ]
 
 export function NavLinks() {

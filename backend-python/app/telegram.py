@@ -1,0 +1,101 @@
+"""Telegram channel alerts for trading signals.
+
+Env vars:
+  TELEGRAM_BOT_TOKEN   - Bot token from @BotFather
+  TELEGRAM_CHANNEL_ID  - Channel username (@ScanToTrade) or numeric ID
+"""
+import os
+import logging
+import httpx
+from typing import List, Dict
+
+logger = logging.getLogger("telegram")
+
+API = "https://api.telegram.org/bot{token}/{method}"
+
+
+def _send(text: str, parse_mode: str = "Markdown") -> bool:
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHANNEL_ID")
+    if not token or not chat_id:
+        logger.warning("Telegram not configured")
+        return False
+    try:
+        r = httpx.post(
+            API.format(token=token, method="sendMessage"),
+            json={"chat_id": chat_id, "text": text[:4096], "parse_mode": parse_mode},
+            timeout=10,
+        )
+        if r.status_code == 200 and r.json().get("ok"):
+            return True
+        logger.error("Telegram API: %s %s", r.status_code, r.text[:200])
+        return False
+    except Exception as e:
+        logger.error("Telegram send failed: %s", e)
+        return False
+
+
+def send_signal_alerts(signals: List[Dict]) -> bool:
+    """Post actionable signals (BREAKOUT/RETEST/BREAKDOWN) to channel."""
+    if not signals:
+        return False
+
+    # Group by status
+    breakouts = [s for s in signals if s.get('status') in ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT')]
+    retests = [s for s in signals if s.get('status') == 'ENTRY']
+    breakdowns = [s for s in signals if s.get('signal_type') == 'SELL' and s.get('status') in ('BREAKOUT', 'BREAKDOWN')]
+
+    lines = ["🔔 *Daily Scan — Signals*\n"]
+
+    if breakouts:
+        lines.append("*🟢 BREAKOUTS*")
+        for s in breakouts[:10]:
+            conf = f"{s['confidence']:.0%}" if s.get('confidence') else ''
+            rr = f"R:R {s['risk_reward']}" if s.get('risk_reward') else ''
+            lines.append(
+                f"  `{s['symbol']}` — {s['pattern']}\n"
+                f"  Entry ₹{s.get('buy_price', '-')} → Target ₹{s.get('target_price', '-')} | SL ₹{s.get('stop_loss', '-')}"
+                f"{f' | {rr}' if rr else ''}{f' | {conf}' if conf else ''}"
+            )
+        lines.append("")
+
+    if retests:
+        lines.append("*🔵 EMA RETESTS*")
+        for s in retests[:10]:
+            lines.append(f"  `{s['symbol']}` — {s['pattern']} | Entry ₹{s.get('buy_price', '-')}")
+        lines.append("")
+
+    if breakdowns:
+        lines.append("*🔴 BREAKDOWNS*")
+        for s in breakdowns[:10]:
+            lines.append(f"  `{s['symbol']}` — {s['pattern']} | ₹{s.get('buy_price', '-')}")
+        lines.append("")
+
+    if len(lines) <= 1:
+        return False
+
+    return _send("\n".join(lines))
+
+
+def send_market_summary(breadth: Dict, regime: str, nifty_close: float, nifty_change: float) -> bool:
+    """Morning market regime + breadth summary."""
+    hl = breadth.get('hl_ratio', 0)
+    lines = [
+        "📊 *Market Summary*\n",
+        f"*Nifty 50:* {nifty_close:,.0f} ({nifty_change:+.2f}%)",
+        f"*Regime:* {regime}",
+        f"*Breadth:* {breadth.get('above_50_pct', 0)}% > 50 SMA | {breadth.get('above_200_pct', 0)}% > 200 SMA",
+        f"*52W:* {breadth.get('new_52w_highs', 0)} highs / {breadth.get('new_52w_lows', 0)} lows (H/L {hl})",
+        f"*A/D:* {breadth.get('advancing', 0)} advancing / {breadth.get('declining', 0)} declining",
+    ]
+    return _send("\n".join(lines))
+
+
+def send_result_alerts(results: List[Dict]) -> bool:
+    """Alert for stocks with results in next 2 days."""
+    if not results:
+        return False
+    lines = ["📋 *Upcoming Results*\n"]
+    for r in results[:15]:
+        lines.append(f"  `{r['symbol']}` — {r.get('meeting_date', '?')}")
+    return _send("\n".join(lines))

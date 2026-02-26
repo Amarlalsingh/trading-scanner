@@ -323,7 +323,60 @@ def main():
     except Exception:
         pass
 
-    # Step 8: WhatsApp digest
+    # Step 8: Refresh signal outcomes (track record)
+    try:
+        from scripts.refresh_signal_outcomes import refresh_outcomes
+        refresh_outcomes()
+    except Exception:
+        logger.exception("Signal outcome refresh failed")
+
+    # Step 9: Telegram alerts
+    try:
+        sb = get_supabase_client()
+        today = __import__('datetime').date.today().isoformat()
+
+        # Send signal alerts (breakouts, retests, breakdowns)
+        r = sb.table('signals').select('*').eq('detected_on', today).order('confidence', desc=True).limit(30).execute()
+        today_signals = r.data or []
+        actionable = [s for s in today_signals if s.get('drawing', {}).get('status') in
+                      ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY')]
+        from app.telegram import send_signal_alerts, send_market_summary, send_result_alerts
+        if actionable:
+            send_signal_alerts(actionable)
+            logger.info("Telegram: %d signal alerts sent", len(actionable))
+
+        # Send market summary
+        try:
+            market_row = sb.table('market_cache').select('data').eq('sector', '_breadth').limit(1).execute()
+            nifty_row = sb.table('indices').select('close').eq('name', 'Nifty 50').order('date', desc=True).limit(2).execute()
+            if market_row.data and nifty_row.data:
+                breadth = market_row.data[0]['data']
+                n_close = float(nifty_row.data[0]['close'])
+                n_prev = float(nifty_row.data[1]['close']) if len(nifty_row.data) > 1 else n_close
+                n_chg = (n_close - n_prev) / n_prev * 100 if n_prev else 0
+                hl = breadth.get('hl_ratio', 0)
+                p50 = breadth.get('above_50_pct', 0)
+                regime = 'STRONG' if hl >= 2 and p50 >= 55 else 'HEALTHY' if hl >= 1 and p50 >= 45 else 'MIXED' if p50 >= 35 else 'WEAK'
+                send_market_summary(breadth, regime, n_close, n_chg)
+                logger.info("Telegram: market summary sent")
+        except Exception:
+            logger.exception("Telegram market summary failed")
+
+        # Send result alerts (next 2 days)
+        try:
+            from datetime import timedelta
+            cutoff = (__import__('datetime').date.today() + timedelta(days=2)).isoformat()
+            r = sb.table('result_calendar').select('symbol, meeting_date').lte('meeting_date', cutoff).gte('meeting_date', today).execute()
+            if r.data:
+                send_result_alerts(r.data)
+                logger.info("Telegram: %d result alerts sent", len(r.data))
+        except Exception:
+            logger.exception("Telegram result alerts failed")
+
+    except Exception:
+        logger.exception("Telegram notification failed")
+
+    # Step 10: WhatsApp digest (legacy — kept for personal use)
     try:
         sb = get_supabase_client()
         today = __import__('datetime').date.today().isoformat()
