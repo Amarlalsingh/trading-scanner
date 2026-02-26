@@ -296,6 +296,10 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
     advancing = 0
     declining = 0
     total = 0
+    high_stocks = []
+    low_stocks = []
+    adv_stocks = []
+    dec_stocks = []
 
     for symbol, df in adjusted_data.items():
         df = df.sort_values('date')
@@ -307,24 +311,39 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
         sma20 = float(df['close'].rolling(20).mean().iloc[-1])
         sma50 = float(df['close'].rolling(50).mean().iloc[-1])
         sma200 = float(df['close'].rolling(200).mean().iloc[-1])
+        chg_pct = round((close - prev_close) / prev_close * 100, 1) if prev_close else 0
 
         if close > sma200: above_200 += 1
         if close > sma50: above_50 += 1
         if close > sma20: above_20 += 1
-        if close > prev_close: advancing += 1
-        elif close < prev_close: declining += 1
+        if close > prev_close:
+            advancing += 1
+            adv_stocks.append({'s': symbol, 'c': chg_pct})
+        elif close < prev_close:
+            declining += 1
+            dec_stocks.append({'s': symbol, 'c': chg_pct})
 
         high_52w = float(df['high'].iloc[-252:].max())
         low_52w = float(df['low'].iloc[-252:].min())
         recent_high = float(df['high'].iloc[-5:].max())
         recent_low = float(df['low'].iloc[-5:].min())
-        if recent_high >= high_52w * 0.99: new_highs += 1
-        if recent_low <= low_52w * 1.01: new_lows += 1
+        if recent_high >= high_52w * 0.99:
+            new_highs += 1
+            high_stocks.append({'s': symbol, 'c': chg_pct})
+        if recent_low <= low_52w * 1.01:
+            new_lows += 1
+            low_stocks.append({'s': symbol, 'c': chg_pct})
 
     if total == 0:
         return {}
 
     hl_ratio = round(new_highs / max(new_lows, 1), 2)
+
+    # Sort and limit stock lists
+    high_stocks.sort(key=lambda x: x['c'], reverse=True)
+    low_stocks.sort(key=lambda x: x['c'])
+    adv_stocks.sort(key=lambda x: x['c'], reverse=True)
+    dec_stocks.sort(key=lambda x: x['c'])
 
     return {
         'total': total,
@@ -339,4 +358,8 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
         'hl_ratio': hl_ratio,
         'advancing': advancing,
         'declining': declining,
+        'high_stocks': high_stocks[:50],
+        'low_stocks': low_stocks[:50],
+        'adv_stocks': adv_stocks[:50],
+        'dec_stocks': dec_stocks[:50],
     }

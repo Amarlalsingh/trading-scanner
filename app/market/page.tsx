@@ -8,9 +8,10 @@ import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: { '1w'?: number; '1m'?: number; '3m'?: number; '6m'?: number; '1y'?: number }; sector?: string; mcap?: number }
-interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; above_20_sma?: number; above_20_pct?: number; new_52w_highs: number; new_52w_lows: number; hl_ratio?: number; advancing?: number; declining?: number; date?: string }
+interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; above_20_sma?: number; above_20_pct?: number; new_52w_highs: number; new_52w_lows: number; hl_ratio?: number; advancing?: number; declining?: number; date?: string; high_stocks?: { s: string; c: number }[]; low_stocks?: { s: string; c: number }[]; adv_stocks?: { s: string; c: number }[]; dec_stocks?: { s: string; c: number }[] }
 
 type RSFilter = 'all' | 'watchlist' | string
+type StockListPopup = { title: string; stocks: { s: string; c: number }[] } | null
 
 function regimeLabel(b: Breadth, prevB?: Breadth): { text: string; color: string; detail: string } {
   const hl = b.hl_ratio ?? (b.new_52w_highs / Math.max(b.new_52w_lows, 1))
@@ -73,6 +74,7 @@ export default function Market() {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
+  const [stockPopup, setStockPopup] = useState<StockListPopup>(null)
   const { prefs } = usePrefs()
 
   useEffect(() => {
@@ -183,8 +185,10 @@ export default function Market() {
         <div className="flex items-center gap-3 mb-3">
           <div className="flex-1">
             <div className="flex justify-between text-[10px] mb-1">
-              <span className="text-bull">{breadth.new_52w_highs} highs</span>
-              <span className="text-bear">{breadth.new_52w_lows} lows</span>
+              <button onClick={() => breadth.high_stocks?.length ? setStockPopup({ title: '52W Highs', stocks: breadth.high_stocks }) : null}
+                className={`text-bull ${breadth.high_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.new_52w_highs} highs</button>
+              <button onClick={() => breadth.low_stocks?.length ? setStockPopup({ title: '52W Lows', stocks: breadth.low_stocks }) : null}
+                className={`text-bear ${breadth.low_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.new_52w_lows} lows</button>
             </div>
             <div className="h-2 bg-bear/20 rounded-full overflow-hidden flex">
               <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.new_52w_highs / Math.max(breadth.new_52w_highs + breadth.new_52w_lows, 1) * 100}%` }} />
@@ -203,8 +207,10 @@ export default function Market() {
           <div className="flex items-center gap-3 mb-3">
             <div className="flex-1">
               <div className="flex justify-between text-[10px] mb-1">
-                <span className="text-bull">{breadth.advancing} advancing</span>
-                <span className="text-bear">{breadth.declining} declining</span>
+                <button onClick={() => breadth.adv_stocks?.length ? setStockPopup({ title: 'Advancing', stocks: breadth.adv_stocks }) : null}
+                  className={`text-bull ${breadth.adv_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.advancing} advancing</button>
+                <button onClick={() => breadth.dec_stocks?.length ? setStockPopup({ title: 'Declining', stocks: breadth.dec_stocks }) : null}
+                  className={`text-bear ${breadth.dec_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.declining} declining</button>
               </div>
               <div className="h-2 bg-bear/20 rounded-full overflow-hidden flex">
                 <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.advancing / Math.max(breadth.advancing + (breadth.declining ?? 0), 1) * 100}%` }} />
@@ -346,7 +352,28 @@ export default function Market() {
   )
 
   return (
-    <div className="h-[calc(100vh-48px)] overflow-hidden">
+    <div className="h-[calc(100vh-48px)] overflow-hidden relative">
+      {/* Stock list popup */}
+      {stockPopup && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setStockPopup(null)}>
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl w-[340px] max-h-[70vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--border)]">
+              <span className="text-sm font-semibold">{stockPopup.title}</span>
+              <span className="text-[10px] text-[var(--text-muted)]">{stockPopup.stocks.length}</span>
+              <div className="flex-1" />
+              <button onClick={() => setStockPopup(null)} className="text-[var(--text-muted)] hover:text-[var(--text)]">✕</button>
+            </div>
+            <div className="overflow-y-auto scrollbar-hide p-2">
+              {stockPopup.stocks.map((st, i) => (
+                <Link key={i} href={`/?symbol=${st.s}`} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--surface-light)] transition">
+                  <span className="text-xs font-medium flex-1">{st.s}</span>
+                  <span className={`font-mono text-[11px] ${st.c >= 0 ? 'text-bull' : 'text-bear'}`}>{st.c >= 0 ? '+' : ''}{st.c}%</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       {/* Desktop */}
       <div className="hidden md:flex h-full">
         <div className="w-[340px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide space-y-4">
