@@ -758,13 +758,8 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
                 pts.append({'date': _to_date(df_ref['ts'].iloc[ni]), 'price': round(float(y), 2)})
             return pts
 
-        # Use highest wick (high) in a ±3 bar window around each rim for accurate resistance
-        lr_window = seg['high'].iloc[max(0, left_rim_pos - 3):left_rim_pos + 4]
-        left_rim_high = float(lr_window.max())
-        left_rim_high_pos = int(lr_window.idxmax())
-        rr_window = seg['high'].iloc[max(0, right_rim_pos - 3):right_rim_pos + 4]
-        right_rim_high = float(rr_window.max())
-        right_rim_high_pos = int(rr_window.idxmax())
+        left_rim_high = float(seg['high'].iloc[left_rim_pos])
+        right_rim_high = float(seg['high'].iloc[right_rim_pos])
 
         cx0 = 0
         cx1 = (cup_low_ts - cup_start_ts).days
@@ -776,8 +771,8 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         # Breakout trendline: use exact rim highs (not a ±2 window — fixes SKYGOLD touching wrong candle)
         left_high = left_rim_high
         right_high = right_rim_high
-        left_high_ts = seg['ts'].iloc[left_rim_high_pos]
-        right_high_ts = seg['ts'].iloc[right_rim_high_pos]
+        left_high_ts = cup_start_ts
+        right_high_ts = cup_end_ts
 
         days_tl = (right_high_ts - left_high_ts).days
         tl_slope = (right_high - left_high) / days_tl if days_tl > 0 else 0

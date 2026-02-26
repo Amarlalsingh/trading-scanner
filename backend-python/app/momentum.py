@@ -187,10 +187,11 @@ def detect_52w_breakout(df: pd.DataFrame, symbol: str) -> Optional[Dict]:
 
     quality = _quality_score(rr, vol_ratio > 1.5, min(template['passed_count'] / 7, 1.0))
 
-    # Drawing: horizontal line at 52W high level
+    # Drawing: horizontal line at consolidation resistance (the actual level being broken)
+    breakout_level = round(consol_high, 2)
     breakout_line = [
-        {'date': _to_date(df['ts'].iloc[-60]), 'price': round(high_52w, 2)},
-        {'date': _to_date(df['ts'].iloc[-1]), 'price': round(high_52w, 2)},
+        {'date': _to_date(df['ts'].iloc[-lookback - 3]), 'price': breakout_level},
+        {'date': _to_date(df['ts'].iloc[-1]), 'price': breakout_level},
     ]
 
     return {

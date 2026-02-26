@@ -10,6 +10,7 @@ import StockChart from './components/StockChart'
 import { StarIcon } from '@heroicons/react/24/solid'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
 import AnimatedNumber from './components/AnimatedNumber'
+import FadeIn from './components/FadeIn'
 
 interface StockRow {
   symbol: string
@@ -454,7 +455,7 @@ function Dashboard() {
       if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT') return 'BREAKOUT'
       if (surfStatus === 'ENTRY') return 'RETEST'
       if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'WATCH'
-      if (surfStatus === 'SURFING' || patStatus === 'FORMING') return 'SETTING UP'
+      if (surfStatus === 'SURFING' || patStatus === 'FORMING') return null
       return null
     }
     
@@ -468,7 +469,7 @@ function Dashboard() {
       const signalType = primary?.signal_type ?? null
       const actionStatus = mapToActionStatus(patStatus, surfStatus, signalType)
       
-      const URGENCY: Record<string, number> = { 'BREAKOUT': 5, 'RETEST': 5, 'BREAKDOWN': 4, 'WATCH': 3, 'SETTING UP': 2 }
+      const URGENCY: Record<string, number> = { 'BREAKOUT': 5, 'RETEST': 5, 'BREAKDOWN': 4, 'WATCH': 3 }
       const urgency = URGENCY[actionStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
       
@@ -528,14 +529,13 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'RETEST': 5, 'BREAKDOWN': 4, 'WATCH': 3, 'SETTING UP': 2 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'RETEST': 5, 'BREAKDOWN': 4, 'WATCH': 3 }
 
   const getSection = (s: StockRow) => {
     if (s.status === 'BREAKOUT') return 'BREAKOUT'
     if (s.status === 'RETEST') return 'RETEST'
     if (s.status === 'BREAKDOWN') return 'BREAKDOWN'
     if (s.status === 'WATCH') return 'WATCH'
-    if (s.status === 'SETTING UP') return 'SETTING UP'
     return 'OTHER'
   }
 
@@ -670,7 +670,7 @@ function Dashboard() {
               if (showHeader) lastSection = section
               const count = showHeader ? sorted.filter(x => getSection(x) === section).length : 0
               return (
-                <div key={s.symbol}>
+                <FadeIn key={s.symbol} delay={Math.min(sorted.indexOf(s) * 20, 200)}>
                   {showHeader && (
                     <div className="sticky top-0 z-10 px-3 py-1.5 text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] bg-[var(--bg)]/95 backdrop-blur-sm border-b border-[var(--border)]">
                       {section} <span className="opacity-50">({count})</span>
@@ -679,7 +679,7 @@ function Dashboard() {
                   <StockListItem stock={s} selected={selected === s.symbol}
                     onSelect={(sym) => { selectSymbol(sym); setPanelOpen(false) }} watched={watchlist.has(s.symbol)} onToggleWatch={watchlist.toggle}
                     resultDays={cdnResults.current.get(s.symbol)?.days} />
-                </div>
+                </FadeIn>
               )
             })
           })()}
@@ -882,12 +882,12 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
 
   const BORDER_COLOR: Record<string, string> = {
     'BREAKOUT': 'border-bull', 'RETEST': 'border-bull',
-    'WATCH': 'border-[var(--text-muted)]', 'SETTING UP': 'border-[var(--text-muted)]',
+    'WATCH': 'border-[var(--text-muted)]',
     'BREAKDOWN': 'border-bear',
   }
   const STATUS_COLOR: Record<string, string> = {
     'BREAKOUT': 'text-bull', 'RETEST': 'text-bull',
-    'WATCH': 'text-[var(--text-muted)]', 'SETTING UP': 'text-[var(--text-muted)]',
+    'WATCH': 'text-[var(--text-muted)]',
     'BREAKDOWN': 'text-bear',
   }
   const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
