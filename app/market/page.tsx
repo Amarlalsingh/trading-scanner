@@ -28,13 +28,18 @@ function regimeLabel(b: Breadth, prevB?: Breadth): { text: string; color: string
   return { text: 'WEAK', color: 'text-bear', detail: 'Breakdowns outnumber breakouts — caution' }
 }
 
-function sectorMomentum(s: Sector): string | null {
-  const wc = s.weekly_changes || []
-  if (wc.length < 2) return null
-  const thisW = wc[0], lastW = wc[1]
-  const diff = Math.round((thisW - lastW) * 10) / 10
-  if (Math.abs(diff) < 0.5) return null  // negligible change
-  return `${diff > 0 ? '+' : ''}${diff}`
+function MiniWeeklyBars({ changes }: { changes: number[] }) {
+  if (changes.length < 2) return null
+  const reversed = [...changes].reverse() // oldest to newest
+  const max = Math.max(...reversed.map(Math.abs), 0.1)
+  return (
+    <div className="flex items-end gap-px h-[14px]">
+      {reversed.map((v, i) => (
+        <div key={i} className={`w-[3px] rounded-sm ${v >= 0 ? 'bg-bull/60' : 'bg-bear/60'}`}
+          style={{ height: `${Math.max(Math.round(Math.abs(v) / max * 100), 15)}%` }} />
+      ))}
+    </div>
+  )
 }
 
 function Sparkline({ data, width = 120, height = 28 }: { data: number[]; width?: number; height?: number }) {
@@ -262,7 +267,6 @@ export default function Market() {
         {[...sectors].filter(s => s.sector !== 'Nifty 50').sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
           const chg = getSectorChange(s)
-          const mom = sectorMomentum(s)
           const isActive = rsFilter === name
           return (
             <div key={i} className={`flex items-center gap-2 -mx-2 px-2 py-1.5 rounded-lg cursor-pointer transition ${
@@ -270,8 +274,8 @@ export default function Market() {
             }`}
               onClick={() => setRsFilter(isActive ? 'all' : name)}>
               <span className="text-xs flex-1 truncate">{name}</span>
+              <MiniWeeklyBars changes={s.weekly_changes || []} />
               <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
-              {mom && <span className={`font-mono text-[9px] w-[32px] text-right tabular-nums ${parseFloat(mom) > 0 ? 'text-bull/40' : 'text-bear/40'}`}>{mom}</span>}
             </div>
           )
         })}
