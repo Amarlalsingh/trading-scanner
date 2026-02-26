@@ -82,7 +82,16 @@ export default function Results() {
   const upcoming = sorted.filter(r => r._days > 3 && r._days <= 14)
   const later = sorted.filter(r => r._days > 14)
 
-  if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
+  if (loading) return <div className="flex items-center justify-center h-[80vh]">
+    <div className="w-full max-w-md px-8 space-y-3">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="animate-pulse rounded-xl border border-[var(--border)] p-3 space-y-2">
+          <div className="flex gap-3"><div className="w-20 h-4 bg-[var(--surface-light)] rounded" /><div className="flex-1" /><div className="w-10 h-4 bg-[var(--surface-light)] rounded" /></div>
+          <div className="w-3/4 h-3 bg-[var(--surface-light)] rounded" />
+        </div>
+      ))}
+    </div>
+  </div>
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
@@ -91,7 +100,7 @@ export default function Results() {
         <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
           {(['watchlist', 'all'] as const).map(f => (
             <button key={f} onClick={() => setFilter(f)}
-              className={`px-2.5 py-1 rounded-md text-[10px] font-medium transition ${
+              className={`px-2.5 py-1 rounded-md text-label font-medium transition ${
                 filter === f ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
               }`}>{f === 'watchlist' ? `Watchlist (${sorted.length})` : `All (${results.filter(r => daysUntil(parseDate(r.meeting_date)) >= 0).length})`}</button>
           ))}
@@ -100,9 +109,9 @@ export default function Results() {
 
       {sorted.length === 0 ? (
         <div className="text-center py-16 text-[var(--text-muted)]">
-          <p className="text-sm mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results found'}</p>
-          <p className="text-[11px] opacity-60 mb-3">Result dates are fetched from BSE corporate filings each morning</p>
-          {filter === 'watchlist' && <button onClick={() => setFilter('all')} className="text-accent text-xs hover:underline">View all →</button>}
+          <p className="text-title mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results found'}</p>
+          <p className="text-body opacity-60 mb-3">Result dates are fetched from BSE corporate filings each morning</p>
+          {filter === 'watchlist' && <button onClick={() => setFilter('all')} className="text-accent text-body hover:underline">View all →</button>}
         </div>
       ) : (
         <div className="space-y-6">
@@ -136,9 +145,9 @@ function ResultSection({ label, sublabel, dot, entries, history, concalls, price
     <div>
       <div className="flex items-center gap-2 mb-2 px-1">
         {dot && <div className={`w-1.5 h-1.5 rounded-full ${dot} animate-pulse`} />}
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
-        {sublabel && <span className="text-[10px] text-[var(--text-muted)] opacity-50">{sublabel}</span>}
-        <span className="text-[10px] text-[var(--text-muted)] opacity-50">{entries.length}</span>
+        <span className="text-body font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
+        {sublabel && <span className="text-label text-[var(--text-muted)] opacity-50">{sublabel}</span>}
+        <span className="text-label text-[var(--text-muted)] opacity-50">{entries.length}</span>
       </div>
       <div className="space-y-2">
         {entries.map((r, i) => (
@@ -171,8 +180,8 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
         onClick={() => setExpanded(!expanded)}>
         <div className="min-w-[80px]">
           <Link href={`/?symbol=${entry.symbol}`} onClick={e => e.stopPropagation()}
-            className="text-sm font-semibold hover:text-accent transition">{entry.symbol}</Link>
-          <div className={`text-[10px] ${dl.color}`}>{dl.text}</div>
+            className="text-title font-semibold hover:text-accent transition">{entry.symbol}</Link>
+          <div className={`text-label ${dl.color}`}>{dl.text}</div>
         </div>
 
         {/* Quick stats row */}
@@ -180,8 +189,8 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
           {/* Price */}
           {price && (
             <div className="text-right">
-              <div className="font-mono text-[11px]">₹{price.close.toLocaleString('en-IN')}</div>
-              {changePct != null && <div className={`font-mono text-[9px] ${changePct >= 0 ? 'text-bull' : 'text-bear'}`}>{changePct >= 0 ? '+' : ''}{changePct}%</div>}
+              <div className="font-mono text-body">₹{price.close.toLocaleString('en-IN')}</div>
+              {changePct != null && <div className={`font-mono text-label ${changePct >= 0 ? 'text-bull' : 'text-bear'}`}>{changePct >= 0 ? '+' : ''}{changePct}%</div>}
             </div>
           )}
 
@@ -189,7 +198,7 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
           {hist?.reactions && hist.reactions.length > 0 && (
             <div className="hidden sm:flex items-center gap-0.5">
               {hist.reactions.slice(0, 4).map((r, i) => (
-                <span key={i} className={`text-[8px] font-mono px-1 rounded ${
+                <span key={i} className={`text-label font-mono px-1 rounded ${
                   r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'
                 }`}>{r.change_pct >= 0 ? '+' : ''}{r.change_pct}%</span>
               ))}
@@ -198,7 +207,7 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
 
           {/* Tone badge */}
           {latest && (
-            <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium hidden sm:inline ${
+            <span className={`text-label px-1.5 py-0.5 rounded font-medium hidden sm:inline ${
               latest.tone === 'confident' ? 'bg-bull/10 text-bull' :
               latest.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' :
               latest.tone === 'defensive' ? 'bg-bear/10 text-bear' :
@@ -210,12 +219,12 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
         {/* Avg move */}
         {hist?.avg_move ? (
           <div className="text-right min-w-[50px]">
-            <div className="text-[9px] text-[var(--text-muted)]">Avg move</div>
-            <div className="font-mono text-xs font-semibold">±{hist.avg_move}%</div>
+            <div className="text-label text-[var(--text-muted)]">Avg move</div>
+            <div className="font-mono text-body font-semibold">±{hist.avg_move}%</div>
           </div>
         ) : null}
 
-        <span className={`text-[var(--text-muted)] text-xs transition flex-shrink-0 ${expanded ? 'rotate-180' : ''}`}>▼</span>
+        <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ${expanded ? 'rotate-180' : ''}`}>▼</span>
       </div>
 
       {/* Expanded briefing */}
@@ -225,8 +234,8 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
           {/* Pre-result setup */}
           {conf && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Pre-Result Setup</div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Pre-Result Setup</div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-body">
                 {conf.rsi != null && (
                   <span className="text-[var(--text-muted)]">RSI <span className={`font-mono ${conf.rsi > 70 ? 'text-bear' : conf.rsi < 30 ? 'text-bull' : 'text-[var(--text)]'}`}>{conf.rsi}</span></span>
                 )}
@@ -249,11 +258,11 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
           {/* Result day history */}
           {hist?.reactions && hist.reactions.length > 0 && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Result Day History</div>
+              <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Result Day History</div>
               <div className="space-y-1">
                 {hist.reactions.map((r, i) => (
-                  <div key={i} className="flex items-center gap-2 text-xs">
-                    <span className="text-[var(--text-muted)] font-mono w-[72px] text-[10px]">{r.date}</span>
+                  <div key={i} className="flex items-center gap-2 text-body">
+                    <span className="text-[var(--text-muted)] font-mono w-[72px] text-label">{r.date}</span>
                     <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
                       <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/50' : 'bg-bear/50'}`}
                         style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
@@ -262,14 +271,14 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
                       {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
                     </span>
                     {r.week_after != null && (
-                      <span className={`font-mono text-[10px] w-[52px] text-right ${r.week_after >= 0 ? 'text-bull/60' : 'text-bear/60'}`}>
+                      <span className={`font-mono text-label w-[52px] text-right ${r.week_after >= 0 ? 'text-bull/60' : 'text-bear/60'}`}>
                         1w: {r.week_after >= 0 ? '+' : ''}{r.week_after}%
                       </span>
                     )}
                   </div>
                 ))}
               </div>
-              <div className="flex gap-4 mt-1.5 text-[10px] text-[var(--text-muted)]">
+              <div className="flex gap-4 mt-1.5 text-label text-[var(--text-muted)]">
                 <span>Avg: <span className="font-mono font-semibold text-[var(--text)]">±{hist.avg_move}%</span></span>
                 <span>Bias: <span className={`font-semibold ${hist.bias === 'bullish' ? 'text-bull' : hist.bias === 'bearish' ? 'text-bear' : ''}`}>{hist.bias} ({hist.up_ratio})</span></span>
               </div>
@@ -279,8 +288,8 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
           {/* Quarterly trend */}
           {hist?.quarterly && (Object.keys(hist.quarterly).length > 0) && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Quarterly Trend</div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+              <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-1.5">Quarterly Trend</div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-body">
                 {hist.quarterly.sales_growth_ttm != null && (
                   <div className="flex justify-between"><span className="text-[var(--text-muted)]">Revenue TTM</span><span className={`font-mono ${hist.quarterly.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{hist.quarterly.sales_growth_ttm}%</span></div>
                 )}
@@ -298,21 +307,21 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
           {latest && (
             <div>
               <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Last Concall — {latest.quarter}</span>
-                <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${
+                <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Last Concall — {latest.quarter}</span>
+                <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
                   latest.tone === 'confident' ? 'bg-bull/10 text-bull' :
                   latest.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' :
                   latest.tone === 'defensive' ? 'bg-bear/10 text-bear' :
                   'bg-[var(--surface-light)] text-[var(--text-muted)]'
                 }`}>{latest.tone}</span>
               </div>
-              {latest.tone_reasoning && <div className="text-[10px] text-[var(--text-muted)] mb-2 italic">{latest.tone_reasoning}</div>}
+              {latest.tone_reasoning && <div className="text-label text-[var(--text-muted)] mb-2 italic">{latest.tone_reasoning}</div>}
               {latest.prev_guidance_met && latest.prev_guidance_met.length > 0 && (
                 <div className="mb-2">
-                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Guidance vs Actual</div>
+                  <div className="text-label text-[var(--text-muted)] mb-1">Guidance vs Actual</div>
                   {latest.prev_guidance_met.map((g, i) => (
-                    <div key={i} className="text-xs flex items-center gap-2 py-0.5">
-                      <span className={`text-[10px] w-4 ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-yellow-400'}`}>
+                    <div key={i} className="text-body flex items-center gap-2 py-0.5">
+                      <span className={`text-label w-4 ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-yellow-400'}`}>
                         {g.verdict === 'beat' ? '✓' : g.verdict === 'missed' ? '✗' : '—'}
                       </span>
                       <span className="text-[var(--text-muted)]">{g.metric}:</span>
@@ -325,12 +334,12 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
               )}
               {latest.guidance.length > 0 && (
                 <div className="mb-2">
-                  <div className="text-[9px] text-[var(--text-muted)] mb-1">Forward Guidance</div>
+                  <div className="text-label text-[var(--text-muted)] mb-1">Forward Guidance</div>
                   {latest.guidance.map((g, i) => (
-                    <div key={i} className="text-xs flex gap-2 py-0.5">
+                    <div key={i} className="text-body flex gap-2 py-0.5">
                       <span className="text-[var(--text-muted)]">{g.metric}</span>
                       <span className="font-mono">{g.target}</span>
-                      {g.timeframe && <span className="text-[9px] text-[var(--text-muted)]">({g.timeframe})</span>}
+                      {g.timeframe && <span className="text-label text-[var(--text-muted)]">({g.timeframe})</span>}
                     </div>
                   ))}
                 </div>
@@ -338,14 +347,14 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
               {latest.highlights.length > 0 && (
                 <div className="mb-2">
                   {latest.highlights.map((h, i) => (
-                    <div key={i} className="text-[11px] text-[var(--text-muted)] py-0.5">• {h}</div>
+                    <div key={i} className="text-body text-[var(--text-muted)] py-0.5">• {h}</div>
                   ))}
                 </div>
               )}
               {latest.risks.length > 0 && (
                 <div>
                   {latest.risks.map((r, i) => (
-                    <div key={i} className="text-[11px] text-bear/70 py-0.5">⚠ {r}</div>
+                    <div key={i} className="text-body text-bear/70 py-0.5">⚠ {r}</div>
                   ))}
                 </div>
               )}

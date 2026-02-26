@@ -27,7 +27,7 @@ function regimeLabel(b: Breadth, prevB?: Breadth): { text: string; color: string
   if (hl >= 0.5 && p50 >= 35)
     return { text: 'MIXED', color: 'text-yellow-400', detail: 'Be selective — not all setups will work' }
   if (trend > 3)
-    return { text: 'RECOVERING', color: 'text-cyan-400', detail: 'Breadth improving — watch for confirmation' }
+    return { text: 'RECOVERING', color: 'text-bull/70', detail: 'Breadth improving — watch for confirmation' }
   return { text: 'WEAK', color: 'text-bear', detail: 'Breakdowns outnumber breakouts — caution' }
 }
 
@@ -226,7 +226,7 @@ export default function Market() {
         {/* Highs vs Lows */}
         <div className="flex items-center gap-3 mb-3">
           <div className="flex-1">
-            <div className="flex justify-between text-[10px] mb-1">
+            <div className="flex justify-between text-label mb-1">
               <button onClick={() => breadth.high_stocks?.length ? setStockPopup({ title: '52W Highs', stocks: breadth.high_stocks }) : null}
                 className={`text-bull ${breadth.high_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.new_52w_highs} highs</button>
               <button onClick={() => breadth.low_stocks?.length ? setStockPopup({ title: '52W Lows', stocks: breadth.low_stocks }) : null}
@@ -248,7 +248,7 @@ export default function Market() {
         {breadth.advancing != null && (
           <div className="flex items-center gap-3 mb-3">
             <div className="flex-1">
-              <div className="flex justify-between text-[10px] mb-1">
+              <div className="flex justify-between text-label mb-1">
                 <button onClick={() => breadth.adv_stocks?.length ? setStockPopup({ title: 'Advancing', stocks: breadth.adv_stocks }) : null}
                   className={`text-bull ${breadth.adv_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.advancing} advancing</button>
                 <button onClick={() => breadth.dec_stocks?.length ? setStockPopup({ title: 'Declining', stocks: breadth.dec_stocks }) : null}
@@ -263,18 +263,18 @@ export default function Market() {
 
         {/* Breadth — stocks above key SMAs (today) */}
         <div className="space-y-1.5">
-          <div className="text-[10px] text-[var(--text-muted)]">Stocks above SMA <span className="opacity-50">(today)</span></div>
+          <div className="text-label text-[var(--text-muted)]">Stocks above SMA <span className="opacity-50">(today)</span></div>
           {[
             { label: '200d', pct: breadth.above_200_pct, count: breadth.above_200_sma },
             { label: '50d', pct: breadth.above_50_pct, count: breadth.above_50_sma },
             { label: '20d', pct: breadth.above_20_pct ?? 0, count: breadth.above_20_sma ?? 0 },
           ].map(g => (
             <div key={g.label} className="flex items-center gap-2">
-              <span className="text-[10px] text-[var(--text-muted)] w-[28px]">{g.label}</span>
+              <span className="text-label text-[var(--text-muted)] w-[28px]">{g.label}</span>
               <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
                 <div className={`h-full rounded-full ${g.pct >= 55 ? 'bg-bull/70' : g.pct >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.pct}%` }} />
               </div>
-              <span className="font-mono text-[10px] w-[32px] text-right">{g.pct}%</span>
+              <span className="font-mono text-label w-[32px] text-right">{g.pct}%</span>
             </div>
           ))}
         </div>
@@ -283,7 +283,7 @@ export default function Market() {
         {breadthHistory.length >= 5 && (
           <div className="mt-3 pt-3 border-t border-[var(--border)]">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-[var(--text-muted)]">Breadth trend ({rsPeriod.toUpperCase()})</span>
+              <span className="text-label text-[var(--text-muted)]">Breadth trend ({rsPeriod.toUpperCase()})</span>
               <div className="flex-1" />
               <Sparkline data={(() => {
                 const days = rsPeriod === '1w' ? 5 : rsPeriod === '1m' ? 20 : 30
@@ -294,7 +294,7 @@ export default function Market() {
         )}
       </div>
 
-      {lastUpdated && <div className="text-[10px] text-[var(--text-muted)] opacity-40">Updated {lastUpdated}</div>}
+      {lastUpdated && <div className="text-label text-[var(--text-muted)] opacity-40">Updated {lastUpdated}</div>}
     </div>
   )
 
@@ -312,7 +312,7 @@ export default function Market() {
 
   const sectorPanel = sectors.length > 0 && (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sectors</div>
+      <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sectors</div>
       <div className="space-y-0.5">
         {[...sectors].sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
@@ -344,20 +344,20 @@ export default function Market() {
       <div className="flex items-center gap-2 mb-3">
         {(['watchlist', 'all'] as RSFilter[]).map(f => (
           <button key={f} onClick={() => setRsFilter(f)}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border ${
+            className={`px-2.5 py-1 rounded-lg text-body font-medium transition border ${
               rsFilter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}>{f === 'watchlist' ? 'Watchlist' : 'All'}</button>
         ))}
         {isSectorFilter && (
           <button onClick={() => setRsFilter('all')}
-            className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-accent/30 bg-accent/10 text-[var(--text)] flex items-center gap-1">
+            className="px-2.5 py-1 rounded-lg text-body font-medium border border-accent/30 bg-accent/10 text-[var(--text)] flex items-center gap-1">
             {rsFilter} <span className="text-[var(--text-muted)] hover:text-[var(--text)]">×</span>
           </button>
         )}
         <div className="flex-1" />
       </div>
       {filteredRS.length === 0 ? (
-        <div className="text-center py-12 text-[var(--text-muted)] text-xs">
+        <div className="text-center py-12 text-[var(--text-muted)] text-body">
           {rsFilter === 'all' ? 'Data populates after next daily scan' : 'No data for this filter'}
         </div>
       ) : (
@@ -380,20 +380,20 @@ export default function Market() {
                       const pct = s.changes[period]
                       return pct != null ? (
                         <div key={period} className="text-right w-[38px]">
-                          <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
-                          <div className={`text-[10px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
+                          <div className="text-label text-[var(--text-muted)] uppercase">{period}</div>
+                          <div className={`text-label font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
                         </div>
                       ) : null
                     })}
                     <div className="text-right w-[40px]">
-                      <div className="text-[8px] text-[var(--text-muted)]">RS</div>
-                      <div className={`text-sm font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
+                      <div className="text-label text-[var(--text-muted)]">RS</div>
+                      <div className={`text-title font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
                     </div>
                   </>
                 ) : (
                   <>
-                    {s.price > 0 && <span className="font-mono text-[11px]">₹{s.price.toLocaleString('en-IN')}</span>}
-                    {chg1d != null && <span className={`font-mono text-[11px] ${chg1d >= 0 ? 'text-bull' : 'text-bear'}`}>{chg1d >= 0 ? '+' : ''}{chg1d}%</span>}
+                    {s.price > 0 && <span className="font-mono text-body">₹{s.price.toLocaleString('en-IN')}</span>}
+                    {chg1d != null && <span className={`font-mono text-body ${chg1d >= 0 ? 'text-bull' : 'text-bear'}`}>{chg1d >= 0 ? '+' : ''}{chg1d}%</span>}
                   </>
                 )}
               </div>
@@ -411,16 +411,16 @@ export default function Market() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setStockPopup(null)}>
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl w-[340px] max-h-[70vh] flex flex-col" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--border)]">
-              <span className="text-sm font-semibold">{stockPopup.title}</span>
-              <span className="text-[10px] text-[var(--text-muted)]">{stockPopup.stocks.length}</span>
+              <span className="text-title font-semibold">{stockPopup.title}</span>
+              <span className="text-label text-[var(--text-muted)]">{stockPopup.stocks.length}</span>
               <div className="flex-1" />
               <button onClick={() => setStockPopup(null)} className="text-[var(--text-muted)] hover:text-[var(--text)]">✕</button>
             </div>
             <div className="overflow-y-auto scrollbar-hide p-2">
               {stockPopup.stocks.map((st, i) => (
                 <Link key={i} href={`/?symbol=${st.s}`} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--surface-light)] transition">
-                  <span className="text-xs font-medium flex-1">{st.s}</span>
-                  <span className={`font-mono text-[11px] ${st.c >= 0 ? 'text-bull' : 'text-bear'}`}>{st.c >= 0 ? '+' : ''}{st.c}%</span>
+                  <span className="text-body font-medium flex-1">{st.s}</span>
+                  <span className={`font-mono text-body ${st.c >= 0 ? 'text-bull' : 'text-bear'}`}>{st.c >= 0 ? '+' : ''}{st.c}%</span>
                 </Link>
               ))}
             </div>
@@ -435,7 +435,7 @@ export default function Market() {
             <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
               {['1w','1m','3m','6m','1y'].map(p => (
                 <button key={p} onClick={() => setRsPeriod(p)}
-                  className={`px-2 py-1 rounded-md text-[10px] font-medium transition ${
+                  className={`px-2 py-1 rounded-md text-label font-medium transition ${
                     rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
                   }`}>{p.toUpperCase()}</button>
               ))}
@@ -454,7 +454,7 @@ export default function Market() {
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
             {['1w','1m','3m','6m','1y'].map(p => (
               <button key={p} onClick={() => setRsPeriod(p)}
-                className={`px-2 py-1 rounded-md text-[10px] font-medium transition ${
+                className={`px-2 py-1 rounded-md text-label font-medium transition ${
                   rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
                 }`}>{p.toUpperCase()}</button>
             ))}

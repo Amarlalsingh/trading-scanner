@@ -132,17 +132,17 @@ function AddSymbolModal({ open, onClose, onAdd }: { open: boolean; onClose: () =
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border)]">
           <svg className="w-4 h-4 text-[var(--text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input ref={inputRef} value={query} onChange={e => search(e.target.value)} placeholder="Search symbol..."
-            className="flex-1 bg-transparent text-sm placeholder-[var(--text-muted)] focus:outline-none" />
-          <button onClick={onClose} className="text-[var(--text-muted)] hover:text-[var(--text)] text-xs">ESC</button>
+            className="flex-1 bg-transparent text-title placeholder-[var(--text-muted)] focus:outline-none" />
+          <button onClick={onClose} className="text-[var(--text-muted)] hover:text-[var(--text)] text-body">ESC</button>
         </div>
         <div className="max-h-[40vh] overflow-y-auto">
-          {suggestions.length === 0 && query.length >= 2 && <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">No results</div>}
-          {suggestions.length === 0 && query.length < 2 && <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Type to search stocks...</div>}
+          {suggestions.length === 0 && query.length >= 2 && <div className="px-4 py-6 text-center text-title text-[var(--text-muted)]">No results</div>}
+          {suggestions.length === 0 && query.length < 2 && <div className="px-4 py-6 text-center text-title text-[var(--text-muted)]">Type to search stocks...</div>}
           {suggestions.map(sym => (
             <button key={sym} onClick={() => { onAdd(sym); onClose() }}
-              className="w-full text-left px-4 py-2.5 text-sm hover:bg-[var(--surface-light)] transition flex items-center gap-3">
+              className="w-full text-left px-4 py-2.5 text-title hover:bg-[var(--surface-light)] transition flex items-center gap-3">
               <span className="font-medium">{sym}</span>
-              <span className="text-[10px] text-[var(--text-muted)] ml-auto">+ Add to watchlist</span>
+              <span className="text-label text-[var(--text-muted)] ml-auto">+ Add to watchlist</span>
             </button>
           ))}
         </div>
@@ -593,11 +593,11 @@ function Dashboard() {
       {/* Mobile bottom bar */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--bg)] border-t border-[var(--border)] flex">
         <button onClick={() => setPanelOpen(false)}
-          className={`flex-1 py-2.5 text-[10px] font-medium transition ${!panelOpen ? 'text-accent' : 'text-[var(--text-muted)]'}`}>
+          className={`flex-1 py-2.5 text-label font-medium transition ${!panelOpen ? 'text-accent' : 'text-[var(--text-muted)]'}`}>
           📊 Chart
         </button>
         <button onClick={() => setPanelOpen(true)}
-          className={`flex-1 py-2.5 text-[10px] font-medium transition ${panelOpen ? 'text-accent' : 'text-[var(--text-muted)]'}`}>
+          className={`flex-1 py-2.5 text-label font-medium transition ${panelOpen ? 'text-accent' : 'text-[var(--text-muted)]'}`}>
           📋 Stocks
         </button>
       </div>
@@ -625,7 +625,7 @@ function Dashboard() {
                   style={{ width: `calc(${100/tabs.length}% - 2px)`, left: `calc(${idx * 100/tabs.length}% + 1px)` }} />
                 {tabs.map(([k, label]) => (
                   <button key={k} onClick={() => setFilter(k as any)}
-                    className={`relative z-10 flex-1 text-[10px] py-1 rounded-md font-medium transition-colors duration-150 ${
+                    className={`relative z-10 flex-1 text-label py-1 rounded-md font-medium transition-colors duration-150 ${
                       filter === k ? 'text-[var(--text)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                     }`}>{label}</button>
                 ))}
@@ -641,7 +641,7 @@ function Dashboard() {
             <div className="absolute right-0 top-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-xl z-50 py-1 min-w-[100px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
               {([['status', 'Status'], ['score', 'Score'], ['change_pct', 'Change'], ['symbol', 'A–Z']] as const).map(([k, label]) => (
                 <button key={k} onClick={() => setSortBy(prev => prev === k ? 'status' : k as any)}
-                  className={`w-full text-left px-3 py-1.5 text-[11px] transition ${
+                  className={`w-full text-left px-3 py-1.5 text-body transition ${
                     sortBy === k ? 'text-accent font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-light)]'
                   }`}>{label}{sortBy === k ? ' ✓' : ''}</button>
               ))}
@@ -676,7 +676,7 @@ function Dashboard() {
               return (
                 <div key={s.symbol}>
                   {showHeader && (
-                    <div className="sticky top-0 z-10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] bg-[var(--bg)]/95 backdrop-blur-sm border-b border-[var(--border)]">
+                    <div className="sticky top-0 z-10 px-3 py-1.5 text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] bg-[var(--bg)]/95 backdrop-blur-sm border-b border-[var(--border)]">
                       {section} <span className="opacity-50">({count})</span>
                     </div>
                   )}
@@ -688,7 +688,7 @@ function Dashboard() {
             })
           })()}
           {sorted.length === 0 && (
-            <div className="text-center py-8 text-gray-400 dark:text-gray-600 text-sm">
+            <div className="text-center py-8 text-gray-400 dark:text-gray-600 text-title">
               {filter === 'WATCHLIST' ? 'No stocks in watchlist — star some stocks first' : 'No stocks match filters'}
             </div>
           )}
@@ -704,43 +704,43 @@ function Dashboard() {
               <span className="font-semibold text-body">{selectedStock.symbol}</span>
               {selectedStock.price && <span className="font-mono text-body">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
               {selectedStock.change_pct !== null && (
-                <span className={`font-mono text-xs ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                <span className={`font-mono text-body ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
                   {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
                 </span>
               )}
               {selectedStock.signal && (
-                <span className={`ml-auto px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                <span className={`ml-auto px-1.5 py-0.5 rounded text-label font-bold ${
                   selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
                 }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
               )}
               {(() => {
                 const rd = cdnResults.current.get(selectedStock.symbol)
-                return rd ? <Link href="/results" className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-yellow-400/15 text-yellow-400 hover:bg-yellow-400/25 transition">
+                return rd ? <Link href="/results" className="px-1.5 py-0.5 rounded text-label font-bold bg-yellow-400/15 text-yellow-400 hover:bg-yellow-400/25 transition">
                   Results {rd.days === 0 ? 'today' : rd.days === 1 ? 'tomorrow' : `in ${rd.days}d`}
                 </Link> : null
               })()}
             </div>
             <details className="group">
-              <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
+              <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-label text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
                 <span>Details</span>
-                {selectedStock.status && <span className={`text-[9px] font-bold ${
+                {selectedStock.status && <span className={`text-label font-bold ${
                   selectedStock.status === 'BREAKOUT' || selectedStock.status === 'RETEST' ? 'text-bull' :
-                  selectedStock.status === 'APPROACHING' ? 'text-cyan-400' :
+                  selectedStock.status === 'APPROACHING' ? 'text-[var(--text-muted)]' :
                   selectedStock.status === 'BREAKDOWN' ? 'text-bear' :
                   'text-[var(--text-muted)]'
                 }`}>{selectedStock.status}</span>}
-                {selectedStock.surfer_status && <span className={`text-[9px] font-bold ${
+                {selectedStock.surfer_status && <span className={`text-label font-bold ${
                   selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
                   selectedStock.surfer_status === 'EXIT' ? 'text-bear' :
-                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-cyan-400' :
-                  selectedStock.surfer_status === 'SURFING' ? 'text-blue-400' : 'text-[var(--text-muted)]'
+                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-[var(--text-muted)]' :
+                  selectedStock.surfer_status === 'SURFING' ? 'text-[var(--text-muted)]' : 'text-[var(--text-muted)]'
                 }`}>{selectedStock.surfer_status === 'SURFING' ? 'Surfing' : selectedStock.surfer_status === 'ENTRY' ? 'EMA Retest' : selectedStock.surfer_status === 'EXIT' ? 'EMA Break' : selectedStock.surfer_status === 'NEAR_EMA' ? 'Near EMA' : selectedStock.surfer_status}</span>}
                 <span className="ml-auto group-open:rotate-180 transition">▾</span>
               </summary>
-              <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2 text-[11px]">
+              <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2 text-body">
                 {selectedStock.market_cap != null && <div><span className="text-[var(--text-muted)]">MCap</span><br/><span className="font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span></div>}
                 {selectedStock.pe_ratio != null && <div><span className="text-[var(--text-muted)]">PE</span><br/><span className="font-mono">{selectedStock.pe_ratio}</span></div>}
-                {selectedStock.fundamental_score != null && <div><span className="text-[var(--text-muted)]">F-Score</span><br/><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-cyan-400' : ''}`}>{selectedStock.fundamental_score}</span></div>}
+                {selectedStock.fundamental_score != null && <div><span className="text-[var(--text-muted)]">F-Score</span><br/><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-[var(--text)]' : ''}`}>{selectedStock.fundamental_score}</span></div>}
                 {selectedStock.score != null && <div><span className="text-[var(--text-muted)]">Confidence</span><br/><span className="font-mono">{(selectedStock.score * 100).toFixed(0)}%</span></div>}
                 {selectedStock.status && <div><span className="text-[var(--text-muted)]">Pattern</span><br/><span>{selectedStock.status.replace(/_/g, ' ')}</span></div>}
                 {selectedStock.surfer_status && <div><span className="text-[var(--text-muted)]">Surfer</span><br/><span>{selectedStock.surfer_status.replace(/_/g, ' ')}</span></div>}
@@ -780,13 +780,13 @@ function Dashboard() {
                         next.has(i) ? next.delete(i) : next.add(i)
                         return next
                       })}
-                        className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 text-sm">
+                        className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 text-title">
                         <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
                           sig.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'
                         }`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                         <span className="text-body text-[var(--text-muted)]">{sig.pattern}</span>
                         {sig.drawing?.status && (
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
                             sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
                             sig.drawing.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
                             'bg-gray-700 text-gray-400'
@@ -794,32 +794,32 @@ function Dashboard() {
                         )}
                         {sig.confirmations?.stage2_weeks > 0 && (() => {
                           const w = sig.confirmations.stage2_weeks
-                          const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-blue-500/20 text-blue-400' : 'bg-yellow-500/20 text-yellow-400'
-                          return <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${color}`}>S2 · {w}w</span>
+                          const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                          return <span className={`px-1.5 py-0.5 rounded text-label font-bold ${color}`}>S2 · {w}w</span>
                         })()}
-                        {sig.risk_reward && <span className="text-[var(--text-muted)] text-xs ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
+                        {sig.risk_reward && <span className="text-[var(--text-muted)] text-body ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
                         {sig.confidence != null && (() => {
                           const c = sig.confidence
                           const label = c >= 0.7 ? 'A' : c >= 0.5 ? 'B' : c >= 0.3 ? 'C' : 'D'
-                          const color = c >= 0.7 ? 'text-bull' : c >= 0.5 ? 'text-cyan-400' : c >= 0.3 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
-                          return <span className={`text-xs font-bold ${color}`}>{label}</span>
+                          const color = c >= 0.7 ? 'text-bull' : c >= 0.5 ? 'text-[var(--text)]' : c >= 0.3 ? 'text-[var(--text-muted)]' : 'text-[var(--text-muted)]'
+                          return <span className={`text-body font-bold ${color}`}>{label}</span>
                         })()}
-                        <span className={`text-[var(--text-muted)] text-xs transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
+                        <span className={`text-[var(--text-muted)] text-body transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
                       </div>
                       {activeSignals.has(i) && (
-                        <div className="px-4 py-2 bg-[var(--surface-light)]/50 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="px-4 py-2 bg-[var(--surface-light)]/50 grid grid-cols-2 sm:grid-cols-4 gap-3 text-body">
                           {sig.buy_price && <div><span className="text-[var(--text-muted)]">Price</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
                           {sig.target_price && <div><span className="text-[var(--text-muted)]">{sig.signal_type === 'BUY' ? 'Upside' : 'Downside'}</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}`}>₹{sig.target_price}</span></div>}
                           {sig.stop_loss && <div><span className="text-[var(--text-muted)]">Risk</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-[var(--text-muted)]">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
-                          {sig.confidence != null && <div><span className="text-[var(--text-muted)]">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-[var(--text-muted)] hover:text-[var(--text)] text-[10px]">ⓘ</button>}</div>}
+                          {sig.confidence != null && <div><span className="text-[var(--text-muted)]">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-[var(--text-muted)] hover:text-[var(--text)] text-label">ⓘ</button>}</div>}
                           <div><span className="text-[var(--text-muted)]">Detected</span><br/><span>{(() => {
                             const d = new Date(sig.detected_on); const now = new Date(); now.setHours(0,0,0,0)
                             const days = Math.round((now.getTime() - d.getTime()) / 86400000)
                             return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d ago`
                           })()}</span></div>
                           {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-[var(--text-muted)]">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
-                          {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-[10px] text-[var(--text-muted)] bg-[var(--surface-light)] rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
+                          {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-label text-[var(--text-muted)] bg-[var(--surface-light)] rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
                         </div>
                       )}
                     </div>
@@ -827,17 +827,17 @@ function Dashboard() {
                   {/* Fundamentals — always shown if data exists */}
                   {selectedFund && (
                     <details className="group">
-                      <summary className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm">
-                        <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
+                      <summary className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-title">
+                        <span className={`px-1.5 py-0.5 rounded text-body font-bold ${
                           (selectedFund?.fundamental_score ?? 0) >= 4 ? 'bg-bull/20 text-bull' :
                           (selectedFund?.fundamental_score ?? 0) >= 2 ? 'bg-yellow-500/20 text-yellow-400' :
                           'bg-gray-700 text-gray-400'
                         }`}>F{selectedFund?.fundamental_score ?? '?'}</span>
                         <span className="text-gray-300 font-medium">Fundamentals</span>
-                        {selectedFund?.pe_ratio && <span className="text-gray-500 text-xs ml-auto">PE {selectedFund.pe_ratio}</span>}
-                        <span className="text-gray-600 text-xs group-open:rotate-180 transition">▼</span>
+                        {selectedFund?.pe_ratio && <span className="text-gray-500 text-body ml-auto">PE {selectedFund.pe_ratio}</span>}
+                        <span className="text-gray-600 text-body group-open:rotate-180 transition">▼</span>
                       </summary>
-                      <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-body">
                         {selectedFund?.market_cap && <div><span className="text-gray-500">Market Cap</span><br/><span className="font-mono">₹{(selectedFund.market_cap / 10000000).toFixed(0)} Cr</span></div>}
                         {selectedFund?.pe_ratio && <div><span className="text-gray-500">PE Ratio</span><br/><span className="font-mono">{selectedFund.pe_ratio}</span></div>}
                         {selectedFund?.sales_growth_ttm != null && <div><span className="text-gray-500">Sales Growth (TTM)</span><br/><span className={`font-mono ${selectedFund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.sales_growth_ttm}%</span></div>}
