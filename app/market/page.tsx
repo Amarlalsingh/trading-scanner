@@ -69,7 +69,7 @@ export default function Market() {
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
   const [rsFilter, setRsFilter] = useState<RSFilter>('watchlist')
-  const [rsPeriod, setRsPeriod] = useState<string>('3m')
+  const [rsPeriod, setRsPeriod] = useState<string>('1m')
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
@@ -137,12 +137,13 @@ export default function Market() {
   const filteredRS = (rsFilter === 'watchlist' ? watchlistRS
     : rsFilter === 'all' ? topRS
     : (sectorRS[rsFilter] || []).length > 0 ? sectorRS[rsFilter]
-    : topRS.filter(s => {
+    : (() => {
         const mapped = INDEX_TO_SECTOR[rsFilter]
-        if (mapped) return mapped.some(m => s.sector === m)
-        return s.sector?.toLowerCase().includes(rsFilter.toLowerCase())
-      })
-  ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 30)
+        const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(rsFilter.toLowerCase())
+        const fromTop = topRS.filter(matcher)
+        return fromTop.length > 0 ? fromTop : watchlistRS.filter(matcher)
+      })()
+  ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 50)
   filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
   const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs
   const maxRS = Math.max(...filteredRS.map(s => Math.abs(getRS(s))), 1)
@@ -212,22 +213,20 @@ export default function Market() {
           </div>
         )}
 
-        {/* Breadth gauges */}
-        <div className="grid grid-cols-3 gap-3">
+        {/* Breadth — stocks above key SMAs (today) */}
+        <div className="space-y-1.5">
+          <div className="text-[10px] text-[var(--text-muted)]">Stocks above SMA <span className="opacity-50">(today)</span></div>
           {[
-            { label: '20 SMA', pct: breadth.above_20_pct ?? 0, count: breadth.above_20_sma ?? 0 },
-            { label: '50 SMA', pct: breadth.above_50_pct, count: breadth.above_50_sma },
-            { label: '200 SMA', pct: breadth.above_200_pct, count: breadth.above_200_sma },
+            { label: '200d', pct: breadth.above_200_pct, count: breadth.above_200_sma },
+            { label: '50d', pct: breadth.above_50_pct, count: breadth.above_50_sma },
+            { label: '20d', pct: breadth.above_20_pct ?? 0, count: breadth.above_20_sma ?? 0 },
           ].map(g => (
-            <div key={g.label}>
-              <div className="flex justify-between text-[10px] mb-1">
-                <span className="text-[var(--text-muted)]">{g.label}</span>
-                <span className="font-mono font-semibold">{g.pct}%</span>
-              </div>
-              <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
+            <div key={g.label} className="flex items-center gap-2">
+              <span className="text-[10px] text-[var(--text-muted)] w-[28px]">{g.label}</span>
+              <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
                 <div className={`h-full rounded-full ${g.pct >= 55 ? 'bg-bull/70' : g.pct >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.pct}%` }} />
               </div>
-              <div className="text-[9px] text-[var(--text-muted)] mt-0.5 opacity-50">{g.count}/{breadth.total}</div>
+              <span className="font-mono text-[10px] w-[32px] text-right">{g.pct}%</span>
             </div>
           ))}
         </div>
@@ -236,7 +235,7 @@ export default function Market() {
         {breadthHistory.length >= 5 && (
           <div className="mt-3 pt-3 border-t border-[var(--border)]">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-[var(--text-muted)]">50 SMA breadth (30d)</span>
+              <span className="text-[10px] text-[var(--text-muted)]">Breadth trend (50d SMA)</span>
               <div className="flex-1" />
               <Sparkline data={breadthHistory.map(b => b.above_50_pct)} />
             </div>
@@ -264,17 +263,19 @@ export default function Market() {
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Nifty Indices</div>
       <div className="space-y-0.5">
-        {[...sectors].filter(s => s.sector !== 'Nifty 50').sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
+        {[...sectors].sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
+          const isNifty50 = s.sector === 'Nifty 50'
           const chg = getSectorChange(s)
-          const isActive = rsFilter === name
+          const isActive = !isNifty50 && rsFilter === name
           return (
-            <div key={i} className={`flex items-center gap-2 -mx-2 px-2 py-1.5 rounded-lg cursor-pointer transition ${
-              isActive ? 'bg-accent/10' : 'hover:bg-[var(--surface-light)]'
+            <div key={i} className={`flex items-center gap-2 -mx-2 px-2 py-1.5 rounded-lg transition ${
+              isNifty50 ? 'border-b border-[var(--border)] mb-1 pb-2' :
+              isActive ? 'bg-accent/10 cursor-pointer' : 'hover:bg-[var(--surface-light)] cursor-pointer'
             }`}
-              onClick={() => setRsFilter(isActive ? 'all' : name)}>
-              <span className="text-xs flex-1 truncate">{name}</span>
-              {(rsPeriod === '1w' || rsPeriod === '1m') && <MiniWeeklyBars changes={s.weekly_changes || []} />}
+              onClick={() => { if (!isNifty50) setRsFilter(isActive ? 'all' : name) }}>
+              <span className={`text-xs flex-1 truncate ${isNifty50 ? 'font-semibold' : ''}`}>{name}</span>
+              {rsPeriod === '1m' && <MiniWeeklyBars changes={s.weekly_changes || []} />}
               <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
             </div>
           )
