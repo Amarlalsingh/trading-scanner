@@ -701,14 +701,15 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
             return next
           })
-        }} className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+        }} className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition hidden sm:block ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
           Patterns
         </button>
         <button onClick={() => setShowSR(v => !v)}
-          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+          className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition hidden sm:block ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
           S/R
         </button>
 
+        <div className="hidden sm:contents">
         <div className="w-px h-3.5 bg-gray-800" />
 
         {/* Draw tools */}
@@ -720,7 +721,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         <button onClick={() => { setDrawMode(d => d === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setMeasureResult(null) }}
           title="Measure"
           className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
-          📏 Measure
+          📏
         </button>
         {getUserLines(symbol).length > 0 && (
           <button onClick={() => { saveUserLines(symbol, []); drawUserLines() }}
@@ -728,6 +729,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         )}
         {measureResult && <span className="text-[11px] font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded">{measureResult}</span>}
         {drawMode !== 'none' && <span className="text-[10px] text-gray-500 animate-pulse">Click on chart...</span>}
+        </div>
       </div>
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
