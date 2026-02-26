@@ -121,7 +121,8 @@ export default function Market() {
   const mcapFilter = (s: StockRS) => !prefs.minMcap || !s.mcap || s.mcap >= minMcapRaw
   const filteredRS = (rsFilter === 'watchlist' ? watchlistRS
     : rsFilter === 'all' ? topRS
-    : (sectorRS[rsFilter] || [])
+    : (sectorRS[rsFilter] || []).length > 0 ? sectorRS[rsFilter]
+    : topRS.filter(s => s.sector?.toLowerCase().includes(rsFilter.toLowerCase()))
   ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 30)
   filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
   const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs
@@ -229,31 +230,29 @@ export default function Market() {
   )
 
   // --- Sector Momentum ---
+  const getSectorChange = (s: Sector): number => {
+    if (rsPeriod === '1w') return s.weekly_changes?.[0] ?? 0
+    if (rsPeriod === '1m') return s.weekly_changes?.length >= 4 ? Math.round(s.weekly_changes.reduce((a, b) => a + b, 0) * 10) / 10 : s.weekly_changes?.[0] ?? 0
+    return s.daily_change ?? 0
+  }
+
   const sectorPanel = sectors.length > 0 && (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sector Momentum (1W)</div>
-      <div className="space-y-2">
-        {sectors.filter(s => s.sector !== 'Nifty 50').map((s, i) => {
+      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sectors</div>
+      <div className="space-y-0.5">
+        {[...sectors].filter(s => s.sector !== 'Nifty 50').sort((a, b) => getSectorChange(b) - getSectorChange(a)).map((s, i) => {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
-          const wc = s.weekly_changes?.[0] ?? 0
+          const chg = getSectorChange(s)
           const mom = sectorMomentum(s)
-          const sectorKey = s.sector.replace(/^(Nifty |NIFTY )/, '')
-          const hasSectorStocks = !!sectorRS[sectorKey]
-          const isActive = rsFilter === sectorKey
+          const isActive = rsFilter === name
           return (
-            <div key={i} className={`${hasSectorStocks ? 'cursor-pointer -mx-2 px-2 py-1 rounded-lg transition' : 'py-0.5'} ${
-              isActive ? 'bg-accent/10 border border-accent/20' : hasSectorStocks ? 'hover:bg-[var(--surface-light)]' : ''
+            <div key={i} className={`flex items-center gap-2 -mx-2 px-2 py-1.5 rounded-lg cursor-pointer transition ${
+              isActive ? 'bg-accent/10' : 'hover:bg-[var(--surface-light)]'
             }`}
-              onClick={() => { if (hasSectorStocks) setRsFilter(isActive ? 'all' : sectorKey) }}>
-              <div className="flex items-center gap-2">
-                <span className="text-xs w-[90px] truncate">{name}</span>
-                <div className="flex-1">
-                  <Bar value={wc} max={maxSectorChange} color={wc >= 0 ? 'bg-bull/40' : 'bg-bear/40'} />
-                </div>
-                <span className={`font-mono text-[11px] w-[42px] text-right tabular-nums ${wc >= 0 ? 'text-bull' : 'text-bear'}`}>{wc >= 0 ? '+' : ''}{wc}%</span>
-                {mom.label && <span className={`text-[9px] w-[85px] text-right ${mom.color}`}>{mom.label}</span>}
-                {hasSectorStocks && <span className="text-[9px] text-[var(--text-muted)] opacity-50 w-[20px] text-right">{(sectorRS[sectorKey] || []).length}</span>}
-              </div>
+              onClick={() => setRsFilter(isActive ? 'all' : name)}>
+              <span className="text-xs flex-1 truncate">{name}</span>
+              {mom.label && <span className={`text-[9px] ${mom.color}`}>{mom.label}</span>}
+              <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg >= 0 ? 'text-bull' : 'text-bear'}`}>{chg >= 0 ? '+' : ''}{chg}%</span>
             </div>
           )
         })}
@@ -280,14 +279,6 @@ export default function Market() {
           </button>
         )}
         <div className="flex-1" />
-        <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-          {['1w','1m','3m','6m','1y'].map(p => (
-            <button key={p} onClick={() => setRsPeriod(p)}
-              className={`px-1.5 py-0.5 rounded-md text-[9px] font-medium transition ${
-                rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
-              }`}>{p.toUpperCase()}</button>
-          ))}
-        </div>
       </div>
       {filteredRS.length === 0 ? (
         <div className="text-center py-12 text-[var(--text-muted)] text-xs">
@@ -336,6 +327,16 @@ export default function Market() {
       <div className="hidden md:flex h-full">
         <div className="w-[340px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide space-y-4">
           {regimePanel}
+          <div className="flex justify-center">
+            <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
+              {['1w','1m','3m','6m','1y'].map(p => (
+                <button key={p} onClick={() => setRsPeriod(p)}
+                  className={`px-2 py-1 rounded-md text-[10px] font-medium transition ${
+                    rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
+                  }`}>{p.toUpperCase()}</button>
+              ))}
+            </div>
+          </div>
           {sectorPanel}
         </div>
         <div className="flex-1 p-4 overflow-y-auto scrollbar-hide">
@@ -345,6 +346,16 @@ export default function Market() {
       {/* Mobile */}
       <div className="md:hidden h-full overflow-y-auto scrollbar-hide p-4 space-y-4">
         {regimePanel}
+        <div className="flex justify-center">
+          <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
+            {['1w','1m','3m','6m','1y'].map(p => (
+              <button key={p} onClick={() => setRsPeriod(p)}
+                className={`px-2 py-1 rounded-md text-[10px] font-medium transition ${
+                  rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
+                }`}>{p.toUpperCase()}</button>
+            ))}
+          </div>
+        </div>
         {sectorPanel}
         {stockList}
       </div>
