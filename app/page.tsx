@@ -576,7 +576,17 @@ function Dashboard() {
 
   const selectedStock = stocks.find(s => s.symbol === selected)
 
-  if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading scanner...</div>
+  if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">
+    <div className="w-full max-w-md px-8 space-y-3">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3 animate-pulse">
+          <div className="w-16 h-4 bg-[var(--surface-light)] rounded" />
+          <div className="flex-1" />
+          <div className="w-12 h-4 bg-[var(--surface-light)] rounded" />
+        </div>
+      ))}
+    </div>
+  </div>
 
   return (
     <div className="flex h-[calc(100vh-48px)] md:h-[calc(100vh-48px)] overflow-hidden relative pb-[44px] md:pb-0">
@@ -691,8 +701,8 @@ function Dashboard() {
               <button onClick={() => watchlist.toggle(selected!)} className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
                 {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
               </button>
-              <span className="font-semibold text-sm">{selectedStock.symbol}</span>
-              {selectedStock.price && <span className="font-mono text-sm">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
+              <span className="font-semibold text-body">{selectedStock.symbol}</span>
+              {selectedStock.price && <span className="font-mono text-body">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
               {selectedStock.change_pct !== null && (
                 <span className={`font-mono text-xs ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
                   {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
@@ -771,10 +781,10 @@ function Dashboard() {
                         return next
                       })}
                         className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 text-sm">
-                        <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-                          sig.signal_type === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
+                        <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
+                          sig.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'
                         }`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-                        <span className="text-[var(--text-muted)] font-medium">{sig.pattern}</span>
+                        <span className="text-body text-[var(--text-muted)]">{sig.pattern}</span>
                         {sig.drawing?.status && (
                           <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                             sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
@@ -860,61 +870,50 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
   watched: boolean; onToggleWatch: (s: string) => void
   resultDays?: number
 }) {
-  const STATUS_COLOR: Record<string, string> = {
-    'BREAKOUT': 'text-bull',
-    'RETEST': 'text-bull',
-    'APPROACHING': 'text-cyan-400',
-    'FORMING': 'text-blue-400',
-    'BREAKDOWN': 'text-bear',
-  }
   const BORDER_COLOR: Record<string, string> = {
-    'BREAKOUT': 'border-bull',
-    'RETEST': 'border-bull',
-    'APPROACHING': 'border-cyan-400',
-    'FORMING': 'border-blue-400',
+    'BREAKOUT': 'border-bull', 'RETEST': 'border-bull',
+    'APPROACHING': 'border-[var(--text-muted)]', 'FORMING': 'border-[var(--text-muted)]',
     'BREAKDOWN': 'border-bear',
   }
-  
-  const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
+  const STATUS_COLOR: Record<string, string> = {
+    'BREAKOUT': 'text-bull', 'RETEST': 'text-bull',
+    'APPROACHING': 'text-[var(--text-muted)]', 'FORMING': 'text-[var(--text-muted)]',
+    'BREAKDOWN': 'text-bear',
+  }
   const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
+  const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
 
   return (
-    <div
-      data-symbol={stock.symbol}
-      onClick={() => onSelect(stock.symbol)}
-      className={`grid items-center px-3 py-2 cursor-pointer border-l-2 transition ${
+    <div data-symbol={stock.symbol} onClick={() => onSelect(stock.symbol)}
+      className={`flex items-center gap-2 px-3 py-2.5 md:py-2 cursor-pointer border-l-2 transition ${
         selected ? `bg-[var(--surface-light)] ${borderColor}` : `${borderColor} hover:bg-[var(--surface-light)]/50`
-      }`}
-      style={{ gridTemplateColumns: '20px 1fr auto' }}
-    >
-      {/* Col 1: Star */}
+      }`}>
       <button onClick={e => { e.stopPropagation(); onToggleWatch(stock.symbol) }}
-        className="text-yellow-500/30 hover:text-yellow-500 transition">
+        className="text-yellow-500/30 hover:text-yellow-500 transition flex-shrink-0">
         {watched ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
       </button>
 
-      {/* Col 2: Symbol + extras */}
-      <div className="flex items-center gap-1.5 min-w-0">
-        <span className="font-medium text-sm truncate">{stock.symbol}</span>
-        {resultDays != null && resultDays <= 3 && (
-          <span className="text-[8px] px-1 py-0.5 rounded bg-yellow-400/15 text-yellow-400 font-bold flex-shrink-0">
-            {resultDays === 0 ? 'RES' : resultDays === 1 ? 'RES 1d' : `RES ${resultDays}d`}
-          </span>
-        )}
-        {stock.fundamental_score != null && stock.fundamental_score > 0 && (
-          <span className={`text-[9px] font-bold flex-shrink-0 ${stock.fundamental_score >= 4 ? 'text-bull' : stock.fundamental_score >= 2 ? 'text-cyan-400' : 'text-[var(--text-muted)]'}`}>F{stock.fundamental_score}</span>
-        )}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="text-body font-medium truncate">{stock.symbol}</span>
+          {resultDays != null && resultDays <= 3 && (
+            <span className="text-label px-1 rounded bg-yellow-400/15 text-yellow-400 font-bold flex-shrink-0">
+              RES{resultDays > 0 ? ` ${resultDays}d` : ''}
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Col 3: Price + change + status */}
-      <div className="text-right pl-3 min-w-[70px]">
-        <div className="font-mono text-[11px] leading-tight">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
-        {stock.change_pct !== null && (
-          <div className={`font-mono text-[10px] leading-tight ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-            {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
-          </div>
-        )}
-        {stock.status && <div className={`text-[9px] font-semibold leading-tight ${statusColor}`}>{stock.status}</div>}
+      <div className="text-right flex-shrink-0">
+        <div className="text-body font-mono">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
+        <div className="flex items-center justify-end gap-1.5">
+          {stock.change_pct !== null && (
+            <span className={`text-label font-mono ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+              {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
+            </span>
+          )}
+          {stock.status && <span className={`text-label font-semibold ${statusColor}`}>{stock.status}</span>}
+        </div>
       </div>
     </div>
   )

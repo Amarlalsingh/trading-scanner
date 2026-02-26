@@ -187,7 +187,16 @@ export default function Market() {
   const nifty = sectors.find(s => s.sector === 'Nifty 50')
   const maxSectorChange = Math.max(...sectors.map(s => Math.abs(s.weekly_changes?.[0] ?? 0)), 0.1)
 
-  if (loading) return <div className="flex items-center justify-center h-[80vh] text-[var(--text-muted)]">Loading...</div>
+  if (loading) return <div className="flex items-center justify-center h-[80vh]">
+    <div className="w-full max-w-xs px-8 space-y-4">
+      <div className="animate-pulse space-y-2">
+        <div className="h-4 w-24 bg-[var(--surface-light)] rounded" />
+        <div className="h-2 w-full bg-[var(--surface-light)] rounded" />
+        <div className="h-2 w-full bg-[var(--surface-light)] rounded" />
+        <div className="h-2 w-3/4 bg-[var(--surface-light)] rounded" />
+      </div>
+    </div>
+  </div>
 
   const regime = breadth ? regimeLabel(breadth, prevBreadth) : null
 
@@ -196,23 +205,23 @@ export default function Market() {
     <div className="space-y-4">
       {/* Hero: Regime + Nifty */}
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-        <div className="flex items-center gap-3 mb-3">
+        <div className="flex items-center gap-3 mb-4">
           {nifty && (
             <div>
-              <span className="text-xs text-[var(--text-muted)]">Nifty 50</span>
+              <span className="text-label uppercase text-[var(--text-muted)]">Nifty 50</span>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-semibold">{nifty.close.toLocaleString('en-IN')}</span>
-                <span className={`font-mono text-xs ${nifty.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>{nifty.daily_change >= 0 ? '+' : ''}{nifty.daily_change}%</span>
+                <span className="font-mono text-title font-semibold">{nifty.close.toLocaleString('en-IN')}</span>
+                <span className={`font-mono text-body ${nifty.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>{nifty.daily_change >= 0 ? '+' : ''}{nifty.daily_change}%</span>
               </div>
             </div>
           )}
           <div className="flex-1" />
           <div className="text-right">
-            <div className="text-[10px] text-[var(--text-muted)]">Market Regime</div>
-            <div className={`text-sm font-bold ${regime.color}`}>{regime.text}</div>
+            <div className="text-label text-[var(--text-muted)]">Market Regime</div>
+            <div className={`text-title font-bold ${regime.color}`}>{regime.text}</div>
           </div>
         </div>
-        <div className="text-xs text-[var(--text-muted)] mb-3">{regime.detail}</div>
+        <div className="text-body text-[var(--text-muted)] mb-3">{regime.detail}</div>
 
         {/* Highs vs Lows */}
         <div className="flex items-center gap-3 mb-3">
@@ -228,8 +237,8 @@ export default function Market() {
             </div>
           </div>
           <div className="text-right min-w-[50px]">
-            <div className="text-[10px] text-[var(--text-muted)]">H/L</div>
-            <div className={`font-mono text-sm font-bold ${(breadth.hl_ratio ?? 0) >= 1 ? 'text-bull' : 'text-bear'}`}>
+            <div className="text-label text-[var(--text-muted)]">H/L</div>
+            <div className={`font-mono text-hero font-bold ${(breadth.hl_ratio ?? 0) >= 1 ? 'text-bull' : 'text-bear'}`}>
               {(breadth.hl_ratio ?? (breadth.new_52w_highs / Math.max(breadth.new_52w_lows, 1))).toFixed(1)}
             </div>
           </div>
@@ -316,10 +325,10 @@ export default function Market() {
               isActive ? 'bg-accent/10 cursor-pointer' : 'hover:bg-[var(--surface-light)] cursor-pointer'
             }`}
               onClick={() => { if (!isNifty50) setRsFilter(isActive ? 'all' : name) }}>
-              <span className={`text-xs flex-1 truncate ${isNifty50 ? 'font-semibold' : ''}`}>{name}</span>
+              <span className={`text-body flex-1 truncate ${isNifty50 ? 'font-semibold' : ''}`}>{name}</span>
               {rsPeriod === '1m' && <MiniWeeklyBars changes={s.weekly_changes || []} />}
               {rsPeriod === '1w' && <MiniWeeklyBars changes={(s as any).daily_changes || []} />}
-              <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
+              <span className={`font-mono text-body w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
             </div>
           )
         })}
@@ -361,8 +370,8 @@ export default function Market() {
               className="block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 hover:border-accent/20 transition card-glow">
               <div className="flex items-center gap-3">
                 <div className="min-w-[70px]">
-                  <div className="text-sm font-medium">{s.symbol}</div>
-                  {s.sector && <div className="text-[9px] text-[var(--text-muted)] truncate max-w-[80px] opacity-50">{s.sector}</div>}
+                  <div className="text-body font-medium">{s.symbol}</div>
+                  {s.sector && <div className="text-label text-[var(--text-muted)] truncate max-w-[80px] opacity-50">{s.sector}</div>}
                 </div>
                 <div className="flex-1" />
                 {hasRS ? (
