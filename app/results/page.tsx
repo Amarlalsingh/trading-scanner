@@ -100,7 +100,8 @@ export default function Results() {
 
       {sorted.length === 0 ? (
         <div className="text-center py-16 text-[var(--text-muted)]">
-          <p className="text-sm mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results'}</p>
+          <p className="text-sm mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results found'}</p>
+          <p className="text-[11px] opacity-60 mb-3">Result dates are fetched from BSE corporate filings each morning</p>
           {filter === 'watchlist' && <button onClick={() => setFilter('all')} className="text-accent text-xs hover:underline">View all →</button>}
         </div>
       ) : (

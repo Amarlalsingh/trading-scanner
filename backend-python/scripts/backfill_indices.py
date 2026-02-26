@@ -33,8 +33,10 @@ YAHOO_INDEX_MAP = {
     'Nifty Infrastructure': '^CNXINFRA',
     'Nifty Financial Services': 'NIFTY_FIN_SERVICE.NS',
     'Nifty Next 50': '^NSMIDCP',
+    'Nifty 500': '^CRSLDX',
     'NIFTY Midcap 100': 'NIFTY_MIDCAP_100.NS',
     'NIFTY Smallcap 100': '^CNXSC',
+    'India VIX': '^INDIAVIX',
 }
 
 

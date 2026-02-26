@@ -581,14 +581,18 @@ function Dashboard() {
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading scanner...</div>
 
   return (
-    <div className="flex h-[calc(100vh-48px)] overflow-hidden relative">
-      {/* Mobile toggle */}
-      <button
-        onClick={() => setPanelOpen(p => !p)}
-        className="md:hidden fixed bottom-4 right-4 z-50 bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
-      >
-        {panelOpen ? '✕' : '☰'}
-      </button>
+    <div className="flex h-[calc(100vh-48px)] md:h-[calc(100vh-48px)] overflow-hidden relative pb-[44px] md:pb-0">
+      {/* Mobile bottom bar */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--bg)] border-t border-[var(--border)] flex">
+        <button onClick={() => setPanelOpen(false)}
+          className={`flex-1 py-2.5 text-[10px] font-medium transition ${!panelOpen ? 'text-accent' : 'text-[var(--text-muted)]'}`}>
+          📊 Chart
+        </button>
+        <button onClick={() => setPanelOpen(true)}
+          className={`flex-1 py-2.5 text-[10px] font-medium transition ${panelOpen ? 'text-accent' : 'text-[var(--text-muted)]'}`}>
+          📋 Stocks
+        </button>
+      </div>
 
       {/* Stock list panel — order-2 puts it on the right on desktop */}
       <div

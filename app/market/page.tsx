@@ -32,12 +32,10 @@ function sectorMomentum(s: Sector): { label: string; color: string } {
   const wc = s.weekly_changes || []
   if (wc.length < 2) return { label: '', color: '' }
   const thisW = wc[0], lastW = wc[1]
-  if (thisW > 0 && thisW > lastW) return { label: '↑ accelerating', color: 'text-bull' }
-  if (thisW > 0 && thisW <= lastW) return { label: '→ steady', color: 'text-bull/60' }
-  if (thisW > 0 && lastW < 0) return { label: '↑ turning up', color: 'text-cyan-400' }
-  if (thisW < 0 && lastW > 0) return { label: '↓ turning down', color: 'text-bear' }
-  if (thisW < 0 && thisW < lastW) return { label: '↓ accelerating', color: 'text-bear' }
-  if (thisW < 0 && thisW >= lastW) return { label: '→ stabilizing', color: 'text-yellow-400' }
+  if (thisW > 0 && thisW > lastW) return { label: '🔥', color: '' }
+  if (thisW > 0 && lastW < 0) return { label: '↗', color: 'text-bull' }
+  if (thisW < 0 && lastW > 0) return { label: '↘', color: 'text-bear' }
+  if (thisW < 0 && thisW < lastW) return { label: '⚠', color: '' }
   return { label: '', color: '' }
 }
 
@@ -243,7 +241,7 @@ export default function Market() {
 
   const sectorPanel = sectors.length > 0 && (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sectors</div>
+      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Nifty Indices</div>
       <div className="space-y-0.5">
         {[...sectors].filter(s => s.sector !== 'Nifty 50').sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
