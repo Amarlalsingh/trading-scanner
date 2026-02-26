@@ -444,8 +444,6 @@ function Dashboard() {
     const fundMap = new Map<string, any>()
     for (const f of fundData) fundMap.set(f.symbol, f)
 
-    const URGENCY: Record<string, number> = { 'BREAKOUT': 4, 'ENTRY': 4, 'NEAR_BREAKOUT': 3, 'NEAR_EMA': 3, 'BREAKOUT_WEAK': 3, 'FORMING': 2, 'SURFING': 2, 'EXIT': 5 }
-
     // Build rows for ALL requested symbols (not just those with signals)
     const allSymbols = new Set([...symbols, ...Array.from(patternMap.keys()), ...Array.from(surferMap.keys())])
     
@@ -724,9 +722,9 @@ function Dashboard() {
                 {selectedStock.surfer_status && <span className={`text-[9px] font-bold ${
                   selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
                   selectedStock.surfer_status === 'EXIT' ? 'text-bear' :
-                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-blue-400' :
+                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-cyan-400' :
                   selectedStock.surfer_status === 'SURFING' ? 'text-blue-400' : 'text-[var(--text-muted)]'
-                }`}>{selectedStock.surfer_status === 'SURFING' ? '↗ Surfing' : selectedStock.surfer_status.replace(/_/g, ' ')}</span>}
+                }`}>{selectedStock.surfer_status === 'SURFING' ? 'Surfing' : selectedStock.surfer_status === 'ENTRY' ? 'EMA Retest' : selectedStock.surfer_status === 'EXIT' ? 'EMA Break' : selectedStock.surfer_status === 'NEAR_EMA' ? 'Near EMA' : selectedStock.surfer_status}</span>}
                 <span className="ml-auto group-open:rotate-180 transition">▾</span>
               </summary>
               <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2 text-[11px]">
