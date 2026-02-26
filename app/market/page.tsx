@@ -274,9 +274,12 @@ export default function Market() {
         {breadthHistory.length >= 5 && (
           <div className="mt-3 pt-3 border-t border-[var(--border)]">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-[var(--text-muted)]">Breadth trend (50d SMA)</span>
+              <span className="text-[10px] text-[var(--text-muted)]">Breadth trend ({rsPeriod.toUpperCase()})</span>
               <div className="flex-1" />
-              <Sparkline data={breadthHistory.map(b => b.above_50_pct)} />
+              <Sparkline data={(() => {
+                const days = rsPeriod === '1w' ? 5 : rsPeriod === '1m' ? 20 : 30
+                return breadthHistory.slice(-days).map(b => b.above_50_pct)
+              })()} />
             </div>
           </div>
         )}
