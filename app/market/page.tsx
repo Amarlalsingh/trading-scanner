@@ -231,6 +231,8 @@ export default function Market() {
 
   // --- Sector Momentum ---
   const getSectorChange = (s: Sector): number => {
+    const c = (s as any).changes as Record<string, number> | undefined
+    if (c?.[rsPeriod] != null) return c[rsPeriod]
     if (rsPeriod === '1w') return s.weekly_changes?.[0] ?? 0
     if (rsPeriod === '1m') return s.weekly_changes?.length >= 4 ? Math.round(s.weekly_changes.reduce((a, b) => a + b, 0) * 10) / 10 : s.weekly_changes?.[0] ?? 0
     return s.daily_change ?? 0

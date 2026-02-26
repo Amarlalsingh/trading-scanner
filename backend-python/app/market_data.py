@@ -73,7 +73,7 @@ def get_delivery_pct(symbol: str, days: int = 5) -> Dict:
 # ── 2. SECTOR STRENGTH ─────────────────────────────────
 
 def get_sector_performance(weeks: int = 4) -> List[Dict]:
-    """Get week-over-week performance for sectoral indices from Supabase indices table."""
+    """Get period-wise performance for sectoral indices from Supabase indices table."""
     from .supabase_client import get_supabase_client
     sb = get_supabase_client()
 
@@ -84,28 +84,33 @@ def get_sector_performance(weeks: int = 4) -> List[Dict]:
         'Nifty Realty',
     ]
 
-    # Need ~weeks*5 trading days of data
-    days_needed = weeks * 5 + 5
+    PERIODS = [(1, '1d'), (5, '1w'), (20, '1m'), (60, '3m'), (120, '6m'), (252, '1y')]
 
     results = []
     for sector in sectors:
         try:
-            r = sb.table('indices').select('date,close').eq('name', sector).order('date', desc=True).limit(days_needed).execute()
+            r = sb.table('indices').select('date,close').eq('name', sector).order('date', desc=True).limit(260).execute()
             if not r.data or len(r.data) < 2:
                 continue
             rows = sorted(r.data, key=lambda x: x['date'])
             current_close = float(rows[-1]['close'])
 
-            # Weekly changes: 1w ago, 2w ago, etc.
+            # Period changes
+            changes = {}
+            for days, label in PERIODS:
+                idx = max(0, len(rows) - 1 - days)
+                old_close = float(rows[idx]['close'])
+                if old_close > 0 and len(rows) > days:
+                    changes[label] = round((current_close - old_close) / old_close * 100, 1)
+
+            # Weekly changes for momentum direction (backward compat)
             weekly_changes = []
             for w in range(1, weeks + 1):
                 idx = max(0, len(rows) - 1 - (w * 5))
                 old_close = float(rows[idx]['close'])
                 if old_close > 0:
-                    pct = (current_close - old_close) / old_close * 100
-                    weekly_changes.append(round(pct, 1))
+                    weekly_changes.append(round((current_close - old_close) / old_close * 100, 1))
 
-            # Daily change
             prev_close = float(rows[-2]['close']) if len(rows) >= 2 else current_close
             daily_change = round((current_close - prev_close) / prev_close * 100, 1) if prev_close > 0 else 0
 
@@ -114,10 +119,9 @@ def get_sector_performance(weeks: int = 4) -> List[Dict]:
                 'close': round(current_close, 1),
                 'daily_change': daily_change,
                 'pe': None,
+                'changes': changes,
                 'weekly_changes': weekly_changes,
                 'avg_weekly': round(sum(weekly_changes) / len(weekly_changes), 1) if weekly_changes else 0,
-                # Acceleration: this week's return minus last week's return
-                # this_week = wc[0], last_week = wc[1] - wc[0], accel = 2*wc[0] - wc[1]
                 'momentum': round(2 * weekly_changes[0] - weekly_changes[1], 1) if len(weekly_changes) >= 2 else 0,
             })
         except Exception:
