@@ -277,7 +277,7 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
         sec = r.get('sector', '')
         if sec:
             by_sector.setdefault(sec, []).append(r)
-    sector_top = {sec: stocks[:10] for sec, stocks in by_sector.items()}
+    sector_top = {sec: stocks[:30] for sec, stocks in by_sector.items()}
 
     return results[:top_n], sector_top
 

@@ -161,9 +161,16 @@ export default function Market() {
 
   const filteredRS = (rsFilter === 'watchlist' ? watchlistRS
     : rsFilter === 'all' ? topRS
-    : (sectorRS[rsFilter] || []).length > 0 ? sectorRS[rsFilter]
     : (() => {
+        // Check sectorRS by exact name first
+        if ((sectorRS[rsFilter] || []).length > 0) return sectorRS[rsFilter]
+        // Check sectorRS by mapped fundamental sector names
         const mapped = INDEX_TO_SECTOR[rsFilter]
+        if (mapped) {
+          const fromSectorRS = mapped.flatMap(m => sectorRS[m] || [])
+          if (fromSectorRS.length > 0) return fromSectorRS
+        }
+        // Fall back to filtering topRS → watchlistRS → allStocks
         const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(rsFilter.toLowerCase())
         const fromTop = topRS.filter(matcher)
         if (fromTop.length > 0) return fromTop
