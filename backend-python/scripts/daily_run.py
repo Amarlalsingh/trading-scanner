@@ -340,10 +340,28 @@ def main():
         today_signals = r.data or []
         actionable = [s for s in today_signals if s.get('drawing', {}).get('status') in
                       ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY')]
-        from app.telegram import send_signal_alerts, send_market_summary, send_result_alerts
+        from app.telegram import send_signal_alerts, send_market_summary, send_result_alerts, send_signal_with_chart
         if actionable:
             send_signal_alerts(actionable)
             logger.info("Telegram: %d signal alerts sent", len(actionable))
+
+            # Send chart images for top 5 breakouts
+            try:
+                from app.chart_image import generate_signal_chart, upload_chart_to_r2
+                top_charts = [s for s in actionable if s.get('drawing', {}).get('status') in ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT')][:5]
+                for sig in top_charts:
+                    sym = sig['symbol']
+                    if sym not in adjusted_data:
+                        continue
+                    df = adjusted_data[sym].copy()
+                    png = generate_signal_chart(sym, sig, df)
+                    if png:
+                        url = upload_chart_to_r2(png, sym, sig.get('pattern', 'signal'))
+                        if url:
+                            send_signal_with_chart(sig, url)
+                            logger.info("Telegram chart sent: %s", sym)
+            except Exception:
+                logger.exception("Telegram chart generation failed")
 
         # Send market summary
         try:

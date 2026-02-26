@@ -202,6 +202,7 @@ function Dashboard() {
   const cdnSignals = useRef<Map<string, any[]>>(new Map())
   const cdnFundamentals = useRef<Map<string, any>>(new Map())
   const cdnResults = useRef<Map<string, { meeting_date: string; days: number }>>(new Map())
+  const cdnPatternStats = useRef<Record<string, { win_rate: number; total: number }>>({})
   const cdnLoaded = useRef(false)
   const cdnLoading = useRef<Promise<void> | null>(null)
 
@@ -210,11 +211,12 @@ function Dashboard() {
     if (cdnLoading.current) return cdnLoading.current
     cdnLoading.current = (async () => {
       try {
-        const [prices, signals, funds, results] = await Promise.all([
+        const [prices, signals, funds, results, trackRecord] = await Promise.all([
           fetchCDN<any[]>('api/prices.json'),
           fetchCDN<any[]>('api/signals.json'),
           fetchCDN<any[]>('api/fundamentals.json'),
           fetchCDN<any[]>('api/results.json').catch(() => []),
+          fetchCDN<any>('api/track_record.json').catch(() => null),
         ])
         for (const p of prices) cdnPrices.current.set(p.symbol, p)
         for (const s of signals) {
@@ -223,6 +225,7 @@ function Dashboard() {
           cdnSignals.current.set(s.symbol, arr)
         }
         for (const f of funds) cdnFundamentals.current.set(f.symbol, f)
+        if (trackRecord?.by_pattern) cdnPatternStats.current = trackRecord.by_pattern
         const now = new Date(); now.setHours(0,0,0,0)
         for (const r of results) {
           try {
@@ -782,6 +785,13 @@ function Dashboard() {
                           sig.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'
                         }`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                         <span className="text-body text-[var(--text-muted)]">{sig.pattern}</span>
+                        {(() => {
+                          const norm = sig.pattern.endsWith(' (W)') ? sig.pattern.slice(0, -4) : sig.pattern
+                          const ps = cdnPatternStats.current[norm]
+                          return ps && ps.total >= 5 ? (
+                            <span className={`text-label font-mono ${ps.win_rate >= 50 ? 'text-bull/70' : 'text-bear/70'}`}>{ps.win_rate}%</span>
+                          ) : null
+                        })()}
                         {sig.drawing?.status && (
                           <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
                             sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :

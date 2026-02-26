@@ -35,6 +35,23 @@ def _send(text: str, parse_mode: str = "Markdown") -> bool:
         return False
 
 
+def _send_photo(photo_url: str, caption: str = "") -> bool:
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHANNEL_ID")
+    if not token or not chat_id:
+        return False
+    try:
+        r = httpx.post(
+            API.format(token=token, method="sendPhoto"),
+            json={"chat_id": chat_id, "photo": photo_url, "caption": caption[:1024], "parse_mode": "Markdown"},
+            timeout=15,
+        )
+        return r.status_code == 200 and r.json().get("ok", False)
+    except Exception as e:
+        logger.error("Telegram photo failed: %s", e)
+        return False
+
+
 def send_signal_alerts(signals: List[Dict]) -> bool:
     """Post actionable signals (BREAKOUT/RETEST/BREAKDOWN) to channel."""
     if not signals:
@@ -99,3 +116,17 @@ def send_result_alerts(results: List[Dict]) -> bool:
     for r in results[:15]:
         lines.append(f"  `{r['symbol']}` — {r.get('meeting_date', '?')}")
     return _send("\n".join(lines))
+
+
+def send_signal_with_chart(signal: Dict, chart_url: str) -> bool:
+    """Send a single signal alert with chart image."""
+    sig_type = signal.get('signal_type', '')
+    emoji = "🟢" if sig_type == 'BUY' else "🔴"
+    conf = f" | {signal['confidence']:.0%}" if signal.get('confidence') else ''
+    rr = f" | R:R {signal['risk_reward']}" if signal.get('risk_reward') else ''
+    caption = (
+        f"{emoji} *{signal['symbol']}* — {signal['pattern']}\n"
+        f"Entry ₹{signal.get('buy_price', '-')} → Target ₹{signal.get('target_price', '-')} | SL ₹{signal.get('stop_loss', '-')}"
+        f"{rr}{conf}"
+    )
+    return _send_photo(chart_url, caption)
