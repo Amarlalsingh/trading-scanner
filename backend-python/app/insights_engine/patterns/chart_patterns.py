@@ -508,7 +508,7 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
         if pole_start < 0: continue
         pole = seg.iloc[pole_start:pole_start + pole_len]
         pole_gain = (pole['close'].iloc[-1] - pole['close'].iloc[0]) / pole['close'].iloc[0]
-        if pole_gain < 0.08: continue
+        if pole_gain < 0.12: continue
 
         flag = seg.iloc[pole_start + pole_len:]
         if len(flag) < 5: continue
@@ -524,6 +524,9 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
 
         flag_drift = (flag['close'].iloc[-1] - flag['close'].iloc[0]) / flag['close'].iloc[0]
         if flag_drift > 0.02: continue
+        
+        # Flag must slope DOWN (not flat consolidation) — require at least -1% drift
+        if flag_drift > -0.01: continue
 
         current = seg['close'].iloc[-1]
         breakout_level = pole['close'].iloc[-1]  # Top of pole
@@ -571,7 +574,7 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
         if pole_start < 0: continue
         pole = seg.iloc[pole_start:pole_start + pole_len]
         pole_drop = (pole['close'].iloc[0] - pole['close'].iloc[-1]) / pole['close'].iloc[0]
-        if pole_drop < 0.08: continue
+        if pole_drop < 0.12: continue
 
         flag = seg.iloc[pole_start + pole_len:]
         if len(flag) < 5: continue
@@ -585,6 +588,9 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
 
         flag_drift = (flag['close'].iloc[-1] - flag['close'].iloc[0]) / flag['close'].iloc[0]
         if flag_drift < -0.02: continue
+        
+        # Flag must slope UP (not flat consolidation) — require at least +1% drift
+        if flag_drift < 0.01: continue
 
         current = seg['close'].iloc[-1]
         breakdown_level = pole['close'].iloc[-1]  # Bottom of pole
@@ -693,13 +699,16 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         if handle_len > cup_len // 2: continue
         
         # CRITICAL: Handle must actually exist and be forming
-        # Reject if handle hasn't started forming (price still at rim level)
         handle_high = float(handle['high'].max())
         handle_low = float(handle['low'].min())
         handle_depth = handle_high - handle_low
         
-        # Handle must have pulled back at least 3% from rim
-        if handle_low > right_rim * 0.97: continue
+        # Handle must have pulled back at least 5% from rim (3% was too loose)
+        if handle_low > right_rim * 0.95: continue
+        
+        # Handle must drift DOWN or sideways — reject upward-drifting handles
+        handle_drift = (float(handle['close'].iloc[-1]) - float(handle['close'].iloc[0])) / float(handle['close'].iloc[0])
+        if handle_drift > 0.03: continue  # handle drifting up = not a handle
         
         # Handle range check
         handle_range = float(handle['close'].quantile(0.95) - handle['close'].quantile(0.05))
@@ -707,6 +716,10 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         
         # Reject if handle is too large (larger than cup)
         if handle_depth > depth * 0.5: continue
+        
+        # Handle must have at least 3 bars below the right rim (actual pullback, not just noise)
+        bars_below_rim = sum(1 for c in handle['close'] if c < right_rim * 0.98)
+        if bars_below_rim < 3: continue
 
         breakout = max(left_rim, right_rim)
         if current > breakout * 1.10: continue

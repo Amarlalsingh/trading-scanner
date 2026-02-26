@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { fetchCDN } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
+import FadeIn from '../components/FadeIn'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: Record<string, number>; sector?: string; mcap?: number }
@@ -202,6 +203,7 @@ export default function Market() {
 
   // --- Market Regime ---
   const regimePanel = breadth && regime && (
+    <FadeIn>
     <div className="space-y-4">
       {/* Hero: Regime + Nifty */}
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -211,7 +213,7 @@ export default function Market() {
               <span className="text-label uppercase text-[var(--text-muted)]">Nifty 50</span>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-title font-semibold">{nifty.close.toLocaleString('en-IN')}</span>
-                <span className={`font-mono text-body ${nifty.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>{nifty.daily_change >= 0 ? '+' : ''}{nifty.daily_change}%</span>
+                <span className={`font-mono text-body ${nifty.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>{nifty.daily_change >= 0 ? '+' : ''}{nifty.daily_change.toFixed(2)}%</span>
               </div>
             </div>
           )}
@@ -234,12 +236,6 @@ export default function Market() {
             </div>
             <div className="h-2 bg-bear/20 rounded-full overflow-hidden flex">
               <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.new_52w_highs / Math.max(breadth.new_52w_highs + breadth.new_52w_lows, 1) * 100}%` }} />
-            </div>
-          </div>
-          <div className="text-right min-w-[50px]">
-            <div className="text-label text-[var(--text-muted)]">H/L</div>
-            <div className={`font-mono text-hero font-bold ${(breadth.hl_ratio ?? 0) >= 1 ? 'text-bull' : 'text-bear'}`}>
-              {(breadth.hl_ratio ?? (breadth.new_52w_highs / Math.max(breadth.new_52w_lows, 1))).toFixed(1)}
             </div>
           </div>
         </div>
@@ -283,12 +279,9 @@ export default function Market() {
         {breadthHistory.length >= 5 && (
           <div className="mt-3 pt-3 border-t border-[var(--border)]">
             <div className="flex items-center gap-2">
-              <span className="text-label text-[var(--text-muted)]">Breadth trend ({rsPeriod.toUpperCase()})</span>
+              <span className="text-label text-[var(--text-muted)]">Breadth trend (30d)</span>
               <div className="flex-1" />
-              <Sparkline data={(() => {
-                const days = rsPeriod === '1w' ? 5 : rsPeriod === '1m' ? 20 : 30
-                return breadthHistory.slice(-days).map(b => b.above_50_pct)
-              })()} />
+              <Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} />
             </div>
           </div>
         )}
@@ -296,6 +289,7 @@ export default function Market() {
 
       {lastUpdated && <div className="text-label text-[var(--text-muted)] opacity-40">Updated {lastUpdated}</div>}
     </div>
+    </FadeIn>
   )
 
   // --- Sector Momentum ---
@@ -324,7 +318,7 @@ export default function Market() {
               isNifty50 ? 'border-b border-[var(--border)] mb-1 pb-2' :
               isActive ? 'bg-accent/10 cursor-pointer' : 'hover:bg-[var(--surface-light)] cursor-pointer'
             }`}
-              onClick={() => { if (!isNifty50) setRsFilter(isActive ? 'all' : name) }}>
+              onClick={() => { if (!isNifty50) setRsFilter(isActive ? 'watchlist' : name) }}>
               <span className={`text-body flex-1 truncate ${isNifty50 ? 'font-semibold' : ''}`}>{name}</span>
               {rsPeriod === '1m' && <MiniWeeklyBars changes={s.weekly_changes || []} />}
               {rsPeriod === '1w' && <MiniWeeklyBars changes={(s as any).daily_changes || []} />}
@@ -366,7 +360,8 @@ export default function Market() {
             const hasRS = s.rs !== 0 || (s.rs_periods && Object.values(s.rs_periods).some(v => v !== 0))
             const chg1d = s.changes['1d'] ?? (s.price && s.stock_change ? s.stock_change : null)
             return (
-            <Link key={i} href={`/?symbol=${s.symbol}`}
+            <FadeIn key={i} delay={Math.min(i * 30, 300)}>
+            <Link href={`/?symbol=${s.symbol}`}
               className="block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 hover:border-accent/20 transition card-glow">
               <div className="flex items-center gap-3">
                 <div className="min-w-[70px]">
@@ -398,6 +393,7 @@ export default function Market() {
                 )}
               </div>
             </Link>
+            </FadeIn>
           )})}
         </div>
       )}

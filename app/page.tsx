@@ -9,6 +9,7 @@ import { usePrefs } from './lib/prefs'
 import StockChart from './components/StockChart'
 import { StarIcon } from '@heroicons/react/24/solid'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
+import AnimatedNumber from './components/AnimatedNumber'
 
 interface StockRow {
   symbol: string
@@ -449,16 +450,11 @@ function Dashboard() {
     
     // Map backend statuses to unified action-based statuses
     const mapToActionStatus = (patStatus: string | null, surfStatus: string | null, signalType: string | null): string | null => {
-      // BREAKDOWN: All SELL signals (bearish pattern confirmed, broke below support)
       if (signalType === 'SELL') return 'BREAKDOWN'
-      // BREAKOUT: Price broke above pattern resistance
       if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT') return 'BREAKOUT'
-      // RETEST: Bouncing off EMA support (surfer entry)
       if (surfStatus === 'ENTRY') return 'RETEST'
-      // APPROACHING: Nearing a key level
-      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'APPROACHING'
-      // FORMING: Pattern still developing
-      if (surfStatus === 'SURFING' || patStatus === 'FORMING') return 'FORMING'
+      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'NEAR BREAKOUT'
+      if (surfStatus === 'SURFING' || patStatus === 'FORMING') return 'SETTING UP'
       return null
     }
     
@@ -472,7 +468,7 @@ function Dashboard() {
       const signalType = primary?.signal_type ?? null
       const actionStatus = mapToActionStatus(patStatus, surfStatus, signalType)
       
-      const URGENCY: Record<string, number> = { 'BREAKOUT': 5, 'RETEST': 5, 'BREAKDOWN': 4, 'APPROACHING': 3, 'FORMING': 2 }
+      const URGENCY: Record<string, number> = { 'BREAKOUT': 5, 'RETEST': 5, 'BREAKDOWN': 4, 'NEAR BREAKOUT': 3, 'SETTING UP': 2 }
       const urgency = URGENCY[actionStatus || ''] || 0
       const confluence = (pat && surf) ? 2 : 0
       
@@ -532,14 +528,14 @@ function Dashboard() {
       return mcapOk && peOk
     })
 
-  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'RETEST': 5, 'BREAKDOWN': 4, 'APPROACHING': 3, 'FORMING': 2 }
+  const STATUS_RANK: Record<string, number> = { 'BREAKOUT': 6, 'RETEST': 5, 'BREAKDOWN': 4, 'NEAR BREAKOUT': 3, 'SETTING UP': 2 }
 
   const getSection = (s: StockRow) => {
     if (s.status === 'BREAKOUT') return 'BREAKOUT'
     if (s.status === 'RETEST') return 'RETEST'
     if (s.status === 'BREAKDOWN') return 'BREAKDOWN'
-    if (s.status === 'APPROACHING') return 'APPROACHING'
-    if (s.status === 'FORMING') return 'FORMING'
+    if (s.status === 'NEAR BREAKOUT') return 'NEAR BREAKOUT'
+    if (s.status === 'SETTING UP') return 'SETTING UP'
     return 'OTHER'
   }
 
@@ -702,11 +698,12 @@ function Dashboard() {
                 {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
               </button>
               <span className="font-semibold text-body">{selectedStock.symbol}</span>
-              {selectedStock.price && <span className="font-mono text-body">₹{selectedStock.price.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>}
+              {selectedStock.price && <AnimatedNumber value={selectedStock.price} className="font-mono text-body"
+                format={n => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 1 })}`} />}
               {selectedStock.change_pct !== null && (
-                <span className={`font-mono text-body ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-                  {selectedStock.change_pct >= 0 ? '+' : ''}{selectedStock.change_pct.toFixed(2)}%
-                </span>
+                <AnimatedNumber value={selectedStock.change_pct}
+                  className={`font-mono text-body ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}
+                  format={n => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`} />
               )}
               {selectedStock.signal && (
                 <span className={`ml-auto px-1.5 py-0.5 rounded text-label font-bold ${
@@ -725,7 +722,7 @@ function Dashboard() {
                 <span>Details</span>
                 {selectedStock.status && <span className={`text-label font-bold ${
                   selectedStock.status === 'BREAKOUT' || selectedStock.status === 'RETEST' ? 'text-bull' :
-                  selectedStock.status === 'APPROACHING' ? 'text-[var(--text-muted)]' :
+                  selectedStock.status === 'NEAR BREAKOUT' ? 'text-[var(--text-muted)]' :
                   selectedStock.status === 'BREAKDOWN' ? 'text-bear' :
                   'text-[var(--text-muted)]'
                 }`}>{selectedStock.status}</span>}
@@ -870,14 +867,27 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
   watched: boolean; onToggleWatch: (s: string) => void
   resultDays?: number
 }) {
+  const prevPrice = useRef(stock.price)
+  const [tick, setTick] = useState<string>('')
+
+  useEffect(() => {
+    if (prevPrice.current != null && stock.price != null && stock.price !== prevPrice.current) {
+      setTick(stock.price > prevPrice.current ? 'tick-up' : 'tick-down')
+      const t = setTimeout(() => setTick(''), 800)
+      prevPrice.current = stock.price
+      return () => clearTimeout(t)
+    }
+    prevPrice.current = stock.price
+  }, [stock.price])
+
   const BORDER_COLOR: Record<string, string> = {
     'BREAKOUT': 'border-bull', 'RETEST': 'border-bull',
-    'APPROACHING': 'border-[var(--text-muted)]', 'FORMING': 'border-[var(--text-muted)]',
+    'NEAR BREAKOUT': 'border-[var(--text-muted)]', 'SETTING UP': 'border-[var(--text-muted)]',
     'BREAKDOWN': 'border-bear',
   }
   const STATUS_COLOR: Record<string, string> = {
     'BREAKOUT': 'text-bull', 'RETEST': 'text-bull',
-    'APPROACHING': 'text-[var(--text-muted)]', 'FORMING': 'text-[var(--text-muted)]',
+    'NEAR BREAKOUT': 'text-[var(--text-muted)]', 'SETTING UP': 'text-[var(--text-muted)]',
     'BREAKDOWN': 'text-bear',
   }
   const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
@@ -885,7 +895,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
 
   return (
     <div data-symbol={stock.symbol} onClick={() => onSelect(stock.symbol)}
-      className={`flex items-center gap-2 px-3 py-2.5 md:py-2 cursor-pointer border-l-2 transition ${
+      className={`flex items-center gap-2 px-3 py-2.5 md:py-2 cursor-pointer border-l-2 transition ${tick} ${
         selected ? `bg-[var(--surface-light)] ${borderColor}` : `${borderColor} hover:bg-[var(--surface-light)]/50`
       }`}>
       <button onClick={e => { e.stopPropagation(); onToggleWatch(stock.symbol) }}
@@ -905,12 +915,12 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
       </div>
 
       <div className="text-right flex-shrink-0">
-        <div className="text-body font-mono">{stock.price ? `₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}</div>
+        <AnimatedNumber value={stock.price} className="text-body font-mono"
+          format={n => `₹${Math.round(n).toLocaleString('en-IN')}`} />
         <div className="flex items-center justify-end gap-1.5">
           {stock.change_pct !== null && (
-            <span className={`text-label font-mono ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-              {stock.change_pct >= 0 ? '+' : ''}{stock.change_pct.toFixed(1)}%
-            </span>
+            <AnimatedNumber value={stock.change_pct} className={`text-label font-mono ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}
+              format={n => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`} />
           )}
           {stock.status && <span className={`text-label font-semibold ${statusColor}`}>{stock.status}</span>}
         </div>

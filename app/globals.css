@@ -36,3 +36,15 @@ body {
 
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Tick flash: brief bg highlight on price change */
+@keyframes tick-up {
+  0% { background-color: rgba(34, 197, 94, 0.25); }
+  100% { background-color: transparent; }
+}
+@keyframes tick-down {
+  0% { background-color: rgba(239, 68, 68, 0.25); }
+  100% { background-color: transparent; }
+}
+.tick-up { animation: tick-up 0.8s ease-out; }
+.tick-down { animation: tick-down 0.8s ease-out; }
