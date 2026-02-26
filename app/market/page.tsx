@@ -169,7 +169,7 @@ export default function Market() {
         if (fromTop.length > 0) return fromTop
         const fromWl = watchlistRS.filter(matcher)
         if (fromWl.length > 0) return fromWl
-        return allStocks.filter(matcher)
+        return allStocks.filter(matcher).sort((a, b) => Math.abs(b.stock_change) - Math.abs(a.stock_change))
       })()
   ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 50)
   filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
@@ -342,7 +342,10 @@ export default function Market() {
         </div>
       ) : (
         <div className="space-y-1">
-          {filteredRS.map((s, i) => (
+          {filteredRS.map((s, i) => {
+            const hasRS = s.rs !== 0 || (s.rs_periods && Object.values(s.rs_periods).some(v => v !== 0))
+            const chg1d = s.changes['1d'] ?? (s.price && s.stock_change ? s.stock_change : null)
+            return (
             <Link key={i} href={`/?symbol=${s.symbol}`}
               className="block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 hover:border-accent/20 transition card-glow">
               <div className="flex items-center gap-3">
@@ -350,28 +353,32 @@ export default function Market() {
                   <div className="text-sm font-medium">{s.symbol}</div>
                   {s.sector && <div className="text-[9px] text-[var(--text-muted)] truncate max-w-[80px] opacity-50">{s.sector}</div>}
                 </div>
-                <div className="flex-1">
-                  <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${getRS(s) >= 0 ? 'bg-bull/30' : 'bg-bear/30'}`}
-                      style={{ width: `${Math.min(Math.abs(getRS(s)) / maxRS * 100, 100)}%` }} />
-                  </div>
-                </div>
-                {(['1w', '1m', '3m'] as const).map(period => {
-                  const pct = s.changes[period]
-                  return pct != null ? (
-                    <div key={period} className="text-right w-[38px]">
-                      <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
-                      <div className={`text-[10px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
+                <div className="flex-1" />
+                {hasRS ? (
+                  <>
+                    {(['1w', '1m', '3m'] as const).map(period => {
+                      const pct = s.changes[period]
+                      return pct != null ? (
+                        <div key={period} className="text-right w-[38px]">
+                          <div className="text-[8px] text-[var(--text-muted)] uppercase">{period}</div>
+                          <div className={`text-[10px] font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
+                        </div>
+                      ) : null
+                    })}
+                    <div className="text-right w-[40px]">
+                      <div className="text-[8px] text-[var(--text-muted)]">RS</div>
+                      <div className={`text-sm font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
                     </div>
-                  ) : null
-                })}
-                <div className="text-right w-[40px]">
-                  <div className="text-[8px] text-[var(--text-muted)]">RS</div>
-                  <div className={`text-sm font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
-                </div>
+                  </>
+                ) : (
+                  <>
+                    {s.price > 0 && <span className="font-mono text-[11px]">₹{s.price.toLocaleString('en-IN')}</span>}
+                    {chg1d != null && <span className={`font-mono text-[11px] ${chg1d >= 0 ? 'text-bull' : 'text-bear'}`}>{chg1d >= 0 ? '+' : ''}{chg1d}%</span>}
+                  </>
+                )}
               </div>
             </Link>
-          ))}
+          )})}
         </div>
       )}
     </div>
