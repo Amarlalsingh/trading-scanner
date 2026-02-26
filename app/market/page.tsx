@@ -117,10 +117,28 @@ export default function Market() {
 
   const minMcapRaw = prefs.minMcap * 10_000_000
   const mcapFilter = (s: StockRS) => !prefs.minMcap || !s.mcap || s.mcap >= minMcapRaw
+  // Map Nifty index short names to fundamental sector names
+  const INDEX_TO_SECTOR: Record<string, string[]> = {
+    'Bank': ['Financial Services'],
+    'Financial Services': ['Financial Services'],
+    'IT': ['Information Technology'],
+    'Pharma': ['Healthcare'],
+    'Metal': ['Metals & Mining'],
+    'Auto': ['Automobile and Auto Components'],
+    'Energy': ['Oil Gas & Consumable Fuels', 'Power'],
+    'Infrastructure': ['Construction', 'Construction Materials', 'Capital Goods'],
+    'FMCG': ['Fast Moving Consumer Goods'],
+    'Realty': ['Realty'],
+  }
+
   const filteredRS = (rsFilter === 'watchlist' ? watchlistRS
     : rsFilter === 'all' ? topRS
     : (sectorRS[rsFilter] || []).length > 0 ? sectorRS[rsFilter]
-    : topRS.filter(s => s.sector?.toLowerCase().includes(rsFilter.toLowerCase()))
+    : topRS.filter(s => {
+        const mapped = INDEX_TO_SECTOR[rsFilter]
+        if (mapped) return mapped.some(m => s.sector === m)
+        return s.sector?.toLowerCase().includes(rsFilter.toLowerCase())
+      })
   ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 30)
   filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
   const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs
