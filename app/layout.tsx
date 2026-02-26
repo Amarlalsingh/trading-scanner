@@ -12,6 +12,12 @@ const inter = Inter({ subsets: ['latin'] })
 export const metadata: Metadata = {
   title: 'Scanr — NSE Stock Scanner',
   description: 'Pattern detection, momentum analysis & market insights for NSE stocks. Not investment advice.',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f9fafb' },
+    { media: '(prefers-color-scheme: dark)', color: '#0e1117' },
+  ],
+  viewport: { width: 'device-width', initialScale: 1, maximumScale: 1, userScalable: false },
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Scanr' },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
