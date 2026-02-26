@@ -315,6 +315,7 @@ export default function Market() {
               onClick={() => { if (!isNifty50) setRsFilter(isActive ? 'all' : name) }}>
               <span className={`text-xs flex-1 truncate ${isNifty50 ? 'font-semibold' : ''}`}>{name}</span>
               {rsPeriod === '1m' && <MiniWeeklyBars changes={s.weekly_changes || []} />}
+              {rsPeriod === '1w' && <MiniWeeklyBars changes={(s as any).daily_changes || []} />}
               <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
             </div>
           )

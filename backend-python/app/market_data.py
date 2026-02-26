@@ -114,10 +114,20 @@ def get_sector_performance(weeks: int = 4) -> List[Dict]:
             prev_close = float(rows[-2]['close']) if len(rows) >= 2 else current_close
             daily_change = round((current_close - prev_close) / prev_close * 100, 1) if prev_close > 0 else 0
 
+            # Last 5 daily changes for bar chart
+            daily_changes = []
+            for d in range(1, min(6, len(rows))):
+                c = float(rows[-d]['close'])
+                p = float(rows[-d-1]['close']) if d + 1 <= len(rows) else c
+                if p > 0:
+                    daily_changes.append(round((c - p) / p * 100, 1))
+            daily_changes.reverse()  # oldest to newest
+
             results.append({
                 'sector': sector,
                 'close': round(current_close, 1),
                 'daily_change': daily_change,
+                'daily_changes': daily_changes,
                 'pe': None,
                 'changes': changes,
                 'weekly_changes': weekly_changes,
