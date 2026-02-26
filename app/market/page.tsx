@@ -28,15 +28,13 @@ function regimeLabel(b: Breadth, prevB?: Breadth): { text: string; color: string
   return { text: 'WEAK', color: 'text-bear', detail: 'Breakdowns outnumber breakouts — caution' }
 }
 
-function sectorMomentum(s: Sector): { label: string; color: string } {
+function sectorMomentum(s: Sector): string | null {
   const wc = s.weekly_changes || []
-  if (wc.length < 2) return { label: '', color: '' }
+  if (wc.length < 2) return null
   const thisW = wc[0], lastW = wc[1]
-  if (thisW > 0 && thisW > lastW) return { label: '🔥', color: '' }
-  if (thisW > 0 && lastW < 0) return { label: '↗', color: 'text-bull' }
-  if (thisW < 0 && lastW > 0) return { label: '↘', color: 'text-bear' }
-  if (thisW < 0 && thisW < lastW) return { label: '⚠', color: '' }
-  return { label: '', color: '' }
+  const diff = Math.round((thisW - lastW) * 10) / 10
+  if (Math.abs(diff) < 0.5) return null  // negligible change
+  return `${diff > 0 ? '+' : ''}${diff}`
 }
 
 function Sparkline({ data, width = 120, height = 28 }: { data: number[]; width?: number; height?: number }) {
@@ -272,8 +270,8 @@ export default function Market() {
             }`}
               onClick={() => setRsFilter(isActive ? 'all' : name)}>
               <span className="text-xs flex-1 truncate">{name}</span>
-              {mom.label && <span className={`text-[9px] ${mom.color}`}>{mom.label}</span>}
               <span className={`font-mono text-[11px] w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
+              {mom && <span className={`font-mono text-[9px] w-[32px] text-right tabular-nums ${parseFloat(mom) > 0 ? 'text-bull/40' : 'text-bear/40'}`}>{mom}</span>}
             </div>
           )
         })}
