@@ -300,7 +300,7 @@ export default function Market() {
 
   const sectorPanel = sectors.length > 0 && (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Nifty Indices</div>
+      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sectors</div>
       <div className="space-y-0.5">
         {[...sectors].sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
           const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
