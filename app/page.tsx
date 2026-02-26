@@ -716,11 +716,11 @@ function Dashboard() {
               <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
                 <span>Details</span>
                 {selectedStock.status && <span className={`text-[9px] font-bold ${
-                  selectedStock.status === 'BREAKOUT' ? 'text-bull' :
-                  selectedStock.status === 'NEAR_BREAKOUT' ? 'text-cyan-400' :
-                  selectedStock.status === 'BREAKOUT_WEAK' ? 'text-teal-400' :
+                  selectedStock.status === 'BREAKOUT' || selectedStock.status === 'RETEST' ? 'text-bull' :
+                  selectedStock.status === 'APPROACHING' ? 'text-cyan-400' :
+                  selectedStock.status === 'BREAKDOWN' ? 'text-bear' :
                   'text-[var(--text-muted)]'
-                }`}>{selectedStock.status.replace(/_/g, ' ')}</span>}
+                }`}>{selectedStock.status}</span>}
                 {selectedStock.surfer_status && <span className={`text-[9px] font-bold ${
                   selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
                   selectedStock.surfer_status === 'EXIT' ? 'text-bear' :
