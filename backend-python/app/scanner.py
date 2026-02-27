@@ -299,15 +299,19 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         # Only store actionable surfers (ENTRY, NEAR_EMA, EXIT)
         if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
             mbp = s.get('median_bounce_pct', 10.0)
-            sl_pct = 0.01  # 1% below EMA — standard for EMA surfer (close below EMA = stop out)
+            # SL: tighter of 1% below EMA or 3% below entry
+            sl_ema = round(s['ema_value'] * 0.99, 2)
+            sl_entry = round(s['price'] * 0.97, 2)
+            sl_price = max(sl_ema, sl_entry)  # pick the tighter (higher) SL
+            risk_from_entry = (s['price'] - sl_price) / s['price']
             target_pct = mbp / 100
             patterns.append({
                 'pattern': f"Surfer {s['ema']}",
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
                 'buy_price': s['price'],
-                'stop_loss': round(s['ema_value'] * (1 - sl_pct), 2),
+                'stop_loss': sl_price,
                 'target_price': round(s['price'] * (1 + target_pct), 2),
-                'risk_reward': round(target_pct / sl_pct, 1) if s['status'] != 'EXIT' else 0,
+                'risk_reward': round(target_pct / risk_from_entry, 1) if risk_from_entry > 0 and s['status'] != 'EXIT' else 0,
                 'extra': {
                     'status': s['status'],
                     'ema_period': s['ema_period'],
@@ -381,7 +385,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
 
         # Also queue to signal_history only if actionable (confirmed breakout/entry)
         status = pat.get('extra', {}).get('status', '')
-        ACTIONABLE = ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN', 'NEAR_RESISTANCE')
+        ACTIONABLE = ('BREAKOUT', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN')
         if status in ACTIONABLE:
             _signal_history_batch.append({
                 'symbol': signal['symbol'], 'pattern': signal['pattern'],
@@ -448,15 +452,18 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
     for s in detect_surfers(df, symbol):
         if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
             mbp = s.get('median_bounce_pct', 10.0)
-            sl_pct = 0.01
+            sl_ema = round(s['ema_value'] * 0.99, 2)
+            sl_entry = round(s['price'] * 0.97, 2)
+            sl_price = max(sl_ema, sl_entry)
+            risk_from_entry = (s['price'] - sl_price) / s['price']
             target_pct = mbp / 100
             patterns.append({
                 'pattern': f"Surfer {s['ema']}",
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
                 'buy_price': s['price'],
-                'stop_loss': round(s['ema_value'] * (1 - sl_pct), 2),
+                'stop_loss': sl_price,
                 'target_price': round(s['price'] * (1 + target_pct), 2),
-                'risk_reward': round(target_pct / sl_pct, 1) if s['status'] != 'EXIT' else 0,
+                'risk_reward': round(target_pct / risk_from_entry, 1) if risk_from_entry > 0 and s['status'] != 'EXIT' else 0,
                 'extra': {
                     'status': s['status'], 'ema_period': s['ema_period'],
                     'ema_value': s['ema_value'], 'bounces': s['bounces'],
@@ -509,4 +516,4 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
 
     return {'symbol': symbol, 'signals': signals, 'sr': sr,
             'actionable_signals': [s for s in signals if s.get('drawing', {}).get('status') in
-                                   ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN')]}
+                                   ('BREAKOUT', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN')]}
