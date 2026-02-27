@@ -595,9 +595,14 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
         current = seg['close'].iloc[-1]
         breakdown_level = pole['close'].iloc[-1]  # Bottom of pole
         
-        # Status logic
+        # Status logic — require volume confirmation for breakdown
         if current < breakdown_level * 0.98:
-            status = 'BREAKDOWN'
+            breakdown_vol = float(seg['volume'].iloc[-3:].mean())
+            avg_vol = float(seg['volume'].iloc[-25:-3].mean()) if len(seg) > 28 else breakdown_vol
+            if avg_vol > 0 and breakdown_vol / avg_vol >= 1.3:
+                status = 'BREAKDOWN'
+            else:
+                status = 'NEAR_BREAKDOWN'
         elif current < breakdown_level * 1.02:
             status = 'NEAR_BREAKDOWN'
         else:
