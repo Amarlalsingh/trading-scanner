@@ -167,15 +167,16 @@ export default function Landing() {
       </section>
 
       {/* ── WHAT WE DETECT ── */}
-      <section className="px-4 py-12 border-t border-[var(--border)] bg-[var(--surface)]/40">
-        <div className="max-w-4xl mx-auto md:flex gap-12 items-start">
+      <section className="px-4 py-16 border-t border-[var(--border)] bg-[var(--surface)]/50">
+        <div className="max-w-4xl mx-auto md:flex gap-16 items-start">
           <FadeIn>
-            <div className="md:w-56 flex-shrink-0 mb-6 md:mb-0">
-              <h2 className="text-xl font-bold mb-2">What we detect</h2>
+            <div className="md:w-52 flex-shrink-0 mb-8 md:mb-0">
+              <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Patterns</div>
+              <h2 className="text-2xl font-bold mb-3">What we detect</h2>
               <p className="text-sm text-[var(--text-muted)] leading-relaxed">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, SL, and target.</p>
             </div>
           </FadeIn>
-          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-0">
             {[
               { name: '52W Breakout', desc: 'Breaking above yearly highs on volume' },
               { name: 'Bear Flag', desc: 'Strong drop + tight upward consolidation' },
@@ -184,8 +185,8 @@ export default function Landing() {
               { name: 'H&S / Double Top', desc: 'Reversal patterns with neckline levels' },
             ].map((p, i) => (
               <FadeIn key={i} delay={i * 40}>
-                <div className="flex items-start gap-3 py-2 border-b border-[var(--border)]/50 last:border-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent mt-1.5 flex-shrink-0" />
+                <div className="flex items-start gap-3 py-3 border-b border-[var(--border)]/40 last:border-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent mt-2 flex-shrink-0" />
                   <div>
                     <div className="text-sm font-semibold">{p.name}</div>
                     <div className="text-label text-[var(--text-muted)]">{p.desc}</div>
@@ -195,12 +196,12 @@ export default function Landing() {
             ))}
           </div>
           <FadeIn delay={150}>
-            <div className="hidden md:block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 w-[200px] flex-shrink-0">
-              <div className="text-label text-[var(--text-muted)] mb-3 font-medium">Sample signal</div>
+            <div className="hidden md:block border border-[var(--border)] rounded-xl bg-[var(--bg)] p-4 w-[190px] flex-shrink-0">
+              <div className="text-label text-[var(--text-muted)] mb-3">Sample signal</div>
               <div className="space-y-2 text-label">
                 <div className="font-bold text-sm">AJANTPHARM</div>
-                <div className="text-[var(--text-muted)]">52W Breakout</div>
-                <div className="pt-1 border-t border-[var(--border)] space-y-1">
+                <div className="text-[var(--text-muted)] text-xs">52W Breakout</div>
+                <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
                   <div className="flex justify-between"><span className="text-[var(--text-muted)]">Entry</span><span className="font-mono">₹2,978</span></div>
                   <div className="flex justify-between"><span className="text-[var(--text-muted)]">Target</span><span className="font-mono text-bull">₹3,315</span></div>
                   <div className="flex justify-between"><span className="text-[var(--text-muted)]">SL</span><span className="font-mono text-bear">₹2,740</span></div>
@@ -213,87 +214,84 @@ export default function Landing() {
       </section>
 
       {/* ── UNIQUE: EARNINGS INTELLIGENCE ── */}
-      <section className="px-4 py-12 border-t border-[var(--border)]">
-        <div className="max-w-4xl mx-auto">
-          <div className="rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/[0.04] to-transparent p-6 md:p-8 md:flex items-center gap-8">
-            <div className="flex-1 mb-6 md:mb-0">
-              <FadeIn>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent/10 text-accent text-label font-bold mb-3">✨ Only on ScanBreakout</span>
-                <h3 className="text-lg md:text-xl font-bold mb-3">Earnings Intelligence</h3>
-                <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
-                  We analyze concall transcripts to extract management guidance and tone. Know what to expect before results day.
-                </p>
-                <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
-                  {['Historical result-day price reactions', 'Management tone: confident / cautious / defensive', 'Forward guidance extraction', 'Guided vs actual tracking'].map(t => (
-                    <li key={t} className="flex items-center gap-2"><span className="text-bull text-label">✓</span>{t}</li>
-                  ))}
-                </ul>
-                <Link href="/results" className="inline-block mt-4 text-accent text-sm hover:underline">View results calendar →</Link>
-              </FadeIn>
-            </div>
-            <FadeIn delay={100}>
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 w-full md:w-[240px]">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="text-body font-bold">INFY</span>
-                  <span className="text-label px-1.5 py-0.5 rounded bg-bull/10 text-bull font-bold">confident</span>
-                </div>
-                <div className="space-y-1.5 text-label">
-                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Avg move</span><span className="font-mono font-bold">±3.8%</span></div>
-                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Bias</span><span className="text-bull font-bold">bullish (6/8)</span></div>
-                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Guidance</span><span className="font-mono">Rev +5-7%</span></div>
-                  <div className="flex gap-1 pt-1 flex-wrap">
-                    {[3.2, -1.8, 5.1, -0.4].map((v, i) => (
-                      <span key={i} className={`text-label font-mono px-1 rounded ${v >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>{v > 0 ? '+' : ''}{v}%</span>
-                    ))}
-                  </div>
-                </div>
-              </div>
+      <section className="px-4 py-16 border-t border-[var(--border)]">
+        <div className="max-w-4xl mx-auto md:flex gap-16 items-center">
+          <div className="flex-1 mb-8 md:mb-0">
+            <FadeIn>
+              <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Earnings</div>
+              <h2 className="text-2xl font-bold mb-3">Earnings Intelligence</h2>
+              <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-5">
+                We analyze concall transcripts to extract management guidance and tone. Know what to expect before results day.
+              </p>
+              <ul className="space-y-2 text-sm text-[var(--text-muted)]">
+                {['Historical result-day price reactions', 'Management tone: confident / cautious / defensive', 'Forward guidance extraction', 'Guided vs actual tracking'].map(t => (
+                  <li key={t} className="flex items-center gap-2"><span className="text-bull text-xs">✓</span>{t}</li>
+                ))}
+              </ul>
+              <Link href="/results" className="inline-block mt-5 text-accent text-sm hover:underline">View results calendar →</Link>
             </FadeIn>
           </div>
+          <FadeIn delay={100}>
+            <div className="border border-[var(--border)] rounded-xl bg-[var(--bg)] p-4 w-full md:w-[240px] flex-shrink-0">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-body font-bold">INFY</span>
+                <span className="text-label px-1.5 py-0.5 rounded bg-bull/10 text-bull font-bold">confident</span>
+              </div>
+              <div className="space-y-1.5 text-label">
+                <div className="flex justify-between"><span className="text-[var(--text-muted)]">Avg move</span><span className="font-mono font-bold">±3.8%</span></div>
+                <div className="flex justify-between"><span className="text-[var(--text-muted)]">Bias</span><span className="text-bull font-bold">bullish (6/8)</span></div>
+                <div className="flex justify-between"><span className="text-[var(--text-muted)]">Guidance</span><span className="font-mono">Rev +5-7%</span></div>
+                <div className="flex gap-1 pt-1 flex-wrap">
+                  {[3.2, -1.8, 5.1, -0.4].map((v, i) => (
+                    <span key={i} className={`text-label font-mono px-1 rounded ${v >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>{v > 0 ? '+' : ''}{v}%</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </FadeIn>
         </div>
       </section>
 
       {/* ── MARKET BREADTH + SECTORS ── */}
-      <section className="px-4 py-12 border-t border-[var(--border)] bg-[var(--surface)]/40">
-        <div className="max-w-4xl mx-auto">
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 md:p-8 md:flex items-center gap-8">
-            <div className="flex-1 mb-6 md:mb-0">
-              <FadeIn>
-                <h3 className="text-lg md:text-xl font-bold mb-3">Know When to Trade</h3>
-                <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
-                  Breakouts work in strong markets. Our breadth dashboard shows the regime, sector rotation, and relative strength — so you trade with the market, not against it.
-                </p>
-                <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
-                  {['Market regime: Strong / Healthy / Mixed / Weak', 'Sector momentum across 1W to 1Y', 'Relative strength vs Nifty 50', '52W highs vs lows ratio'].map(t => (
-                    <li key={t} className="flex items-center gap-2"><span className="text-bull text-label">✓</span>{t}</li>
-                  ))}
-                </ul>
-                <Link href="/market" className="inline-block mt-4 text-accent text-sm hover:underline">Explore market dashboard →</Link>
-              </FadeIn>
-            </div>
-            {breadth && (
-              <FadeIn delay={100}>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-light)]/50 p-5 w-full md:w-[240px] flex-shrink-0">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="text-label text-[var(--text-muted)]">Live</span>
-                    {regime && <span className={`text-label font-bold ${regime.color}`}>{regime.text}</span>}
-                  </div>
-                  {[{ l: '> 200 SMA', p: breadth.above_200_pct }, { l: '> 50 SMA', p: breadth.above_50_pct }].map(g => (
-                    <div key={g.l} className="mb-2">
-                      <div className="flex justify-between text-label mb-0.5"><span className="text-[var(--text-muted)]">{g.l}</span><span className="font-mono">{g.p}%</span></div>
-                      <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full ${g.p >= 55 ? 'bg-bull/70' : g.p >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.p}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                  <div className="flex justify-between text-label mt-2 pt-2 border-t border-[var(--border)]">
-                    <span className="text-bull">{breadth.new_52w_highs} highs</span>
-                    <span className="text-bear">{breadth.new_52w_lows} lows</span>
-                  </div>
-                </div>
-              </FadeIn>
-            )}
+      <section className="px-4 py-16 border-t border-[var(--border)] bg-[var(--surface)]/50">
+        <div className="max-w-4xl mx-auto md:flex gap-16 items-center">
+          <div className="flex-1 mb-8 md:mb-0">
+            <FadeIn>
+              <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Market</div>
+              <h2 className="text-2xl font-bold mb-3">Know When to Trade</h2>
+              <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-5">
+                Breakouts work in strong markets. Our breadth dashboard shows the regime, sector rotation, and relative strength — so you trade with the market, not against it.
+              </p>
+              <ul className="space-y-2 text-sm text-[var(--text-muted)]">
+                {['Market regime: Strong / Healthy / Mixed / Weak', 'Sector momentum across 1W to 1Y', 'Relative strength vs Nifty 50', '52W highs vs lows ratio'].map(t => (
+                  <li key={t} className="flex items-center gap-2"><span className="text-bull text-xs">✓</span>{t}</li>
+                ))}
+              </ul>
+              <Link href="/market" className="inline-block mt-5 text-accent text-sm hover:underline">Explore market dashboard →</Link>
+            </FadeIn>
           </div>
+          {breadth && (
+            <FadeIn delay={100}>
+              <div className="border border-[var(--border)] rounded-xl bg-[var(--bg)] p-5 w-full md:w-[240px] flex-shrink-0">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="text-label text-[var(--text-muted)]">Live regime</span>
+                  {regime && <span className={`text-label font-bold ml-auto ${regime.color}`}>{regime.text}</span>}
+                </div>
+                {[{ l: '> 200 SMA', p: breadth.above_200_pct }, { l: '> 50 SMA', p: breadth.above_50_pct }].map(g => (
+                  <div key={g.l} className="mb-2">
+                    <div className="flex justify-between text-label mb-0.5"><span className="text-[var(--text-muted)]">{g.l}</span><span className="font-mono">{g.p}%</span></div>
+                    <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full ${g.p >= 55 ? 'bg-bull/70' : g.p >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.p}%` }} />
+                    </div>
+                  </div>
+                ))}
+                <div className="flex justify-between text-label mt-2 pt-2 border-t border-[var(--border)]">
+                  <span className="text-bull">{breadth.new_52w_highs} highs</span>
+                  <span className="text-bear">{breadth.new_52w_lows} lows</span>
+                </div>
+              </div>
+            </FadeIn>
+          )}
         </div>
       </section>
 
@@ -342,19 +340,20 @@ export default function Landing() {
       )}
 
       {/* ── TESTIMONIALS ── */}
-      <section className="px-4 py-10 border-t border-[var(--border)]">
+      <section className="px-4 py-16 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto">
-          <FadeIn><h2 className="text-lg font-bold text-center mb-6 text-[var(--text-muted)]">What traders say</h2></FadeIn>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <FadeIn><div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Traders</div></FadeIn>
+          <FadeIn><h2 className="text-2xl font-bold mb-10">What traders say</h2></FadeIn>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {[
               { quote: "Finally a scanner that doesn't spam. Only confirmed breakouts with volume — exactly what I needed.", name: "Rahul M.", role: "Swing trader, Mumbai", initials: "RM" },
               { quote: "The earnings intelligence section is underrated. Knowing management tone before results day is a real edge.", name: "Priya S.", role: "Positional trader, Bangalore", initials: "PS" },
               { quote: "I check the market breadth every morning before deciding whether to trade. Saves me from fighting the trend.", name: "Karan T.", role: "Options trader, Delhi", initials: "KT" },
             ].map((t, i) => (
               <FadeIn key={i} delay={i * 60}>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 h-full flex flex-col">
-                  <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4 flex-1">"{t.quote}"</p>
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-col h-full">
+                  <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-5 flex-1">"{t.quote}"</p>
+                  <div className="flex items-center gap-3 pt-4 border-t border-[var(--border)]/50">
                     <div className="w-8 h-8 rounded-full bg-accent/10 text-accent text-label font-bold flex items-center justify-center flex-shrink-0">{t.initials}</div>
                     <div>
                       <div className="text-label font-semibold">{t.name}</div>
@@ -369,10 +368,15 @@ export default function Landing() {
       </section>
 
       {/* ── FAQ ── */}
-      <section className="px-4 py-10 border-t border-[var(--border)]">
-        <div className="max-w-2xl mx-auto">
-          <FadeIn><h2 className="text-lg font-bold text-center mb-6">Common questions</h2></FadeIn>
-          <div className="space-y-2">
+      <section className="px-4 py-16 border-t border-[var(--border)] bg-[var(--surface)]/50">
+        <div className="max-w-4xl mx-auto md:flex gap-16">
+          <FadeIn>
+            <div className="md:w-52 flex-shrink-0 mb-8 md:mb-0">
+              <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">FAQ</div>
+              <h2 className="text-2xl font-bold">Common questions</h2>
+            </div>
+          </FadeIn>
+          <div className="flex-1 space-y-1">
             {[
               { q: 'Is this free?', a: 'Yes. The scanner, market dashboard, and Telegram alerts are free. Advanced features will be available on a paid plan.' },
               { q: 'Is ScanBreakout SEBI registered?', a: 'No. This is an educational tool for pattern detection. It is not investment advice and we are not a SEBI-registered advisor.' },
@@ -382,12 +386,12 @@ export default function Landing() {
             ].map((f, i) => (
               <FadeIn key={i} delay={i * 30}>
                 <button onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left hover:border-accent/20 transition">
+                  className="w-full border-b border-[var(--border)]/60 py-4 text-left hover:text-accent transition">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold">{f.q}</span>
-                    <span className="text-[var(--text-muted)] text-lg leading-none ml-2">{openFaq === i ? '−' : '+'}</span>
+                    <span className="text-[var(--text-muted)] text-lg leading-none ml-2 flex-shrink-0">{openFaq === i ? '−' : '+'}</span>
                   </div>
-                  {openFaq === i && <p className="text-label text-[var(--text-muted)] mt-2">{f.a}</p>}
+                  {openFaq === i && <p className="text-label text-[var(--text-muted)] mt-2 pr-6">{f.a}</p>}
                 </button>
               </FadeIn>
             ))}
@@ -396,21 +400,21 @@ export default function Landing() {
       </section>
 
       {/* ── TELEGRAM CTA ── */}
-      <section className="px-4 py-16 border-t border-[var(--border)]">
+      <section className="px-4 py-20 border-t border-[var(--border)]">
         <FadeIn>
-          <div className="max-w-md mx-auto text-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 animate-pulse-glow">
-            
-            <h2 className="text-xl font-bold mb-2">Never Miss a Breakout</h2>
-            <p className="text-sm text-[var(--text-muted)] mb-1">Breakout signals with chart images, every evening.</p>
-            <p className="text-sm text-[var(--text-muted)] mb-6">⭐ Signal of the Day + weekly performance digest.</p>
-            <a href="https://t.me/ScanToTrade" target="_blank" rel="noopener"
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-[#2AABEE] text-white font-semibold hover:bg-[#2AABEE]/90 transition shadow-lg shadow-[#2AABEE]/20">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
-              Join @ScanToTrade
-            </a>
-            <div className="mt-4"><Link href="/scan" className="text-accent text-sm hover:underline">or explore the scanner →</Link></div>
-
-            {/* Email signup */}
+          <div className="max-w-lg mx-auto text-center">
+            <h2 className="text-3xl font-bold mb-3">Never Miss a Breakout</h2>
+            <p className="text-[var(--text-muted)] mb-8">Breakout signals with chart images, every evening after market close.</p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center mb-8">
+              <a href="https://t.me/ScanToTrade" target="_blank" rel="noopener"
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-[#2AABEE] text-white font-semibold hover:bg-[#2AABEE]/90 transition shadow-lg shadow-[#2AABEE]/20">
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+                Join @ScanToTrade
+              </a>
+              <Link href="/scan" className="inline-flex items-center justify-center px-7 py-3.5 rounded-xl border border-[var(--border)] font-semibold hover:border-accent/30 transition">
+                Open Scanner
+              </Link>
+            </div>
             <form onSubmit={async (e) => {
               e.preventDefault()
               const form = e.target as HTMLFormElement
@@ -419,14 +423,14 @@ export default function Landing() {
               try {
                 await supabase.from('subscribers').upsert({ email }, { onConflict: 'email' })
                 form.reset()
-                alert('Get weekly digestd! You\'ll get weekly digests.')
+                alert('Subscribed! You\'ll get the weekly digest.')
               } catch {}
-            }} className="mt-6 pt-6 border-t border-[var(--border)]">
-              <p className="text-xs text-[var(--text-muted)] mb-2">Or get the weekly digest by email</p>
-              <div className="flex gap-2">
+            }} className="border-t border-[var(--border)] pt-6">
+              <p className="text-sm text-[var(--text-muted)] mb-3">Or get the weekly digest by email</p>
+              <div className="flex gap-2 max-w-sm mx-auto">
                 <input name="email" type="email" required placeholder="your@email.com"
-                  className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:border-accent" />
-                <button type="submit" className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition">Get weekly digest</button>
+                  className="flex-1 px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-sm focus:outline-none focus:border-accent" />
+                <button type="submit" className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition">Subscribe</button>
               </div>
             </form>
           </div>
