@@ -7,7 +7,7 @@ import FadeIn from './components/FadeIn'
 import CountUp from './components/CountUp'
 
 interface Signal { symbol: string; pattern: string; signal_type: string; confidence: number; buy_price: number; stop_loss: number; target_price: number; risk_reward: number; drawing?: any; detected_on?: string }
-interface TrackRecord { summary: { total_signals: number; wins: number; losses: number; win_rate: number; closed: number; avg_win: number; avg_loss: number }; by_pattern: Record<string, { total: number; win_rate: number }> }
+interface TrackRecord { summary: { total_signals: number; wins: number; losses: number; win_rate: number; closed: number; avg_win: number; avg_loss: number; avg_return: number }; by_pattern: Record<string, { total: number; win_rate: number }> }
 interface Breadth { above_50_pct: number; above_200_pct: number; new_52w_highs: number; new_52w_lows: number; hl_ratio: number }
 interface Sector { sector: string; data: any }
 
@@ -132,12 +132,12 @@ export default function Landing() {
         <div className="max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
           {[
               { value: signals.length || 120, suffix: '+', label: 'Active Signals', color: 'text-accent' },
-              { value: 3000, suffix: '+', label: 'Stocks Scanned Daily', color: '' },
-              { value: track?.summary.win_rate || 0, suffix: '%', label: 'Win Rate', color: (track?.summary.win_rate || 0) >= 50 ? 'text-bull' : '', hide: !track },
-              { value: track?.summary.closed || 600, suffix: '+', label: 'Signals Tracked', color: '' },
+              { value: 3000, suffix: '+', label: 'Stocks Scanned', color: '' },
+              { value: track ? track.summary.avg_return : 0, suffix: '%', label: 'Avg Return/Signal', color: (track?.summary.avg_return || 0) >= 0 ? 'text-bull' : 'text-bear', hide: !track, decimals: 1, prefix: (track?.summary.avg_return || 0) >= 0 ? '+' : '' },
+              { value: track?.summary.wins || 0, suffix: '', label: 'Targets Hit', color: 'text-bull', hide: !track },
             ].filter(s => !s.hide).map((s, i) => (
             <div key={i}>
-              <div className={`text-xl font-bold font-mono tabular-nums ${s.color}`}><CountUp to={s.value} suffix={s.suffix} /></div>
+              <div className={`text-xl font-bold font-mono tabular-nums ${s.color}`}><CountUp to={s.value} suffix={s.suffix} prefix={s.prefix || ''} decimals={s.decimals || 0} /></div>
               <div className="text-label text-[var(--text-muted)]">{s.label}</div>
             </div>
           ))}
@@ -280,19 +280,21 @@ export default function Landing() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
                   <div className="text-xl font-bold font-mono"><CountUp to={track.summary.closed} /></div>
-                  <div className="text-label text-[var(--text-muted)]">Closed</div>
+                  <div className="text-label text-[var(--text-muted)]">Signals Tracked</div>
                 </div>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-                  <div className={`text-xl font-bold font-mono ${track.summary.win_rate >= 50 ? 'text-bull' : ''}`}><CountUp to={track.summary.win_rate} suffix="%" /></div>
-                  <div className="text-label text-[var(--text-muted)]">Win Rate</div>
+                  <div className="text-xl font-bold font-mono text-bull"><CountUp to={track.summary.wins} /></div>
+                  <div className="text-label text-[var(--text-muted)]">Targets Hit</div>
                 </div>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
                   <div className="text-xl font-bold font-mono text-bull"><CountUp to={Math.max(track.summary.avg_win, 0)} suffix="%" decimals={1} prefix="+" /></div>
                   <div className="text-label text-[var(--text-muted)]">Avg Win</div>
                 </div>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-                  <div className="text-xl font-bold font-mono text-bear"><CountUp to={Math.abs(track.summary.avg_loss)} suffix="%" decimals={1} prefix="-" /></div>
-                  <div className="text-label text-[var(--text-muted)]">Avg Loss</div>
+                  <div className="text-xl font-bold font-mono">
+                    <CountUp to={Math.abs(track.summary.avg_win / (Math.abs(track.summary.avg_loss) || 1))} suffix=":1" decimals={1} />
+                  </div>
+                  <div className="text-label text-[var(--text-muted)]">Risk : Reward</div>
                 </div>
               </div>
             </FadeIn>
