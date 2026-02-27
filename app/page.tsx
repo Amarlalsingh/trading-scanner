@@ -34,7 +34,7 @@ export default function Landing() {
       // Show top breakout signals
       const breakouts = sigs.filter(s => s.drawing?.status === 'BREAKOUT' || s.drawing?.status === '52W_BREAKOUT')
         .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
-      setSignals(breakouts.slice(0, 5))
+      setSignals(breakouts.slice(0, 8))
       if (tr) setTrack(tr)
       const b = market?.find(r => r.sector === '_breadth')
       if (b) setBreadth(b.data)
@@ -79,7 +79,7 @@ export default function Landing() {
               <div className="animate-slide-up stagger-4 flex flex-wrap gap-3">
                 <Link href="/scan"
                   className="px-6 py-3 rounded-xl bg-accent text-white font-semibold hover:bg-accent/90 transition shadow-lg shadow-accent/25 text-body">
-                  Open Scanner — Free
+                  Open Scanner
                 </Link>
                 <a href="https://t.me/ScanToTrade" target="_blank" rel="noopener"
                   className="px-6 py-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] font-semibold hover:border-accent/30 transition text-body flex items-center gap-2">
@@ -206,14 +206,13 @@ export default function Landing() {
                 <div className="flex items-center gap-2 mb-3">
                   <span className="text-body font-bold">INFY</span>
                   <span className="text-label px-1.5 py-0.5 rounded bg-bull/10 text-bull font-bold">confident</span>
-                  <span className="text-label text-[var(--text-muted)] ml-auto">2d</span>
                 </div>
                 <div className="space-y-1.5 text-label">
                   <div className="flex justify-between"><span className="text-[var(--text-muted)]">Avg move</span><span className="font-mono font-bold">±3.8%</span></div>
                   <div className="flex justify-between"><span className="text-[var(--text-muted)]">Bias</span><span className="text-bull font-bold">bullish (6/8)</span></div>
                   <div className="flex justify-between"><span className="text-[var(--text-muted)]">Guidance</span><span className="font-mono">Rev +5-7%</span></div>
-                  <div className="flex gap-1 pt-1">
-                    {[3.2, -1.8, 5.1, -0.4, 2.7, 4.3].map((v, i) => (
+                  <div className="flex gap-1 pt-1 flex-wrap">
+                    {[3.2, -1.8, 5.1, -0.4].map((v, i) => (
                       <span key={i} className={`text-label font-mono px-1 rounded ${v >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>{v > 0 ? '+' : ''}{v}%</span>
                     ))}
                   </div>
@@ -283,11 +282,11 @@ export default function Landing() {
                   <div className="text-label text-[var(--text-muted)]">Win Rate</div>
                 </div>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-                  <div className="text-xl font-bold font-mono text-bull">+<CountUp to={track.summary.avg_win} suffix="%" decimals={1} /></div>
+                  <div className="text-xl font-bold font-mono text-bull"><CountUp to={Math.max(track.summary.avg_win, 0)} suffix="%" decimals={1} prefix="+" /></div>
                   <div className="text-label text-[var(--text-muted)]">Avg Win</div>
                 </div>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-                  <div className="text-xl font-bold font-mono text-bear">-<CountUp to={Math.abs(track.summary.avg_loss)} suffix="%" decimals={1} /></div>
+                  <div className="text-xl font-bold font-mono text-bear"><CountUp to={Math.abs(track.summary.avg_loss)} suffix="%" decimals={1} prefix="-" /></div>
                   <div className="text-label text-[var(--text-muted)]">Avg Loss</div>
                 </div>
               </div>
