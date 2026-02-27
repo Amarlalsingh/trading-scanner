@@ -106,11 +106,9 @@ export default function Landing() {
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold w-[90px] flex-shrink-0 truncate">{s.symbol}</span>
                       <span className="text-label text-[var(--text-muted)] flex-1 truncate">{s.pattern}</span>
-                      {s.target_price && s.buy_price && (
-                        <span className="text-label font-mono text-bull flex-shrink-0">
-                          Target +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
-                        </span>
-                      )}
+                      <span className={`text-label px-1.5 py-0.5 rounded font-bold flex-shrink-0 ${s.signal_type === 'BUY' ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>
+                        {s.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}
+                      </span>
                     </div>
                   </div>
                 )) : (
