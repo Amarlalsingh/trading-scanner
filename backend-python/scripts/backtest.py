@@ -65,6 +65,9 @@ def _load_all_csvs() -> dict[str, pd.DataFrame]:
             df = _adjust_splits(df.copy(), symbol)
             df['date'] = pd.to_datetime(df['date'])
             df = df.sort_values('date').reset_index(drop=True)
+            for col in ('open', 'high', 'low', 'close', 'volume'):
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+            df = df.dropna(subset=['close'])
             if len(df) >= 50:
                 data[symbol] = df
         except Exception:
