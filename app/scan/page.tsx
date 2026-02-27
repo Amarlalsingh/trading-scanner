@@ -788,8 +788,8 @@ function Dashboard() {
                         {(() => {
                           const norm = sig.pattern.endsWith(' (W)') ? sig.pattern.slice(0, -4) : sig.pattern
                           const ps = cdnPatternStats.current[norm]
-                          return ps && ps.total >= 5 ? (
-                            <span className={`text-label font-mono ${ps.win_rate >= 50 ? 'text-bull/70' : 'text-bear/70'}`}>{ps.win_rate}%</span>
+                          return ps && ps.total >= 10 && ps.win_rate >= 30 ? (
+                            <span className="text-label font-mono text-bull/70">{ps.win_rate}%</span>
                           ) : null
                         })()}
                         {sig.drawing?.status && (
