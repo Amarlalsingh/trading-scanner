@@ -1,0 +1,39 @@
+/**
+ * Paywall configuration
+ * Set NEXT_PUBLIC_PAYWALL_ENABLED=true to enable paywall
+ * When false, all features are free (launch mode)
+ */
+
+export const PAYWALL_ENABLED = process.env.NEXT_PUBLIC_PAYWALL_ENABLED === 'true'
+
+export const PLANS = {
+  free: {
+    watchlistLimit: 10,
+    rsStocksLimit: 20,       // max stocks shown in RS panel
+    trackRecordLimit: 20,    // max signals shown in track record
+    telegramAlerts: 'sotd',  // signal of the day only
+    concallDepth: 'tone',    // tone only, no full guidance
+  },
+  pro: {
+    watchlistLimit: Infinity,
+    rsStocksLimit: Infinity,
+    trackRecordLimit: Infinity,
+    telegramAlerts: 'all',
+    concallDepth: 'full',
+  },
+}
+
+export const PRO_PRICE_INR = 299  // per month
+export const RAZORPAY_KEY = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || ''
+
+/** Check if a user has pro access */
+export function isPro(userEmail: string | null | undefined): boolean {
+  if (!PAYWALL_ENABLED) return true  // launch mode: everyone is pro
+  // TODO: check Supabase subscriptions table
+  return false
+}
+
+/** Get effective plan limits */
+export function getPlanLimits(userEmail: string | null | undefined) {
+  return isPro(userEmail) ? PLANS.pro : PLANS.free
+}

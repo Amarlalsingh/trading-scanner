@@ -88,6 +88,12 @@ function useWatchlist() {
         supabase.from('watchlist').delete().eq('symbol', sym).eq('user_id', user.id).then()
         return prev.filter(s => s !== sym)
       }
+      // Paywall: limit watchlist size for free users
+      const { PAYWALL_ENABLED, PLANS } = require('../lib/paywall')
+      if (PAYWALL_ENABLED && prev.length >= PLANS.free.watchlistLimit) {
+        alert(`Free plan allows up to ${PLANS.free.watchlistLimit} watchlist stocks. Upgrade to Pro for unlimited.`)
+        return prev
+      }
       supabase.from('watchlist').upsert({ symbol: sym, user_id: user.id }).then()
       return [...prev, sym]
     })
