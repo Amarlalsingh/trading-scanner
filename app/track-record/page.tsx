@@ -92,12 +92,11 @@ export default function TrackRecordPage() {
       {/* Hero stats */}
       <FadeIn>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
-          <StatCard label="Win Rate" value={`${s.win_rate}%`}
-            sub={`${s.wins}W / ${s.losses}L`}
-            color={s.win_rate >= 50 ? 'text-bull' : 'text-bear'} />
-          <StatCard label="Avg Return" value={`${s.avg_return >= 0 ? '+' : ''}${s.avg_return}%`}
+          <StatCard label="Avg Return / Signal" value={`${s.avg_return >= 0 ? '+' : ''}${s.avg_return}%`}
             color={s.avg_return >= 0 ? 'text-bull' : 'text-bear'} />
-          <StatCard label="Avg Win" value={`+${s.avg_win}%`} color="text-bull" />
+          <StatCard label="Targets Hit" value={`${s.wins}`}
+            sub={`of ${s.closed} closed`} color="text-bull" />
+          <StatCard label="Avg Win" value={`+${Math.max(s.avg_win, 0)}%`} color="text-bull" />
           <StatCard label="Avg Loss" value={`${s.avg_loss}%`} color="text-bear" />
         </div>
       </FadeIn>
@@ -133,9 +132,8 @@ export default function TrackRecordPage() {
                     patternFilter === name ? 'bg-accent/10 border border-accent/20' : 'hover:bg-[var(--surface-light)] border border-transparent'
                   }`}>
                   <span className="text-body font-medium flex-1">{name}</span>
-                  <span className="text-label text-[var(--text-muted)]">{p.total}</span>
-                  <span className={`text-label font-mono font-bold ${p.win_rate >= 50 ? 'text-bull' : 'text-bear'}`}>{p.win_rate}%</span>
-                  <span className={`text-label font-mono ${p.avg_return >= 0 ? 'text-bull' : 'text-bear'}`}>{p.avg_return >= 0 ? '+' : ''}{p.avg_return}%</span>
+                  <span className="text-label text-[var(--text-muted)]">{p.total} signals</span>
+                  <span className={`text-label font-mono font-bold ${p.avg_return >= 0 ? 'text-bull' : 'text-bear'}`}>{p.avg_return >= 0 ? '+' : ''}{p.avg_return}% avg</span>
                 </button>
               ))}
             </div>
