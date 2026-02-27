@@ -53,12 +53,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${inter.className}`}>
         <PrefsProvider>
           <AuthProvider>
-            {/* SEBI disclaimer */}
-            <div className="bg-yellow-400/10 border-b border-yellow-400/20 px-4 py-1.5 text-center text-label text-yellow-400/80">
-              For educational purposes only. Not SEBI registered. Not investment advice.
-            </div>
             <nav className="h-[48px] border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-xl sticky top-0 z-50 flex items-center px-4 sm:px-6">
               <a href="/" className="text-sm font-bold tracking-tight mr-3 sm:mr-6">ScanBreakout</a>
+              <span className="hidden sm:inline text-label text-[var(--text-muted)] opacity-40 mr-3">Not investment advice</span>
               <NavLinks />
               <div className="flex-1" />
               <div className="flex items-center gap-2">
