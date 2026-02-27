@@ -907,7 +907,10 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
     if len(major_ph) < 2 and len(minor_ph) < 2: return None
 
     # Always use all pivots as candidates — major + minor (deduplicated)
+    # Limit to top 15 by price to avoid O(n²) blowup
     anchor_candidates = sorted(set(major_ph + minor_ph))
+    anchor_candidates = sorted(anchor_candidates, key=lambda i: seg['high'].iloc[i], reverse=True)[:15]
+    anchor_candidates.sort()  # back to chronological
 
     candidates = []
 
@@ -924,8 +927,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             slope = (h1 - h0) / (idx1 - idx0)
 
-            # Count CLEAN touches: high within 2.5% of line AND close below line (price respected it)
-            # This excludes mid-body grazes where price just happened to have a high near the line
+            # Count CLEAN touches (cap at 5 — we only need enough to validate)
             touch_count = 0
             for k in range(idx0, len(seg) - 3):
                 tl_at_k = h0 + slope * (k - idx0)
@@ -934,6 +936,7 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                 cl = float(seg['close'].iloc[k])
                 if hi > tl_at_k * 0.975 and hi <= tl_at_k * 1.02 and cl < tl_at_k:
                     touch_count += 1
+                    if touch_count >= 5: break
 
             if touch_count < 2: continue  # need at least 2 clean touches (anchors count as touches)
 
@@ -1055,6 +1058,8 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
     if len(major_pl) < 2 and len(minor_pl) < 2: return None
 
     anchor_candidates = sorted(set(major_pl + minor_pl))
+    anchor_candidates = sorted(anchor_candidates, key=lambda i: seg['low'].iloc[i])[:15]
+    anchor_candidates.sort()
     candidates = []
 
     for i in range(len(anchor_candidates)):
@@ -1070,7 +1075,7 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             slope = (l1 - l0) / (idx1 - idx0)
 
-            # Clean touches: low within 2.5% of line AND close above line (respected support)
+            # Clean touches (cap at 5)
             touch_count = 0
             for k in range(idx0, len(seg) - 3):
                 tl_at_k = l0 + slope * (k - idx0)
@@ -1079,6 +1084,7 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
                 cl = float(seg['close'].iloc[k])
                 if lo >= tl_at_k * 0.98 and lo <= tl_at_k * 1.025 and cl > tl_at_k:
                     touch_count += 1
+                    if touch_count >= 5: break
 
             if touch_count < 2: continue
 
