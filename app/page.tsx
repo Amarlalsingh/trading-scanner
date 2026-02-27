@@ -50,7 +50,7 @@ export default function Landing() {
   return (
     <div className="overflow-y-auto">
       {/* ── HERO ── */}
-      <section className="relative px-4 pt-12 pb-14 md:pt-20 md:pb-20 overflow-hidden">
+      <section className="relative px-4 pt-16 pb-20 md:pt-28 md:pb-28 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-accent/[0.03] via-transparent to-transparent pointer-events-none" />
         <div className="relative max-w-5xl mx-auto">
           <div className="md:flex items-center gap-10">
@@ -65,7 +65,7 @@ export default function Landing() {
                 </div>
               )}
 
-              <h1 className="animate-slide-up stagger-2 text-3xl md:text-[2.75rem] font-bold tracking-tight mb-4 leading-[1.15]">
+              <h1 className="animate-slide-up stagger-2 text-4xl md:text-5xl font-bold tracking-tight mb-4 leading-[1.1]">
                 Stop Scanning Charts.{' '}
                 <span className="bg-gradient-to-r from-bull via-accent to-bull bg-clip-text text-transparent animate-gradient">
                   Breakouts, Delivered.
@@ -175,9 +175,9 @@ export default function Landing() {
       )}
 
       {/* ── WHAT WE DETECT ── */}
-      <section className="px-4 py-14 border-t border-[var(--border)]">
+      <section className="px-4 py-10 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto">
-          <FadeIn><h2 className="text-xl md:text-2xl font-bold text-center mb-3">6 Pattern Types. Zero Manual Work.</h2></FadeIn>
+          <FadeIn><h2 className="text-lg md:text-xl font-bold text-center mb-3">6 Pattern Types. Zero Manual Work.</h2></FadeIn>
           <FadeIn delay={50}><p className="text-sm text-[var(--text-muted)] text-center mb-8 max-w-lg mx-auto">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, stop loss, and target.</p></FadeIn>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {[
@@ -201,7 +201,7 @@ export default function Landing() {
       </section>
 
       {/* ── UNIQUE: EARNINGS INTELLIGENCE ── */}
-      <section className="px-4 py-14 border-t border-[var(--border)]">
+      <section className="px-4 py-10 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto">
           <div className="rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/[0.04] to-transparent p-6 md:p-8 md:flex items-center gap-8">
             <div className="flex-1 mb-6 md:mb-0">
@@ -242,7 +242,7 @@ export default function Landing() {
       </section>
 
       {/* ── MARKET BREADTH + SECTORS ── */}
-      <section className="px-4 py-14 border-t border-[var(--border)]">
+      <section className="px-4 py-10 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto md:flex gap-8">
           <FadeIn>
             <div className="flex-1 mb-6 md:mb-0">
@@ -285,7 +285,7 @@ export default function Landing() {
 
       {/* ── TRACK RECORD ── */}
       {track && track.summary.closed > 10 && (
-        <section className="px-4 py-14 border-t border-[var(--border)]">
+        <section className="px-4 py-10 border-t border-[var(--border)]">
           <div className="max-w-3xl mx-auto text-center">
             <FadeIn><h2 className="text-xl md:text-2xl font-bold mb-2">Transparent Track Record</h2></FadeIn>
             <FadeIn delay={50}><p className="text-body text-[var(--text-muted)] mb-8">Every signal tracked from detection to outcome. No hiding losses.</p></FadeIn>
