@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Backtest: re-run scanner on historical dates with current logic.
+
+For each trading day in the date range:
+- Load candle data as-of that date (truncate future data)
+- Run the scanner with today's pattern detection logic
+- Collect signals, deduplicate (first detection only per symbol+pattern)
+- Evaluate outcomes (target hit / SL hit / expired)
+- Export results to signal_history + track_record.json
+
+Deduplication: if the same symbol+pattern is detected on consecutive days,
+only the FIRST detection is kept. A signal is considered "same" if it's the
+same symbol + same pattern name within 10 trading days.
+
+Usage:
+  python scripts/backtest.py --start 2025-12-01 --end 2026-02-26
+  python scripts/backtest.py --months 3
+"""
+import os
+import sys
+import logging
+import argparse
+import pandas as pd
+from datetime import date, timedelta
+from collections import defaultdict
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from dotenv import load_dotenv
+load_dotenv(os.path.join(ROOT, ".env"))
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("backtest")
+
+from app.ingest import EOD2_DAILY_DIR, _read_eod2_csv, _adjust_splits
+from app.scanner import scan_symbol_pure
+
+MAX_HOLD_DAYS = 30
+DEDUP_WINDOW_DAYS = 10  # same symbol+pattern within 10 days = duplicate
+
+
+def _get_trading_days(start: date, end: date) -> list[date]:
+    """Get list of trading days (weekdays) in range."""
+    days = []
+    d = start
+    while d <= end:
+        if d.weekday() < 5:  # Mon-Fri
+            days.append(d)
+        d += timedelta(days=1)
+    return days
+
+
+def _load_all_csvs() -> dict[str, pd.DataFrame]:
+    """Load all EOD2 CSVs into memory."""
+    daily_dir = os.path.abspath(EOD2_DAILY_DIR)
+    data = {}
+    for fname in os.listdir(daily_dir):
+        if not fname.endswith('.csv'):
+            continue
+        symbol = fname.replace('.csv', '').upper()
+        try:
+            df = _read_eod2_csv(os.path.join(daily_dir, fname))
+            df = _adjust_splits(df.copy(), symbol)
+            df['date'] = pd.to_datetime(df['date'])
+            df = df.sort_values('date').reset_index(drop=True)
+            if len(df) >= 50:
+                data[symbol] = df
+        except Exception:
+            continue
+    logger.info("Loaded %d stock CSVs", len(data))
+    return data
+
+
+def _truncate_to_date(df: pd.DataFrame, as_of: date) -> pd.DataFrame:
+    """Return candle data up to and including as_of date."""
+    return df[df['date'].dt.date <= as_of].copy()
+
+
+def _evaluate_outcome(sig: dict, full_df: pd.DataFrame) -> dict:
+    """Check if signal hit target/SL/expired using full price data after detection."""
+    detected = pd.to_datetime(sig['detected_on']).date()
+    entry = sig.get('buy_price')
+    target = sig.get('target_price')
+    sl = sig.get('stop_loss')
+    is_buy = sig.get('signal_type') == 'BUY'
+
+    if not entry or entry <= 0:
+        return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
+
+    after = full_df[full_df['date'].dt.date > detected]
+    if after.empty:
+        return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
+
+    for _, row in after.iterrows():
+        row_date = row['date'].date()
+        if (row_date - detected).days > MAX_HOLD_DAYS:
+            break
+
+        if is_buy:
+            if target and row['high'] >= target:
+                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': row_date.isoformat()}
+            if sl and row['low'] <= sl:
+                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': row_date.isoformat()}
+        else:
+            if target and row['low'] <= target:
+                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': row_date.isoformat()}
+            if sl and row['high'] >= sl:
+                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * -100, 1), 'outcome_date': row_date.isoformat()}
+
+    # Check if expired
+    days_held = (date.today() - detected).days
+    if days_held > MAX_HOLD_DAYS:
+        cutoff = detected + timedelta(days=MAX_HOLD_DAYS)
+        at_expiry = after[after['date'].dt.date <= cutoff]
+        if not at_expiry.empty:
+            exit_price = float(at_expiry['close'].iloc[-1])
+            ret = round(((exit_price - entry) / entry * 100 if is_buy else (entry - exit_price) / entry * 100), 1)
+            return {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': at_expiry['date'].iloc[-1].date().isoformat()}
+
+    return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
+
+
+def run_backtest(start: date, end: date):
+    all_data = _load_all_csvs()
+    trading_days = _get_trading_days(start, end)
+    logger.info("Backtesting %d trading days: %s to %s", len(trading_days), start, end)
+
+    # Dedup tracker: (symbol, pattern_base) -> last detected date
+    last_detected: dict[tuple[str, str], date] = {}
+    all_signals: list[dict] = []
+
+    for day_idx, day in enumerate(trading_days):
+        day_signals = 0
+        symbols_for_day = []
+
+        for symbol, full_df in all_data.items():
+            truncated = _truncate_to_date(full_df, day)
+            if len(truncated) < 50:
+                continue
+
+            result = scan_symbol_pure(symbol, truncated)
+            if not result or not result.get('signals'):
+                continue
+
+            for sig in result['signals']:
+                # Normalize pattern name for dedup
+                pat_base = sig['pattern'].replace(' (W)', '')
+                key = (symbol, pat_base)
+
+                # Dedup: skip if same symbol+pattern detected within DEDUP_WINDOW_DAYS
+                prev = last_detected.get(key)
+                if prev and (day - prev).days <= DEDUP_WINDOW_DAYS:
+                    continue
+
+                last_detected[key] = day
+
+                # Evaluate outcome using full (non-truncated) data
+                outcome = _evaluate_outcome(sig, full_df)
+
+                all_signals.append({
+                    **sig,
+                    'detected_on': day.isoformat(),
+                    'outcome': outcome['outcome'],
+                    'actual_return_pct': outcome['actual_return_pct'],
+                    'outcome_date': outcome['outcome_date'],
+                })
+                day_signals += 1
+
+        if day_signals > 0:
+            logger.info("  %s: %d signals", day, day_signals)
+
+        if (day_idx + 1) % 10 == 0:
+            logger.info("Progress: %d/%d days", day_idx + 1, len(trading_days))
+
+    logger.info("Backtest complete: %d total signals", len(all_signals))
+
+    # Store results
+    _store_and_export(all_signals)
+
+
+def _store_and_export(signals: list[dict]):
+    """Upsert backtest signals to signal_history and export track record."""
+    from app.supabase_client import get_supabase_client
+    sb = get_supabase_client()
+
+    # Clear old backtest signals (detected_on in our range) and re-insert
+    # We upsert on (symbol, pattern, detected_on) — this replaces old signals with new ones
+    rows = []
+    for sig in signals:
+        rows.append({
+            'symbol': sig['symbol'],
+            'pattern': sig['pattern'],
+            'signal_type': sig['signal_type'],
+            'detected_on': sig['detected_on'],
+            'confidence': sig.get('confidence'),
+            'buy_price': sig.get('buy_price'),
+            'stop_loss': sig.get('stop_loss'),
+            'target_price': sig.get('target_price'),
+            'risk_reward': sig.get('risk_reward'),
+            'status': sig.get('drawing', {}).get('status') if isinstance(sig.get('drawing'), dict) else sig.get('status'),
+            'outcome': sig['outcome'],
+            'actual_return_pct': sig.get('actual_return_pct'),
+            'outcome_date': sig.get('outcome_date'),
+        })
+
+    if rows:
+        for i in range(0, len(rows), 500):
+            sb.table('signal_history').upsert(rows[i:i+500], on_conflict='symbol,pattern,detected_on').execute()
+        logger.info("Upserted %d signals to signal_history", len(rows))
+
+    # Compute and print summary
+    closed = [s for s in signals if s['outcome'] != 'OPEN']
+    wins = [s for s in closed if s['outcome'] == 'TARGET_HIT']
+    losses = [s for s in closed if s['outcome'] == 'STOPPED_OUT']
+    expired = [s for s in closed if s['outcome'] == 'EXPIRED']
+
+    logger.info("=== BACKTEST RESULTS ===")
+    logger.info("Total: %d | Closed: %d | Open: %d", len(signals), len(closed), len(signals) - len(closed))
+    logger.info("Wins: %d | Losses: %d | Expired: %d", len(wins), len(losses), len(expired))
+    if closed:
+        wr = round(len(wins) / len(closed) * 100, 1)
+        returns = [s['actual_return_pct'] for s in closed if s.get('actual_return_pct') is not None]
+        avg_ret = round(sum(returns) / len(returns), 1) if returns else 0
+        logger.info("Win Rate: %s%% | Avg Return: %s%%", wr, avg_ret)
+
+    # By pattern
+    by_pat = defaultdict(lambda: {'w': 0, 'l': 0, 'e': 0, 'rets': []})
+    for s in closed:
+        p = s['pattern'].replace(' (W)', '')
+        bp = by_pat[p]
+        if s['outcome'] == 'TARGET_HIT': bp['w'] += 1
+        elif s['outcome'] == 'STOPPED_OUT': bp['l'] += 1
+        else: bp['e'] += 1
+        if s.get('actual_return_pct') is not None: bp['rets'].append(s['actual_return_pct'])
+
+    logger.info("--- By Pattern ---")
+    for p, bp in sorted(by_pat.items(), key=lambda x: x[1]['w'] + x[1]['l'], reverse=True):
+        total = bp['w'] + bp['l'] + bp['e']
+        wr = round(bp['w'] / max(bp['w'] + bp['l'], 1) * 100)
+        avg = round(sum(bp['rets']) / len(bp['rets']), 1) if bp['rets'] else 0
+        logger.info("  %-30s %3d signals | %2d%% win | avg %+.1f%%", p, total, wr, avg)
+
+    # Re-export track record
+    from scripts.refresh_signal_outcomes import _export_track_record
+    _export_track_record(sb)
+
+    # Bust cache
+    try:
+        from app.r2_storage import upload_cache_version
+        upload_cache_version()
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Backtest scanner on historical data")
+    parser.add_argument("--start", type=str, help="Start date YYYY-MM-DD")
+    parser.add_argument("--end", type=str, help="End date YYYY-MM-DD")
+    parser.add_argument("--months", type=int, help="Months back from today (alternative to --start/--end)")
+    args = parser.parse_args()
+
+    if args.months:
+        end_date = date.today() - timedelta(days=1)
+        start_date = end_date - timedelta(days=args.months * 30)
+    elif args.start and args.end:
+        start_date = date.fromisoformat(args.start)
+        end_date = date.fromisoformat(args.end)
+    else:
+        parser.error("Provide --months or --start/--end")
+
+    run_backtest(start_date, end_date)

@@ -74,12 +74,11 @@ export default function TrackRecordPage() {
   const s = data.summary
   const patterns = Object.entries(data.by_pattern).sort((a, b) => b[1].total - a[1].total)
 
+  const normalizePattern = (p: string) => p.endsWith(' (W)') ? p.slice(0, -4) : p
+
   const filtered = data.signals.filter(sig => {
     if (filter !== 'all' && sig.outcome !== filter) return false
-    if (patternFilter !== 'all') {
-      const norm = sig.pattern.endsWith(' (W)') ? sig.pattern.slice(0, -4) : sig.pattern
-      if (norm !== patternFilter) return false
-    }
+    if (patternFilter !== 'all' && normalizePattern(sig.pattern) !== patternFilter) return false
     return true
   })
 

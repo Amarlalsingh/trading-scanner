@@ -1,0 +1,58 @@
+name: Backtest Scanner
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: 'Start date (YYYY-MM-DD)'
+        required: false
+      end_date:
+        description: 'End date (YYYY-MM-DD)'
+        required: false
+      months:
+        description: 'Months back from today (alternative to start/end)'
+        required: false
+        default: '3'
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Clone EOD2 with data
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            https://github.com/BennyThadikaran/eod2.git
+
+      - name: Sync EOD2 (fetch latest NSE data)
+        continue-on-error: true
+        run: cd eod2/src && python init.py
+
+      - name: Install dependencies
+        run: |
+          pip install -r backend-python/requirements.txt
+          pip install -r eod2/requirements.txt
+
+      - name: Run Backtest
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: nse-candles
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        working-directory: backend-python
+        run: |
+          if [ -n "${{ github.event.inputs.start_date }}" ] && [ -n "${{ github.event.inputs.end_date }}" ]; then
+            python scripts/backtest.py --start "${{ github.event.inputs.start_date }}" --end "${{ github.event.inputs.end_date }}"
+          else
+            python scripts/backtest.py --months "${{ github.event.inputs.months }}"
+          fi
