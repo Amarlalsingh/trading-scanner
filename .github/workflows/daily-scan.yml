@@ -70,6 +70,14 @@ jobs:
         run: |
           python scripts/refresh_fundamentals_nse.py
           python scripts/refresh_screener.py
+      - name: Send weekly digest
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+        working-directory: backend-python
+        run: python scripts/weekly_digest.py
 
   daily-sync:
     if: >

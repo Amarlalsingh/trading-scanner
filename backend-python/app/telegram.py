@@ -130,3 +130,56 @@ def send_signal_with_chart(signal: Dict, chart_url: str) -> bool:
         f"{rr}{conf}"
     )
     return _send_photo(chart_url, caption)
+
+
+def send_signal_of_the_day(signal: Dict) -> bool:
+    """Pin the highest-conviction signal as Signal of the Day."""
+    sig_type = signal.get('signal_type', '')
+    emoji = "🟢" if sig_type == 'BUY' else "🔴"
+    conf = f"{signal['confidence']:.0%}" if signal.get('confidence') else '?'
+    rr = signal.get('risk_reward', 0)
+    status = signal.get('drawing', {}).get('status', '') if isinstance(signal.get('drawing'), dict) else ''
+
+    lines = [
+        "⭐ *SIGNAL OF THE DAY* ⭐\n",
+        f"{emoji} *{signal['symbol']}* — {signal['pattern']}",
+        f"Status: *{status.replace('_', ' ')}*" if status else "",
+        f"",
+        f"📍 Entry: ₹{signal.get('buy_price', '-')}",
+        f"🎯 Target: ₹{signal.get('target_price', '-')}",
+        f"🛑 Stop Loss: ₹{signal.get('stop_loss', '-')}",
+        f"📊 R:R {rr} | Confidence {conf}",
+        f"",
+        f"_Open scanner for chart: scantotrade.vercel.app/scan?symbol={signal['symbol']}_",
+    ]
+    return _send("\n".join(l for l in lines if l is not None))
+
+
+def send_weekly_digest(stats: Dict) -> bool:
+    """Saturday morning weekly summary."""
+    lines = [
+        "📊 *Weekly Digest*\n",
+        f"*Signals this week:* {stats.get('total', 0)}",
+        f"*Breakouts:* {stats.get('breakouts', 0)}",
+        f"*Breakdowns:* {stats.get('breakdowns', 0)}",
+    ]
+
+    if stats.get('resolved'):
+        r = stats['resolved']
+        lines.append(f"\n*Resolved this week:*")
+        lines.append(f"  ✅ {r.get('wins', 0)} hit target")
+        lines.append(f"  ❌ {r.get('losses', 0)} stopped out")
+        if r.get('wins') or r.get('losses'):
+            total = r['wins'] + r['losses']
+            wr = round(r['wins'] / total * 100) if total else 0
+            lines.append(f"  Win rate: *{wr}%*")
+
+    if stats.get('best'):
+        b = stats['best']
+        lines.append(f"\n🏆 *Best signal:* {b['symbol']} {b['pattern']} ({b['return']}%)")
+
+    if stats.get('regime'):
+        lines.append(f"\n*Market regime:* {stats['regime']}")
+
+    lines.append(f"\n_Join @ScanToTrade for daily alerts_")
+    return _send("\n".join(lines))

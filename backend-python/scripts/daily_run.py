@@ -372,6 +372,17 @@ def main():
             except Exception:
                 logger.exception("Telegram chart generation failed")
 
+            # Signal of the Day — highest confidence breakout
+            try:
+                from app.telegram import send_signal_of_the_day
+                breakout_signals = [s for s in actionable if s.get('drawing', {}).get('status') in ('BREAKOUT', '52W_BREAKOUT')]
+                if breakout_signals:
+                    best = max(breakout_signals, key=lambda s: s.get('confidence', 0))
+                    send_signal_of_the_day(best)
+                    logger.info("Telegram: Signal of the Day sent: %s", best['symbol'])
+            except Exception:
+                logger.exception("Signal of the Day failed")
+
         # Send market summary
         try:
             market_row = sb.table('market_cache').select('data').eq('sector', '_breadth').limit(1).execute()
