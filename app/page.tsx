@@ -112,20 +112,10 @@ export default function Landing() {
                     </div>
                   </div>
                 )) : (
-                  [
-                    { pattern: '52W Breakout', sector: 'Large Cap' },
-                    { pattern: 'Trendline Break', sector: 'Mid Cap' },
-                    { pattern: 'EMA Surfer', sector: 'Large Cap' },
-                    { pattern: 'Bear Flag', sector: 'Mid Cap' },
-                  ].map((s, i) => (
-                    <div key={i} className="px-4 py-2.5 border-b border-[var(--border)]/50 last:border-0 opacity-50">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold w-[90px] flex-shrink-0 text-[var(--text-muted)]">NSE:{i+1 < 10 ? '0' : ''}{i+1}••••</span>
-                        <span className="text-label text-[var(--text-muted)] flex-1">{s.pattern}</span>
-                        <span className="text-label text-[var(--text-muted)]">{s.sector}</span>
-                      </div>
-                    </div>
-                  ))
+                  <div className="px-4 py-6 text-center">
+                    <div className="text-label text-[var(--text-muted)] mb-1">Next scan after market close</div>
+                    <div className="text-label text-accent font-medium">~5 PM IST on trading days</div>
+                  </div>
                 )}
                 <Link href="/scan?tab=ALL" className="block px-4 py-2.5 text-center text-accent text-label font-medium hover:bg-accent/5 transition">
                   {signals.length > 8 ? `View all ${signals.length} breakouts →` : 'View all breakouts →'}
@@ -183,6 +173,7 @@ export default function Landing() {
               { name: 'EMA Surfer', desc: 'Riding moving average with bounce history' },
               { name: 'Trendline Break', desc: 'Descending resistance / ascending support' },
               { name: 'H&S / Double Top', desc: 'Reversal patterns with neckline levels' },
+              { name: 'Harmonic Patterns', desc: 'Gartley, Bat, Butterfly, Crab (XABCD)' },
             ].map((p, i) => (
               <FadeIn key={i} delay={i * 40}>
                 <div className="flex items-start gap-3 py-3 border-b border-[var(--border)]/40 last:border-0">
@@ -197,15 +188,15 @@ export default function Landing() {
           </div>
           <FadeIn delay={150}>
             <div className="hidden md:block border border-[var(--border)] rounded-xl bg-[var(--bg)] p-4 w-[190px] flex-shrink-0">
-              <div className="text-label text-[var(--text-muted)] mb-3">Sample signal</div>
+              <div className="text-label text-[var(--text-muted)] mb-3">Signal format</div>
               <div className="space-y-2 text-label">
-                <div className="font-bold text-sm">AJANTPHARM</div>
-                <div className="text-[var(--text-muted)] text-xs">52W Breakout</div>
+                <div className="font-bold text-sm text-[var(--text-muted)]">SYMBOL</div>
+                <div className="text-[var(--text-muted)] text-xs">Pattern Name</div>
                 <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
-                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Entry</span><span className="font-mono">₹2,978</span></div>
-                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Target</span><span className="font-mono text-bull">₹3,315</span></div>
-                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">SL</span><span className="font-mono text-bear">₹2,740</span></div>
-                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">R:R</span><span className="font-mono font-bold">1:2.8</span></div>
+                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Entry</span><span className="font-mono text-[var(--text-muted)]">₹ —</span></div>
+                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">Target</span><span className="font-mono text-bull/50">₹ —</span></div>
+                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">SL</span><span className="font-mono text-bear/50">₹ —</span></div>
+                  <div className="flex justify-between"><span className="text-[var(--text-muted)]">R:R</span><span className="font-mono text-[var(--text-muted)]">min 2:1</span></div>
                 </div>
               </div>
             </div>
