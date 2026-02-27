@@ -145,14 +145,7 @@ _delete_symbols: set = set()
 def queue_signal(signal: Dict):
     """Queue signal for batch write instead of individual HTTP call."""
     _signal_batch.append(signal)
-    _signal_history_batch.append({
-        'symbol': signal['symbol'], 'pattern': signal['pattern'],
-        'signal_type': signal['signal_type'], 'detected_on': signal['detected_on'],
-        'confidence': signal.get('confidence'), 'buy_price': signal.get('buy_price'),
-        'stop_loss': signal.get('stop_loss'), 'target_price': signal.get('target_price'),
-        'risk_reward': signal.get('risk_reward'),
-        'status': signal.get('drawing', {}).get('status'),
-    })
+    # signal_history is now appended only for actionable signals (see run_scanner_for_symbol)
 
 
 def queue_delete(symbol: str):
@@ -386,6 +379,19 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         queue_signal(signal)
         count += 1
 
+        # Also queue to signal_history only if actionable (confirmed breakout/entry)
+        status = pat.get('extra', {}).get('status', '')
+        ACTIONABLE = ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN', 'NEAR_RESISTANCE')
+        if status in ACTIONABLE:
+            _signal_history_batch.append({
+                'symbol': signal['symbol'], 'pattern': signal['pattern'],
+                'signal_type': signal['signal_type'], 'detected_on': signal['detected_on'],
+                'confidence': signal.get('confidence'), 'buy_price': signal.get('buy_price'),
+                'stop_loss': signal.get('stop_loss'), 'target_price': signal.get('target_price'),
+                'risk_reward': signal.get('risk_reward'),
+                'status': status,
+            })
+
     if count:
         print(f"  {symbol}: {count} signals queued")
 
@@ -501,4 +507,6 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
             },
         })
 
-    return {'symbol': symbol, 'signals': signals, 'sr': sr}
+    return {'symbol': symbol, 'signals': signals, 'sr': sr,
+            'actionable_signals': [s for s in signals if s.get('drawing', {}).get('status') in
+                                   ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN')]}

@@ -175,14 +175,14 @@ def run_backtest(start: date, end: date):
             for f in as_completed(futures):
                 try:
                     result = f.result()
-                    if result and result.get('signals'):
+                    if result and result.get('actionable_signals'):
                         results.append((futures[f], result))
                 except Exception:
                     pass
 
         for symbol, result in results:
             full_df = all_data[symbol]
-            for sig in result['signals']:
+            for sig in result['actionable_signals']:
                 pat_base = sig['pattern'].replace(' (W)', '')
                 key = (symbol, pat_base)
 
