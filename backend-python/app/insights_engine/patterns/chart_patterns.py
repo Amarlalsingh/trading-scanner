@@ -889,20 +889,23 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
 # ─── DESCENDING TRENDLINE BREAKOUT ─────────────────────
 
 def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
-    """Descending trendline resistance: connect significant swing highs.
-    
-    Uses prominent pivot highs (10-bar lookback) as anchors.
-    Prefers lines through the highest/most significant swing points.
-    """
+    """Descending trendline resistance: connect significant swing highs."""
     if len(df) < 60: return None
     seg = df.reset_index(drop=True)
     current = float(seg['close'].iloc[-1])
+    # Early exit: skip flat stocks
+    r60 = seg.iloc[-60:]
+    if (float(r60['high'].max()) - float(r60['low'].min())) / float(r60['low'].min()) < 0.10: return None
 
-    # Find swing highs at multiple significance levels
+    import numpy as np
+    highs = seg['high'].values
+    closes = seg['close'].values
     def find_pivots(lookback):
         pivots = []
-        for i in range(lookback, len(seg) - lookback):
-            if seg['high'].iloc[i] == seg['high'].iloc[i-lookback:i+lookback+1].max():
+        window = 2 * lookback + 1
+        if len(highs) < window: return pivots
+        for i in range(lookback, len(highs) - lookback):
+            if highs[i] == highs[i-lookback:i+lookback+1].max():
                 pivots.append(i)
         return pivots
 
@@ -934,24 +937,22 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             # Count CLEAN touches (cap at 5 — we only need enough to validate)
             touch_count = 0
-            for k in range(idx0, len(seg) - 3):
+            for k in range(idx0, len(highs) - 3):
                 tl_at_k = h0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
-                hi = float(seg['high'].iloc[k])
-                cl = float(seg['close'].iloc[k])
-                if hi > tl_at_k * 0.975 and hi <= tl_at_k * 1.02 and cl < tl_at_k:
+                if highs[k] > tl_at_k * 0.975 and highs[k] <= tl_at_k * 1.02 and closes[k] < tl_at_k:
                     touch_count += 1
                     if touch_count >= 5: break
 
-            if touch_count < 2: continue  # need at least 2 clean touches (anchors count as touches)
+            if touch_count < 2: continue
 
-            # Violations: 3+ consecutive closes above the line = line was broken before
+            # Violations: 3+ consecutive closes above the line
             violation_count = 0
             consec_above = 0
-            for k in range(idx0, len(seg) - 5):
+            for k in range(idx0, len(closes) - 5):
                 tl_at_k = h0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
-                if float(seg['close'].iloc[k]) > tl_at_k * 1.01:
+                if closes[k] > tl_at_k * 1.01:
                     consec_above += 1
                     if consec_above >= 3:
                         violation_count += 1
@@ -1047,20 +1048,21 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 # ─── ASCENDING SUPPORT TRENDLINE (breakdown) ───────────
 
 def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
-    """Ascending support trendline: connect significant swing lows.
-
-    A touch = low within 2.5% of line AND close above line (price respected support).
-    Breakdown = current close below the line (SELL signal).
-    Mirror of detect_descending_trendline.
-    """
+    """Ascending support trendline: connect significant swing lows."""
     if len(df) < 60: return None
     seg = df.reset_index(drop=True)
     current = float(seg['close'].iloc[-1])
+    # Early exit: skip flat stocks
+    r60 = seg.iloc[-60:]
+    if (float(r60['high'].max()) - float(r60['low'].min())) / float(r60['low'].min()) < 0.10: return None
 
+    import numpy as np
+    lows = seg['low'].values
+    closes_asc = seg['close'].values
     def find_pivots_low(lookback):
         pivots = []
-        for i in range(lookback, len(seg) - lookback):
-            if seg['low'].iloc[i] == seg['low'].iloc[i - lookback:i + lookback + 1].min():
+        for i in range(lookback, len(lows) - lookback):
+            if lows[i] == lows[i - lookback:i + lookback + 1].min():
                 pivots.append(i)
         return pivots
 
@@ -1088,24 +1090,21 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
             # Clean touches (cap at 5)
             touch_count = 0
-            for k in range(idx0, len(seg) - 3):
+            for k in range(idx0, len(lows) - 3):
                 tl_at_k = l0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
-                lo = float(seg['low'].iloc[k])
-                cl = float(seg['close'].iloc[k])
-                if lo >= tl_at_k * 0.98 and lo <= tl_at_k * 1.025 and cl > tl_at_k:
+                if lows[k] >= tl_at_k * 0.98 and lows[k] <= tl_at_k * 1.025 and closes_asc[k] > tl_at_k:
                     touch_count += 1
                     if touch_count >= 5: break
 
             if touch_count < 2: continue
 
-            # Violations: 3+ consecutive closes below the line = support was broken before
             violation_count = 0
             consec_below = 0
-            for k in range(idx0, len(seg) - 5):
+            for k in range(idx0, len(closes_asc) - 5):
                 tl_at_k = l0 + slope * (k - idx0)
                 if tl_at_k <= 0: break
-                if float(seg['close'].iloc[k]) < tl_at_k * 0.99:
+                if closes_asc[k] < tl_at_k * 0.99:
                     consec_below += 1
                     if consec_below >= 3:
                         violation_count += 1
