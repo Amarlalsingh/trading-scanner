@@ -171,7 +171,6 @@ def run_backtest(start: date, end: date):
 
     from concurrent.futures import ProcessPoolExecutor, as_completed
     import multiprocessing
-    pool = ProcessPoolExecutor(max_workers=min(multiprocessing.cpu_count(), 4))
 
     for day_idx, day in enumerate(trading_days):
         # ── Step 1: Check all open signals against today's price ──
@@ -214,31 +213,23 @@ def run_backtest(start: date, end: date):
 
         open_signals = still_open
 
-        # ── Step 2: Detect new signals for today ──
-        items = []
+        # ── Step 2: Detect new signals — sequential (faster than multiprocessing due to pickle overhead) ──
         for symbol, full_df in all_data.items():
             last_idx = full_df['_date_cache'].searchsorted(day, side='right')
-            if last_idx >= 50:
-                items.append((symbol, full_df.iloc[:last_idx]))
-
-        futures = {pool.submit(scan_symbol_pure, sym, trunc): sym for sym, trunc in items}
-        for f in as_completed(futures):
+            if last_idx < 50:
+                continue
             try:
-                result = f.result()
+                result = scan_symbol_pure(symbol, full_df.iloc[:last_idx])
                 if not result or not result.get('actionable_signals'):
                     continue
-                sym = futures[f]
                 for sig in result['actionable_signals']:
                     pat_base = sig['pattern'].replace(' (W)', '')
-                    key = (sym, pat_base)
+                    key = (symbol, pat_base)
                     prev = last_detected.get(key)
                     if prev and (day - prev).days <= DEDUP_WINDOW_DAYS:
                         continue
                     last_detected[key] = day
-                    open_signals.append({
-                        **sig,
-                        'detected_on': day.isoformat(),
-                    })
+                    open_signals.append({**sig, 'detected_on': day.isoformat()})
             except Exception:
                 pass
 
@@ -253,7 +244,6 @@ def run_backtest(start: date, end: date):
     for sig in open_signals:
         all_signals.append({**sig, 'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None})
 
-    pool.shutdown()
     logger.info("Backtest complete: %d total signals (%d resolved, %d open)",
                 len(all_signals), sum(1 for s in all_signals if s.get('outcome') != 'OPEN'), len(open_signals))
 
