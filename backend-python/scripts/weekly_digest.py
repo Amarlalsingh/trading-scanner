@@ -26,8 +26,10 @@ def main():
     breakdowns = [s for s in signals if s.get('signal_type') == 'SELL']
 
     # Resolved this week
-    r = sb.table('signal_history').select('outcome, actual_return_pct, symbol, pattern').gte('outcome_date', week_ago).lte('outcome_date', today_str).neq('outcome', 'OPEN').execute()
-    resolved = r.data or []
+    from app.signal_store import load_signals
+    all_history = load_signals()
+    resolved = [s for s in all_history if s.get('outcome') and s['outcome'] != 'OPEN'
+                and s.get('outcome_date') and s['outcome_date'] >= week_ago and s['outcome_date'] <= today_str]
     wins = [s for s in resolved if s['outcome'] == 'TARGET_HIT']
     losses = [s for s in resolved if s['outcome'] == 'STOPPED_OUT']
 

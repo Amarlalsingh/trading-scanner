@@ -262,12 +262,9 @@ def run_backtest(start: date, end: date):
 
 
 def _store_and_export(signals: list[dict]):
-    """Upsert backtest signals to signal_history and export track record."""
-    from app.supabase_client import get_supabase_client
-    sb = get_supabase_client()
+    """Save backtest signals to R2 and export track record."""
+    from app.signal_store import save_signals
 
-    # Clear old backtest signals (detected_on in our range) and re-insert
-    # We upsert on (symbol, pattern, detected_on) — this replaces old signals with new ones
     rows = []
     for sig in signals:
         rows.append({
@@ -281,15 +278,14 @@ def _store_and_export(signals: list[dict]):
             'target_price': sig.get('target_price'),
             'risk_reward': sig.get('risk_reward'),
             'status': sig.get('drawing', {}).get('status') if isinstance(sig.get('drawing'), dict) else sig.get('status'),
-            'outcome': sig['outcome'],
+            'outcome': sig.get('outcome', 'OPEN'),
             'actual_return_pct': sig.get('actual_return_pct'),
             'outcome_date': sig.get('outcome_date'),
         })
 
     if rows:
-        for i in range(0, len(rows), 500):
-            sb.table('signal_history').upsert(rows[i:i+500], on_conflict='symbol,pattern,detected_on').execute()
-        logger.info("Upserted %d signals to signal_history", len(rows))
+        save_signals(rows)
+        logger.info("Saved %d signals to R2", len(rows))
 
     # Compute and print summary
     closed = [s for s in signals if s['outcome'] != 'OPEN']
@@ -324,8 +320,8 @@ def _store_and_export(signals: list[dict]):
         logger.info("  %-30s %3d signals | %2d%% win | avg %+.1f%%", p, total, wr, avg)
 
     # Re-export track record
-    from scripts.refresh_signal_outcomes import _export_track_record
-    _export_track_record(sb)
+    from scripts.refresh_signal_outcomes import _export_track_record_from_list
+    _export_track_record_from_list(rows)
 
     # Bust cache
     try:

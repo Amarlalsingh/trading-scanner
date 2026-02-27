@@ -56,21 +56,14 @@ def _read_prices(symbol: str) -> pd.DataFrame:
 
 
 def refresh_outcomes():
-    sb = get_supabase_client()
+    from app.signal_store import load_signals, save_signals
 
-    # Fetch all OPEN signals
-    open_signals = []
-    offset = 0
-    while True:
-        r = sb.table('signal_history').select('*').eq('outcome', 'OPEN').range(offset, offset + 999).execute()
-        batch = r.data or []
-        open_signals.extend(batch)
-        if len(batch) < 1000:
-            break
-        offset += 1000
+    all_signals = load_signals()
+    open_signals = [s for s in all_signals if s.get('outcome', 'OPEN') == 'OPEN']
 
     if not open_signals:
         logger.info("No open signals to check")
+        _export_track_record_from_list(all_signals)
         return
 
     logger.info("Checking %d open signals", len(open_signals))
@@ -158,43 +151,42 @@ def refresh_outcomes():
 
             if outcome:
                 updates.append({
-                    'id': sig['id'],
+                    'symbol': sig['symbol'],
+                    'pattern': sig['pattern'],
+                    'detected_on': sig['detected_on'],
                     'outcome': outcome,
                     'actual_return_pct': actual_return,
                     'outcome_date': outcome_date,
                 })
 
-    # Batch update
+    # Apply updates to in-memory signals and save to R2
     if updates:
+        update_map = {}
         for u in updates:
-            sb.table('signal_history').update({
-                'outcome': u['outcome'],
-                'actual_return_pct': u['actual_return_pct'],
-                'outcome_date': u['outcome_date'],
-            }).eq('id', u['id']).execute()
+            # Key by symbol+pattern+detected_on since we no longer have DB ids
+            key = (u.get('symbol'), u.get('pattern'), u.get('detected_on'))
+            update_map[key] = u
+
+        for s in all_signals:
+            key = (s.get('symbol'), s.get('pattern'), s.get('detected_on'))
+            if key in update_map:
+                u = update_map[key]
+                s['outcome'] = u['outcome']
+                s['actual_return_pct'] = u['actual_return_pct']
+                s['outcome_date'] = u['outcome_date']
+
+        save_signals(all_signals)
         logger.info("Updated %d signal outcomes", len(updates))
     else:
         logger.info("No outcome changes")
 
-    # Export aggregated stats to R2
-    _export_track_record(sb)
+    _export_track_record_from_list(all_signals)
 
 
-def _export_track_record(sb):
-    """Export track record JSON to R2 CDN."""
+def _export_track_record_from_list(all_signals):
+    """Export track record JSON to R2 CDN from in-memory signal list."""
     import json
     import tempfile
-
-    # Fetch all signals (paginate through all — can be 10K+)
-    all_signals = []
-    offset = 0
-    while offset < 15000:
-        r = sb.table('signal_history').select('*').order('detected_on', desc=True).range(offset, offset + 999).execute()
-        batch = r.data or []
-        all_signals.extend(batch)
-        if len(batch) < 999:
-            break
-        offset += 999
 
     if not all_signals:
         return

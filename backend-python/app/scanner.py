@@ -197,14 +197,11 @@ def flush_batches():
         logger.info("Flushed %d signals", len(_signal_batch))
         _signal_batch.clear()
 
-    # Batch upsert signal history
+    # Batch upsert signal history → R2
     if _signal_history_batch:
-        for i in range(0, len(_signal_history_batch), 500):
-            try:
-                sb.table('signal_history').upsert(_signal_history_batch[i:i+500], on_conflict='symbol,pattern,detected_on').execute()
-            except Exception:
-                pass
-        logger.info("Flushed %d signal history entries", len(_signal_history_batch))
+        from .signal_store import add_signals
+        add_signals(_signal_history_batch)
+        logger.info("Flushed %d signal history entries to R2", len(_signal_history_batch))
         _signal_history_batch.clear()
 
     # Batch upsert S/R
