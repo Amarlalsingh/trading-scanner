@@ -79,6 +79,7 @@ def backfill(months: int = 6):
             df = _read_eod2_csv(csv_path)
             df = _adjust_splits(df.copy(), symbol)
             df = df.sort_values('date')
+            df['date'] = pd.to_datetime(df['date'])
         except Exception:
             continue
 
