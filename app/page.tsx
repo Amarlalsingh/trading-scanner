@@ -106,7 +106,7 @@ export default function Landing() {
                       <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.pattern}</span>
                       {s.target_price && s.buy_price && (
                         <span className="text-label font-mono text-bull flex-shrink-0">
-                          +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
+                          Target +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
                         </span>
                       )}
                     </div>
