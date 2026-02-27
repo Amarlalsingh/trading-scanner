@@ -192,7 +192,7 @@ def _export_track_record_from_list(all_signals):
         return
 
     # Compute stats
-    closed = [s for s in all_signals if s.get('outcome') and s['outcome'] != 'OPEN']
+    closed = [s for s in all_signals if s.get('outcome') in ('TARGET_HIT', 'STOPPED_OUT')]
     wins = [s for s in closed if s['outcome'] == 'TARGET_HIT']
     losses = [s for s in closed if s['outcome'] == 'STOPPED_OUT']
     expired = [s for s in closed if s['outcome'] == 'EXPIRED']

@@ -194,13 +194,13 @@ def run_backtest(start: date, end: date):
             if is_buy:
                 if target and hi >= target:
                     outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
-                elif sl and lo <= sl:
-                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
+                elif sl and cl <= sl:  # Use CLOSE not LOW — prevents slow bleed bypassing SL
+                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((cl - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
             else:
                 if target and lo <= target:
                     outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': day.isoformat()}
-                elif sl and hi >= sl:
-                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * -100, 1), 'outcome_date': day.isoformat()}
+                elif sl and cl >= sl:  # Use CLOSE not HIGH for SELL signals
+                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - cl) / entry * -100, 1), 'outcome_date': day.isoformat()}
 
             if not outcome and days_held > hold_days:
                 ret = round(((cl - entry) / entry * 100 if is_buy else (entry - cl) / entry * 100), 1)
@@ -278,7 +278,7 @@ def _store_and_export(signals: list[dict]):
         logger.info("Saved %d signals to R2", len(rows))
 
     # Compute and print summary
-    closed = [s for s in signals if s['outcome'] != 'OPEN']
+    closed = [s for s in signals if s.get('outcome') in ('TARGET_HIT', 'STOPPED_OUT')]
     wins = [s for s in closed if s['outcome'] == 'TARGET_HIT']
     losses = [s for s in closed if s['outcome'] == 'STOPPED_OUT']
     expired = [s for s in closed if s['outcome'] == 'EXPIRED']

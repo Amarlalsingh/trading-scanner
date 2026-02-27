@@ -1179,18 +1179,18 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 
 # Daily: short-term patterns
 DAILY_DETECTORS = [
-    detect_bull_flag,
+    # detect_bull_flag,  # disabled: 11% win rate, negative avg return
     detect_bear_flag,
     # detect_vcp,  # disabled: too many false positives
     # detect_triangle,  # disabled: symmetrical triangle not reliable
-    detect_cup_and_handle,
+    # detect_cup_and_handle,  # disabled: 0% win rate in backtest
     detect_descending_trendline,
     detect_ascending_trendline,
 ]
 
 # Weekly: long-term patterns (H&S, double top/bottom, cup & handle)
 WEEKLY_DETECTORS = [
-    detect_cup_and_handle,
+    # detect_cup_and_handle,  # disabled: 0% win rate
 ]
 
 ALL_DETECTORS = [
