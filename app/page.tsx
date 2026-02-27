@@ -134,9 +134,9 @@ export default function Landing() {
           {[
               { value: signals.length || 120, suffix: '+', label: 'Active Signals', color: 'text-accent' },
               { value: 3000, suffix: '+', label: 'Stocks Scanned', color: '' },
-              { value: track ? track.summary.avg_return : 0, suffix: '%', label: 'Avg Return/Signal', color: (track?.summary.avg_return || 0) >= 0 ? 'text-bull' : 'text-bear', hide: !track, decimals: 1, prefix: (track?.summary.avg_return || 0) >= 0 ? '+' : '' },
-              { value: track?.summary.wins || 0, suffix: '', label: 'Targets Hit', color: 'text-bull', hide: !track },
-            ].filter(s => !s.hide).map((s, i) => (
+              { value: track && track.summary.wins > 0 ? track.summary.avg_return : null, suffix: '%', label: 'Avg Return/Signal', color: (track?.summary.avg_return || 0) >= 0 ? 'text-bull' : 'text-bear', decimals: 1, prefix: (track?.summary.avg_return || 0) >= 0 ? '+' : '' },
+              { value: track && track.summary.wins > 0 ? track.summary.wins : null, suffix: '', label: 'Targets Hit', color: 'text-bull' },
+            ].filter(s => s.value !== null).map((s, i) => (
             <div key={i}>
               <div className={`text-xl font-bold font-mono tabular-nums ${s.color}`}><CountUp to={s.value} suffix={s.suffix} prefix={s.prefix || ''} decimals={s.decimals || 0} /></div>
               <div className="text-label text-[var(--text-muted)]">{s.label}</div>
@@ -147,17 +147,17 @@ export default function Landing() {
 
       {/* ── LIVE MARKET STRIP ── */}
       {sectors.length > 0 && (
-        <section className="px-4 py-4 border-t border-[var(--border)]">
-          <div className="max-w-4xl mx-auto flex gap-4 overflow-x-auto scrollbar-hide">
+        <section className="px-4 py-3 border-t border-[var(--border)] bg-[var(--surface)]/30">
+          <div className="max-w-4xl mx-auto flex gap-5 overflow-x-auto scrollbar-hide items-center">
             {sectors.map((s: any, i: number) => (
-              <div key={i} className="flex-shrink-0 flex items-center gap-2 text-label">
-                <span className="text-[var(--text-muted)]">{(s.sector || '').replace(/^(Nifty |NIFTY )/, '')}</span>
-                <span className={`font-mono font-bold ${(s.daily_change || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>
-                  {(s.daily_change || 0) >= 0 ? '+' : ''}{s.daily_change || 0}%
+              <div key={i} className="flex-shrink-0 flex items-center gap-1.5 text-xs">
+                <span className="text-[var(--text-muted)] whitespace-nowrap">{(s.sector || '').replace(/^(Nifty |NIFTY )/, '')}</span>
+                <span className={`font-mono font-semibold ${(s.daily_change || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>
+                  {(s.daily_change || 0) >= 0 ? '+' : ''}{(s.daily_change || 0).toFixed(1)}%
                 </span>
               </div>
             ))}
-            <Link href="/market" className="flex-shrink-0 text-accent text-label font-medium">More →</Link>
+            <Link href="/market" className="flex-shrink-0 text-accent text-xs font-medium whitespace-nowrap">More →</Link>
           </div>
         </section>
       )}
@@ -334,7 +334,8 @@ export default function Landing() {
       </section>
 
       <footer className="px-4 py-6 text-center text-label text-[var(--text-muted)] border-t border-[var(--border)]">
-        Built for Indian traders · Scans NSE daily · Not financial advice
+        <p className="mb-2">Built for Indian traders · Scans NSE daily · Not financial advice</p>
+        <a href="https://t.me/ScanTradeBot" target="_blank" rel="noopener" className="text-accent hover:underline">Share feedback →</a>
       </footer>
     </div>
   )
