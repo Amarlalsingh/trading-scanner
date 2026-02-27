@@ -124,34 +124,6 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ── STATS BAR ── */}
-      <section className="px-4 py-6 border-t border-[var(--border)] bg-[var(--surface)]/50">
-        <div className="max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-          <div>
-            <div className="text-xl font-bold font-mono tabular-nums text-accent">{signals.length > 0 ? `${signals.length}+` : '120+'}</div>
-            <div className="text-label text-[var(--text-muted)]">Active Signals</div>
-          </div>
-          <div>
-            <div className="text-xl font-bold font-mono tabular-nums">3,000+</div>
-            <div className="text-label text-[var(--text-muted)]">Stocks Scanned</div>
-          </div>
-          {track && track.summary.wins > 0 && (
-            <div>
-              <div className={`text-xl font-bold font-mono tabular-nums ${track.summary.avg_return >= 0 ? 'text-bull' : 'text-bear'}`}>
-                <CountUp to={track.summary.avg_return} suffix="%" decimals={1} prefix={track.summary.avg_return >= 0 ? '+' : ''} />
-              </div>
-              <div className="text-label text-[var(--text-muted)]">Avg Return/Signal</div>
-            </div>
-          )}
-          {track && track.summary.wins > 0 && (
-            <div>
-              <div className="text-xl font-bold font-mono tabular-nums text-bull"><CountUp to={track.summary.wins} /></div>
-              <div className="text-label text-[var(--text-muted)]">Targets Hit</div>
-            </div>
-          )}
-        </div>
-      </section>
-
       {/* ── STATS + SECTOR BAR ── */}
       <section className="px-4 py-6 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto space-y-4">
@@ -268,43 +240,45 @@ export default function Landing() {
 
       {/* ── MARKET BREADTH + SECTORS ── */}
       <section className="px-4 py-12 border-t border-[var(--border)] bg-[var(--surface)]/40">
-        <div className="max-w-4xl mx-auto md:flex gap-8">
-          <FadeIn>
+        <div className="max-w-4xl mx-auto">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 md:p-8 md:flex items-center gap-8">
             <div className="flex-1 mb-6 md:mb-0">
-              <h3 className="text-lg md:text-xl font-bold mb-3">Know When to Trade</h3>
-              <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
-                Breakouts work in strong markets. Our breadth dashboard shows the regime, sector rotation, and relative strength — so you trade with the market, not against it.
-              </p>
-              <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
-                {['Market regime: Strong / Healthy / Mixed / Weak', 'Sector momentum across 1W to 1Y', 'Relative strength vs Nifty 50', '52W highs vs lows ratio'].map(t => (
-                  <li key={t} className="flex items-center gap-2"><span className="text-bull text-label">✓</span>{t}</li>
-                ))}
-              </ul>
-              <Link href="/market" className="inline-block mt-4 text-accent text-sm hover:underline">Explore market dashboard →</Link>
+              <FadeIn>
+                <h3 className="text-lg md:text-xl font-bold mb-3">Know When to Trade</h3>
+                <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
+                  Breakouts work in strong markets. Our breadth dashboard shows the regime, sector rotation, and relative strength — so you trade with the market, not against it.
+                </p>
+                <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
+                  {['Market regime: Strong / Healthy / Mixed / Weak', 'Sector momentum across 1W to 1Y', 'Relative strength vs Nifty 50', '52W highs vs lows ratio'].map(t => (
+                    <li key={t} className="flex items-center gap-2"><span className="text-bull text-label">✓</span>{t}</li>
+                  ))}
+                </ul>
+                <Link href="/market" className="inline-block mt-4 text-accent text-sm hover:underline">Explore market dashboard →</Link>
+              </FadeIn>
             </div>
-          </FadeIn>
-          {breadth && (
-            <FadeIn delay={100}>
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 w-full md:w-[240px] flex-shrink-0">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="text-label text-[var(--text-muted)]">Live</span>
-                  {regime && <span className={`text-label font-bold ${regime.color}`}>{regime.text}</span>}
-                </div>
-                {[{ l: '> 200 SMA', p: breadth.above_200_pct }, { l: '> 50 SMA', p: breadth.above_50_pct }].map(g => (
-                  <div key={g.l} className="mb-2">
-                    <div className="flex justify-between text-label mb-0.5"><span className="text-[var(--text-muted)]">{g.l}</span><span className="font-mono">{g.p}%</span></div>
-                    <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${g.p >= 55 ? 'bg-bull/70' : g.p >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.p}%` }} />
-                    </div>
+            {breadth && (
+              <FadeIn delay={100}>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-light)]/50 p-5 w-full md:w-[240px] flex-shrink-0">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="text-label text-[var(--text-muted)]">Live</span>
+                    {regime && <span className={`text-label font-bold ${regime.color}`}>{regime.text}</span>}
                   </div>
-                ))}
-                <div className="flex justify-between text-label mt-2 pt-2 border-t border-[var(--border)]">
-                  <span className="text-bull">{breadth.new_52w_highs} highs</span>
-                  <span className="text-bear">{breadth.new_52w_lows} lows</span>
+                  {[{ l: '> 200 SMA', p: breadth.above_200_pct }, { l: '> 50 SMA', p: breadth.above_50_pct }].map(g => (
+                    <div key={g.l} className="mb-2">
+                      <div className="flex justify-between text-label mb-0.5"><span className="text-[var(--text-muted)]">{g.l}</span><span className="font-mono">{g.p}%</span></div>
+                      <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                        <div className={`h-full rounded-full ${g.p >= 55 ? 'bg-bull/70' : g.p >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.p}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex justify-between text-label mt-2 pt-2 border-t border-[var(--border)]">
+                    <span className="text-bull">{breadth.new_52w_highs} highs</span>
+                    <span className="text-bear">{breadth.new_52w_lows} lows</span>
+                  </div>
                 </div>
-              </div>
-            </FadeIn>
-          )}
+              </FadeIn>
+            )}
+          </div>
         </div>
       </section>
 
