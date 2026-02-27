@@ -108,23 +108,23 @@ export default function Landing() {
                       <span className="text-label text-[var(--text-muted)] flex-1 truncate">{s.pattern}</span>
                       {s.target_price && s.buy_price && (
                         <span className="text-label font-mono text-bull flex-shrink-0">
-                          ₹{s.buy_price} → +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
+                          Target +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
                         </span>
                       )}
                     </div>
                   </div>
                 )) : (
                   [
-                    { symbol: 'POLYCAB', pattern: '52W Breakout', entry: '8,506', upside: 15 },
-                    { symbol: 'AJANTPHARM', pattern: '52W Breakout', entry: '2,978', upside: 11 },
-                    { symbol: 'TVSHLTD', pattern: 'Cup & Handle (W)', entry: '15,547', upside: 30 },
-                    { symbol: 'BANKBARODA', pattern: 'Trendline Break', entry: '324', upside: 14 },
+                    { pattern: '52W Breakout', sector: 'Large Cap' },
+                    { pattern: 'Trendline Break', sector: 'Mid Cap' },
+                    { pattern: 'EMA Surfer', sector: 'Large Cap' },
+                    { pattern: 'Bear Flag', sector: 'Mid Cap' },
                   ].map((s, i) => (
-                    <div key={i} className="px-4 py-2.5 border-b border-[var(--border)]/50 last:border-0 opacity-60">
+                    <div key={i} className="px-4 py-2.5 border-b border-[var(--border)]/50 last:border-0 opacity-50">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold w-[90px] flex-shrink-0">{s.symbol}</span>
-                        <span className="text-label text-[var(--text-muted)] flex-1 truncate">{s.pattern}</span>
-                        <span className="text-label font-mono text-bull flex-shrink-0">₹{s.entry} → +{s.upside}%</span>
+                        <span className="text-sm font-semibold w-[90px] flex-shrink-0 text-[var(--text-muted)]">NSE:{i+1 < 10 ? '0' : ''}{i+1}••••</span>
+                        <span className="text-label text-[var(--text-muted)] flex-1">{s.pattern}</span>
+                        <span className="text-label text-[var(--text-muted)]">{s.sector}</span>
                       </div>
                     </div>
                   ))
