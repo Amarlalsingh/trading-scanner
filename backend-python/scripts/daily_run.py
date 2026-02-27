@@ -209,7 +209,7 @@ def main():
             logger.warning("EOD2 data is stale (%s, cutoff %s) — skipping ingest/scanner, running export only", last_date, cutoff)
             export_json_to_r2()
             return
-            return
+        logger.info("EOD2 data date: %s (today: %s)", last_date, date.today())
 
     # Step 2: Ingest stocks → R2
     from app.ingest import ingest_daily_data
