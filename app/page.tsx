@@ -120,8 +120,8 @@ export default function Landing() {
                     </div>
                   </div>
                 )}
-                <Link href="/scan" className="block px-4 py-2.5 text-center text-accent text-label font-medium hover:bg-accent/5 transition">
-                  {signals.length > 8 ? `View all ${signals.length} signals →` : 'View all signals →'}
+                <Link href="/scan?tab=ALL" className="block px-4 py-2.5 text-center text-accent text-label font-medium hover:bg-accent/5 transition">
+                  {signals.length > 8 ? `View all ${signals.length} breakouts →` : 'View all breakouts →'}
                 </Link>
               </div>
             </div>
