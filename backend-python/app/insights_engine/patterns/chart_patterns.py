@@ -638,16 +638,25 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
     seg = df.iloc[-250:].reset_index(drop=True) if len(df) > 250 else df.reset_index(drop=True)
     current = float(seg['close'].iloc[-1])
 
-    for handle_len in range(min(60, len(seg) // 3), 4, -1):  # max 60 bar handle
-        handle = seg.iloc[len(seg) - handle_len:]
-        cup_seg = seg.iloc[:len(seg) - handle_len]
-        if len(cup_seg) < 25: break
+    # Strategy: find right rim candidates (recent local highs), then look for cup before it
+    # Handle = bars after right rim until now
+    # This ensures handle starts right after the right rim
 
-        # Right rim: highest CLOSE in last third of cup_seg
-        rim_zone = max(10, len(cup_seg) // 3)
-        rim_slice = cup_seg['close'].iloc[-rim_zone:]
-        right_rim_pos = int(rim_slice.idxmax())
+    # Find local high candidates in the last 60 bars (potential right rims)
+    rim_candidates = []
+    for i in range(max(25, len(seg) - 60), len(seg) - 5):
+        window = seg['close'].iloc[max(0, i-3):i+4]
+        if seg['close'].iloc[i] == window.max():
+            rim_candidates.append(i)
+    if not rim_candidates:
+        return None
+
+    for right_rim_pos in sorted(rim_candidates, key=lambda i: seg['close'].iloc[i], reverse=True):
         right_rim = float(seg['close'].iloc[right_rim_pos])
+        handle_len = len(seg) - right_rim_pos - 1  # bars after right rim
+        if handle_len < 5 or handle_len > 60: continue
+        handle = seg.iloc[right_rim_pos + 1:]
+        cup_seg = seg.iloc[:right_rim_pos + 1]
 
         # Left rim: highest HIGH before the cup, searching backwards
         left_rim_pos = None
@@ -682,12 +691,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         if right_rim < left_rim * 0.92: continue
 
         # Right rim must be a local high (not just the latest close still climbing)
-        # Check that price has pulled back from right rim (handle starting to form)
-        if right_rim_pos >= len(seg) - 3: continue  # right rim is too recent, no handle possible
-        # Right rim must be within last 40% of the data — reject stale cups
-        if right_rim_pos < len(seg) * 0.6: continue
-        # For actionable patterns, right rim must be within last 30 bars
-        if len(seg) - right_rim_pos > 30: continue
+        # (already guaranteed by rim_candidates search above)
 
         # U-shape check
         third = max(cup_len // 3, 1)
