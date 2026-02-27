@@ -107,22 +107,24 @@ export default function Landing() {
                       <span className="text-sm font-semibold w-[90px] flex-shrink-0 truncate">{s.symbol}</span>
                       <span className="text-label text-[var(--text-muted)] flex-1 truncate">{s.pattern}</span>
                       {s.target_price && s.buy_price && (
-                        <span className="text-label font-mono text-bull flex-shrink-0">+{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%</span>
+                        <span className="text-label font-mono text-bull flex-shrink-0">
+                          ₹{s.buy_price} → +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
+                        </span>
                       )}
                     </div>
                   </div>
                 )) : (
                   [
-                    { symbol: 'POLYCAB', pattern: '52W Breakout', upside: 15 },
-                    { symbol: 'AJANTPHARM', pattern: '52W Breakout', upside: 11 },
-                    { symbol: 'TVSHLTD', pattern: 'Cup & Handle (W)', upside: 30 },
-                    { symbol: 'BANKBARODA', pattern: 'Trendline Break', upside: 14 },
+                    { symbol: 'POLYCAB', pattern: '52W Breakout', entry: '8,506', upside: 15 },
+                    { symbol: 'AJANTPHARM', pattern: '52W Breakout', entry: '2,978', upside: 11 },
+                    { symbol: 'TVSHLTD', pattern: 'Cup & Handle (W)', entry: '15,547', upside: 30 },
+                    { symbol: 'BANKBARODA', pattern: 'Trendline Break', entry: '324', upside: 14 },
                   ].map((s, i) => (
                     <div key={i} className="px-4 py-2.5 border-b border-[var(--border)]/50 last:border-0 opacity-60">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold w-[90px] flex-shrink-0">{s.symbol}</span>
                         <span className="text-label text-[var(--text-muted)] flex-1 truncate">{s.pattern}</span>
-                        <span className="text-label font-mono text-bull flex-shrink-0">+{s.upside}%</span>
+                        <span className="text-label font-mono text-bull flex-shrink-0">₹{s.entry} → +{s.upside}%</span>
                       </div>
                     </div>
                   ))
@@ -163,18 +165,6 @@ export default function Landing() {
               </div>
             )}
           </div>
-          {sectors.length > 0 && (
-            <div className="flex gap-4 overflow-x-auto scrollbar-hide items-center pt-2 border-t border-[var(--border)]/50">
-              
-              {sectors.map((s: any, i: number) => (
-                <div key={i} className="flex-shrink-0 flex items-center gap-1 text-xs">
-                  <span className="text-[var(--text-muted)] whitespace-nowrap">{(s.sector || '').replace(/^(Nifty |NIFTY )/, '')}</span>
-                  <span className={`font-mono font-semibold ${(s.daily_change || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>{(s.daily_change || 0) >= 0 ? '+' : ''}{(s.daily_change || 0).toFixed(1)}%</span>
-                </div>
-              ))}
-              <Link href="/market" className="flex-shrink-0 text-accent text-xs font-medium ml-auto whitespace-nowrap">Full market →</Link>
-            </div>
-          )}
         </div>
       </section>
 
