@@ -269,7 +269,11 @@ def _export_track_record(sb):
             'outcome': s.get('outcome', 'OPEN'),
             'actual_return_pct': s.get('actual_return_pct'),
             'outcome_date': s.get('outcome_date'),
-        } for s in all_signals[:2000]],  # last 2000 signals
+        } for s in (
+            # Closed signals first (most interesting), then recent open ones
+            [s for s in all_signals if s.get('outcome') and s['outcome'] != 'OPEN'][:1500] +
+            [s for s in all_signals if s.get('outcome') == 'OPEN'][:500]
+        )],
     }
 
     try:
