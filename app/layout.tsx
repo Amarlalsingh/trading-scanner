@@ -12,6 +12,7 @@ const inter = Inter({ subsets: ['latin'] })
 export const metadata: Metadata = {
   title: 'ScanBreakout — Stock Breakout Scanner | Breakouts, Patterns & Alerts',
   description: 'Automated scanner detects chart patterns, 52W breakouts, and EMA surfer setups across 3,000+ NSE stocks daily. Free Telegram alerts with entry, SL & target.',
+  metadataBase: new URL('https://scanbreakout.com'),
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#f9fafb' },
     { media: '(prefers-color-scheme: dark)', color: '#0e1117' },
@@ -20,13 +21,15 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'ScanBreakout' },
   openGraph: {
     title: 'ScanBreakout — Stock Breakout Scanner',
-    description: 'Detects breakouts, cup & handles, trendline breaks across 3,000+ NSE stocks. Free daily Telegram alerts.',
+    description: 'Scans 3,000+ NSE stocks daily for breakouts, chart patterns & EMA setups. Free Telegram alerts with entry, SL & target.',
     type: 'website',
+    url: 'https://scanbreakout.com',
+    siteName: 'ScanBreakout',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'ScanBreakout — Stock Breakout Scanner',
-    description: 'AI scans 3,000+ NSE stocks daily for breakouts & patterns. Free Telegram alerts.',
+    description: 'Scans 3,000+ stocks daily for breakouts & patterns. Free Telegram alerts.',
   },
 }
 
