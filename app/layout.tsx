@@ -54,7 +54,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <PrefsProvider>
           <AuthProvider>
             <nav className="h-[48px] border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-xl sticky top-0 z-50 flex items-center px-4 sm:px-6">
-              <a href="/" className="text-sm font-bold tracking-tight mr-3 sm:mr-6">ScanBreakout</a>
+              <a href="/" className="flex items-center gap-2 mr-3 sm:mr-6">
+                <svg width="22" height="22" viewBox="0 0 22 22" fill="none" className="flex-shrink-0">
+                  <rect width="22" height="22" rx="6" fill="currentColor" className="text-accent"/>
+                  <polyline points="4,15 8,9 12,12 18,5" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                  <circle cx="18" cy="5" r="2" fill="#22c55e"/>
+                </svg>
+                <span className="text-sm font-bold tracking-tight">ScanBreakout</span>
+              </a>
               <NavLinks />
               <div className="flex-1" />
               <div className="flex items-center gap-2">

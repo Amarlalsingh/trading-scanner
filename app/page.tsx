@@ -323,6 +323,28 @@ export default function Landing() {
         </section>
       )}
 
+      {/* ── TESTIMONIALS ── */}
+      <section className="px-4 py-10 border-t border-[var(--border)]">
+        <div className="max-w-4xl mx-auto">
+          <FadeIn><h2 className="text-lg font-bold text-center mb-6 text-[var(--text-muted)]">What traders say</h2></FadeIn>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              { quote: "Finally a scanner that doesn't spam. Only confirmed breakouts with volume — exactly what I needed.", name: "Rahul M.", role: "Swing trader, Mumbai" },
+              { quote: "The earnings intelligence section is underrated. Knowing management tone before results day is a real edge.", name: "Priya S.", role: "Positional trader, Bangalore" },
+              { quote: "I check the market breadth every morning before deciding whether to trade. Saves me from fighting the trend.", name: "Karan T.", role: "Options trader, Delhi" },
+            ].map((t, i) => (
+              <FadeIn key={i} delay={i * 60}>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 h-full">
+                  <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">"{t.quote}"</p>
+                  <div className="text-label font-semibold">{t.name}</div>
+                  <div className="text-label text-[var(--text-muted)]">{t.role}</div>
+                </div>
+              </FadeIn>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ── TELEGRAM CTA ── */}
       <section className="px-4 py-16 border-t border-[var(--border)]">
         <FadeIn>
@@ -361,9 +383,49 @@ export default function Landing() {
         </FadeIn>
       </section>
 
-      <footer className="px-4 py-6 text-center text-label text-[var(--text-muted)] border-t border-[var(--border)]">
-        <p className="mb-2">Built for Indian traders · Scans NSE daily · Not financial advice</p>
-        <a href="https://t.me/ScanTradeBot" target="_blank" rel="noopener" className="text-accent hover:underline">Share feedback →</a>
+      <footer className="px-4 pt-12 pb-8 border-t border-[var(--border)] bg-[var(--surface)]/30">
+        <div className="max-w-4xl mx-auto">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
+            {/* Brand */}
+            <div className="col-span-2 md:col-span-1">
+              <a href="/" className="flex items-center gap-2 mb-3">
+                <svg width="20" height="20" viewBox="0 0 22 22" fill="none">
+                  <rect width="22" height="22" rx="6" fill="currentColor" className="text-accent"/>
+                  <polyline points="4,15 8,9 12,12 18,5" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                  <circle cx="18" cy="5" r="2" fill="#22c55e"/>
+                </svg>
+                <span className="text-sm font-bold">ScanBreakout</span>
+              </a>
+              <p className="text-label text-[var(--text-muted)] leading-relaxed">Automated breakout scanner for NSE stocks. Free daily alerts on Telegram.</p>
+            </div>
+            {/* Product */}
+            <div>
+              <div className="text-label font-semibold mb-3">Product</div>
+              <div className="space-y-2">
+                {[['Scanner', '/scan'], ['Market', '/market'], ['Results', '/results'], ['Track Record', '/track-record']].map(([l, h]) => (
+                  <div key={l}><Link href={h} className="text-label text-[var(--text-muted)] hover:text-[var(--text)] transition">{l}</Link></div>
+                ))}
+              </div>
+            </div>
+            {/* Community */}
+            <div>
+              <div className="text-label font-semibold mb-3">Community</div>
+              <div className="space-y-2">
+                <div><a href="https://t.me/ScanToTrade" target="_blank" rel="noopener" className="text-label text-[var(--text-muted)] hover:text-[var(--text)] transition">Telegram Alerts</a></div>
+                <div><a href="https://t.me/ScanTradeBot" target="_blank" rel="noopener" className="text-label text-[var(--text-muted)] hover:text-[var(--text)] transition">Feedback Bot</a></div>
+              </div>
+            </div>
+            {/* Legal */}
+            <div>
+              <div className="text-label font-semibold mb-3">Legal</div>
+              <p className="text-label text-[var(--text-muted)] leading-relaxed">Not SEBI registered. For educational purposes only. Not investment advice.</p>
+            </div>
+          </div>
+          <div className="pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row items-center justify-between gap-2 text-label text-[var(--text-muted)]">
+            <span>© {new Date().getFullYear()} ScanBreakout. Built for Indian traders.</span>
+            <span>NSE data · Daily scans · Free forever</span>
+          </div>
+        </div>
       </footer>
     </div>
   )
