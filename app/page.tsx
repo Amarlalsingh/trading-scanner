@@ -132,17 +132,28 @@ export default function Landing() {
       {/* ── STATS BAR ── */}
       <section className="px-4 py-6 border-t border-[var(--border)] bg-[var(--surface)]/50">
         <div className="max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-          {[
-              { value: signals.length || 120, suffix: '+', label: 'Active Signals', color: 'text-accent' },
-              { value: 3000, suffix: '+', label: 'Stocks Scanned', color: '' },
-              { value: track && track.summary.wins > 0 ? track.summary.avg_return : null, suffix: '%', label: 'Avg Return/Signal', color: (track?.summary.avg_return || 0) >= 0 ? 'text-bull' : 'text-bear', decimals: 1, prefix: (track?.summary.avg_return || 0) >= 0 ? '+' : '' },
-              { value: track && track.summary.wins > 0 ? track.summary.wins : null, suffix: '', label: 'Targets Hit', color: 'text-bull' },
-            ].filter(s => s.value !== null && s.value !== undefined).map((s: any, i: number) => (
-            <div key={i}>
-              <div className={`text-xl font-bold font-mono tabular-nums ${s.color}`}><CountUp to={s.value} suffix={s.suffix} prefix={s.prefix || ''} decimals={s.decimals || 0} /></div>
-              <div className="text-label text-[var(--text-muted)]">{s.label}</div>
+          <div>
+            <div className="text-xl font-bold font-mono tabular-nums text-accent">{signals.length > 0 ? `${signals.length}+` : '120+'}</div>
+            <div className="text-label text-[var(--text-muted)]">Active Signals</div>
+          </div>
+          <div>
+            <div className="text-xl font-bold font-mono tabular-nums">3,000+</div>
+            <div className="text-label text-[var(--text-muted)]">Stocks Scanned</div>
+          </div>
+          {track && track.summary.wins > 0 && (
+            <div>
+              <div className={`text-xl font-bold font-mono tabular-nums ${track.summary.avg_return >= 0 ? 'text-bull' : 'text-bear'}`}>
+                <CountUp to={track.summary.avg_return} suffix="%" decimals={1} prefix={track.summary.avg_return >= 0 ? '+' : ''} />
+              </div>
+              <div className="text-label text-[var(--text-muted)]">Avg Return/Signal</div>
             </div>
-          ))}
+          )}
+          {track && track.summary.wins > 0 && (
+            <div>
+              <div className="text-xl font-bold font-mono tabular-nums text-bull"><CountUp to={track.summary.wins} /></div>
+              <div className="text-label text-[var(--text-muted)]">Targets Hit</div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -171,7 +182,7 @@ export default function Landing() {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {[
               { icon: '☕', name: 'Cup & Handle', desc: 'Rounded base + handle pullback near highs' },
-              { icon: '🚩', name: 'Bull & Bear Flags', desc: 'Strong move + tight consolidation' },
+              { icon: '🐻', name: 'Bear Flag', desc: 'Strong drop + upward consolidation' },
               { icon: '🚀', name: '52W Breakout', desc: 'Breaking above yearly highs on volume' },
               { icon: '🏄', name: 'EMA Surfer', desc: 'Riding moving average with bounce history' },
               { icon: '📐', name: 'Trendline Breaks', desc: 'Descending resistance / ascending support' },
@@ -198,7 +209,7 @@ export default function Landing() {
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent/10 text-accent text-label font-bold mb-3">✨ Only on ScanBreakout</span>
                 <h3 className="text-lg md:text-xl font-bold mb-3">Earnings Intelligence</h3>
                 <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
-                  AI analyzes concall transcripts to extract management guidance and tone. Know what to expect before results day.
+                  Our system analyzes concall transcripts to extract management guidance and tone. Know what to expect before results day.
                 </p>
                 <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
                   {['Historical result-day price reactions', 'Management tone: confident / cautious / defensive', 'Forward guidance extraction', 'Guided vs actual tracking'].map(t => (
