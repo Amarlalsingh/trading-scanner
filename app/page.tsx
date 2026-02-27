@@ -66,7 +66,7 @@ export default function Landing() {
           <h1 className="animate-slide-up stagger-2 text-3xl md:text-5xl font-bold tracking-tight mb-4 leading-[1.15]">
             Stop Scanning Charts Manually.{' '}
             <span className="bg-gradient-to-r from-bull via-accent to-bull bg-clip-text text-transparent animate-gradient">
-              Let AI Find Breakouts.
+              Breakouts, Delivered.
             </span>
           </h1>
 

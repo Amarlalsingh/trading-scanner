@@ -11,7 +11,7 @@ const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
   title: 'ScanToTrade — Automated NSE Stock Scanner | Breakouts, Patterns & Alerts',
-  description: 'AI-powered scanner detects chart patterns, 52W breakouts, and EMA surfer setups across 3,000+ NSE stocks daily. Free Telegram alerts with entry, SL & target.',
+  description: 'Automated scanner detects chart patterns, 52W breakouts, and EMA surfer setups across 3,000+ NSE stocks daily. Free Telegram alerts with entry, SL & target.',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#f9fafb' },
     { media: '(prefers-color-scheme: dark)', color: '#0e1117' },
