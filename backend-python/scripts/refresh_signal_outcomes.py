@@ -172,16 +172,16 @@ def _export_track_record(sb):
     import json
     import tempfile
 
-    # Fetch all non-OPEN signals
+    # Fetch all signals (paginate through all — can be 10K+)
     all_signals = []
     offset = 0
-    while True:
+    while offset < 15000:
         r = sb.table('signal_history').select('*').order('detected_on', desc=True).range(offset, offset + 999).execute()
         batch = r.data or []
         all_signals.extend(batch)
-        if len(batch) < 1000:
+        if len(batch) < 999:
             break
-        offset += 1000
+        offset += 999
 
     if not all_signals:
         return
