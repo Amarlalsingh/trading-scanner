@@ -292,6 +292,62 @@ export default function Market() {
     </FadeIn>
   )
 
+  // --- Sector Rotation (RRG-inspired) ---
+  const niftyWeekly = sectors.find(s => s.sector === 'Nifty 50')?.weekly_changes || []
+  const nifty1m = niftyWeekly[2] ?? niftyWeekly[1] ?? 0
+
+  const rotationData = sectors
+    .filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap') && s.weekly_changes?.length >= 2)
+    .map(s => {
+      const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
+      const perf1m = s.weekly_changes[2] ?? s.weekly_changes[1] ?? 0
+      const rs = Math.round((perf1m - nifty1m) * 10) / 10  // relative strength vs Nifty
+      const mom = Math.round((s.weekly_changes[0] - (s.weekly_changes[1] ?? 0)) * 10) / 10  // acceleration
+      const quadrant = rs >= 0 ? (mom >= 0 ? 'leading' : 'weakening') : (mom >= 0 ? 'improving' : 'lagging')
+      return { name, rs, mom, quadrant, change: s.daily_change }
+    })
+
+  const QUAD_META: Record<string, { label: string; icon: string; color: string; desc: string }> = {
+    leading:    { label: 'Leading',    icon: '🟢', color: 'border-bull/30',    desc: 'Strong & accelerating' },
+    improving:  { label: 'Improving',  icon: '🔵', color: 'border-accent/30',  desc: 'Gaining momentum' },
+    weakening:  { label: 'Weakening',  icon: '🟡', color: 'border-yellow-400/30', desc: 'Losing steam' },
+    lagging:    { label: 'Lagging',    icon: '🔴', color: 'border-bear/30',    desc: 'Weak & slowing' },
+  }
+
+  const rotationPanel = rotationData.length > 0 && (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sector Rotation</div>
+      <div className="grid grid-cols-2 gap-2">
+        {(['leading', 'weakening', 'improving', 'lagging'] as const).map(q => {
+          const meta = QUAD_META[q]
+          const items = rotationData.filter(s => s.quadrant === q)
+          return (
+            <div key={q} className={`rounded-lg border ${meta.color} bg-[var(--surface-light)]/30 p-2.5 min-h-[60px]`}>
+              <div className="flex items-center gap-1 mb-1.5">
+                <span className="text-xs">{meta.icon}</span>
+                <span className="text-label font-semibold">{meta.label}</span>
+              </div>
+              {items.length > 0 ? (
+                <div className="space-y-0.5">
+                  {items.map(s => (
+                    <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'watchlist' : s.name)}
+                      className="flex items-center gap-1 w-full text-left hover:bg-[var(--surface-light)] rounded px-1 -mx-1 transition">
+                      <span className="text-label truncate flex-1">{s.name}</span>
+                      <span className={`text-label font-mono ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>{s.change >= 0 ? '+' : ''}{s.change}%</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-label text-[var(--text-muted)] opacity-40">None</div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">RS vs Nifty 50 · 1M window</div>
+    </div>
+  )
+
   // --- Sector Momentum ---
   const getSectorChange = (s: Sector): number | null => {
     const c = (s as any).changes as Record<string, number> | undefined
@@ -427,6 +483,7 @@ export default function Market() {
       <div className="hidden md:flex h-full">
         <div className="w-[340px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide space-y-4">
           {regimePanel}
+          {rotationPanel}
           <div className="flex justify-center">
             <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
               {['1w','1m','3m','6m','1y'].map(p => (
@@ -446,6 +503,7 @@ export default function Market() {
       {/* Mobile */}
       <div className="md:hidden h-full overflow-y-auto scrollbar-hide p-4 space-y-4">
         {regimePanel}
+        {rotationPanel}
         <div className="flex justify-center">
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
             {['1w','1m','3m','6m','1y'].map(p => (

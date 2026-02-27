@@ -136,7 +136,7 @@ export default function Landing() {
               { value: 3000, suffix: '+', label: 'Stocks Scanned', color: '' },
               { value: track && track.summary.wins > 0 ? track.summary.avg_return : null, suffix: '%', label: 'Avg Return/Signal', color: (track?.summary.avg_return || 0) >= 0 ? 'text-bull' : 'text-bear', decimals: 1, prefix: (track?.summary.avg_return || 0) >= 0 ? '+' : '' },
               { value: track && track.summary.wins > 0 ? track.summary.wins : null, suffix: '', label: 'Targets Hit', color: 'text-bull' },
-            ].filter(s => s.value !== null).map((s, i) => (
+            ].filter(s => s.value !== null && s.value !== undefined).map((s: any, i: number) => (
             <div key={i}>
               <div className={`text-xl font-bold font-mono tabular-nums ${s.color}`}><CountUp to={s.value} suffix={s.suffix} prefix={s.prefix || ''} decimals={s.decimals || 0} /></div>
               <div className="text-label text-[var(--text-muted)]">{s.label}</div>
