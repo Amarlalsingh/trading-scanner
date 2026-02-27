@@ -152,42 +152,72 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ── LIVE MARKET STRIP ── */}
-      {sectors.length > 0 && (
-        <section className="px-4 py-3 border-t border-[var(--border)] bg-[var(--surface)]/30">
-          <div className="max-w-4xl mx-auto flex gap-5 overflow-x-auto scrollbar-hide items-center">
-            {sectors.map((s: any, i: number) => (
-              <div key={i} className="flex-shrink-0 flex items-center gap-1.5 text-xs">
-                <span className="text-[var(--text-muted)] whitespace-nowrap">{(s.sector || '').replace(/^(Nifty |NIFTY )/, '')}</span>
-                <span className={`font-mono font-semibold ${(s.daily_change || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>
-                  {(s.daily_change || 0) >= 0 ? '+' : ''}{(s.daily_change || 0).toFixed(1)}%
-                </span>
+      {/* ── STATS + SECTOR BAR ── */}
+      <section className="px-4 py-6 border-t border-[var(--border)]">
+        <div className="max-w-4xl mx-auto space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+            <div>
+              <div className="text-xl font-bold font-mono tabular-nums text-accent">{signals.length > 0 ? `${signals.length}+` : '120+'}</div>
+              <div className="text-label text-[var(--text-muted)]">Active Signals</div>
+            </div>
+            <div>
+              <div className="text-xl font-bold font-mono tabular-nums">3,000+</div>
+              <div className="text-label text-[var(--text-muted)]">Stocks Scanned</div>
+            </div>
+            {track && track.summary.wins > 0 && (
+              <div>
+                <div className={`text-xl font-bold font-mono tabular-nums ${track.summary.avg_return >= 0 ? 'text-bull' : 'text-bear'}`}>
+                  <CountUp to={track.summary.avg_return} suffix="%" decimals={1} prefix={track.summary.avg_return >= 0 ? '+' : ''} />
+                </div>
+                <div className="text-label text-[var(--text-muted)]">Avg Return/Signal</div>
               </div>
-            ))}
-            <Link href="/market" className="flex-shrink-0 text-accent text-xs font-medium whitespace-nowrap">More →</Link>
+            )}
+            {track && track.summary.wins > 0 && (
+              <div>
+                <div className="text-xl font-bold font-mono tabular-nums text-bull"><CountUp to={track.summary.wins} /></div>
+                <div className="text-label text-[var(--text-muted)]">Targets Hit</div>
+              </div>
+            )}
           </div>
-        </section>
-      )}
+          {sectors.length > 0 && (
+            <div className="flex gap-4 overflow-x-auto scrollbar-hide items-center pt-2 border-t border-[var(--border)]/50">
+              <span className="text-label text-[var(--text-muted)] flex-shrink-0">Sectors</span>
+              {sectors.map((s: any, i: number) => (
+                <div key={i} className="flex-shrink-0 flex items-center gap-1 text-xs">
+                  <span className="text-[var(--text-muted)] whitespace-nowrap">{(s.sector || '').replace(/^(Nifty |NIFTY )/, '')}</span>
+                  <span className={`font-mono font-semibold ${(s.daily_change || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>{(s.daily_change || 0) >= 0 ? '+' : ''}{(s.daily_change || 0).toFixed(1)}%</span>
+                </div>
+              ))}
+              <Link href="/market" className="flex-shrink-0 text-accent text-xs font-medium ml-auto whitespace-nowrap">Full market →</Link>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* ── WHAT WE DETECT ── */}
-      <section className="px-4 py-10 border-t border-[var(--border)]">
-        <div className="max-w-4xl mx-auto">
-          <FadeIn><h2 className="text-lg md:text-xl font-bold text-center mb-3">5 Pattern Types. Zero Manual Work.</h2></FadeIn>
-          <FadeIn delay={50}><p className="text-sm text-[var(--text-muted)] text-center mb-8 max-w-lg mx-auto">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, stop loss, and target.</p></FadeIn>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      <section className="px-4 py-12 border-t border-[var(--border)] bg-[var(--surface)]/40">
+        <div className="max-w-4xl mx-auto md:flex gap-12 items-start">
+          <FadeIn>
+            <div className="md:w-64 flex-shrink-0 mb-6 md:mb-0">
+              <h2 className="text-xl font-bold mb-2">What we detect</h2>
+              <p className="text-sm text-[var(--text-muted)] leading-relaxed">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, SL, and target.</p>
+            </div>
+          </FadeIn>
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
             {[
-              
-              { icon: '🐻', name: 'Bear Flag', desc: 'Strong drop + upward consolidation' },
-              { icon: '🚀', name: '52W Breakout', desc: 'Breaking above yearly highs on volume' },
-              { icon: '🏄', name: 'EMA Surfer', desc: 'Riding moving average with bounce history' },
-              { icon: '📐', name: 'Trendline Breaks', desc: 'Descending resistance / ascending support' },
-              { icon: '📊', name: 'H&S / Double Top', desc: 'Reversal patterns with neckline levels' },
+              { name: '52W Breakout', desc: 'Breaking above yearly highs on volume' },
+              { name: 'Bear Flag', desc: 'Strong drop + tight upward consolidation' },
+              { name: 'EMA Surfer', desc: 'Riding moving average with bounce history' },
+              { name: 'Trendline Break', desc: 'Descending resistance / ascending support' },
+              { name: 'H&S / Double Top', desc: 'Reversal patterns with neckline levels' },
             ].map((p, i) => (
-              <FadeIn key={i} delay={i * 50}>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full hover:border-accent/20 transition card-glow">
-                  <div className="text-2xl mb-2">{p.icon}</div>
-                  <div className="text-sm font-semibold mb-1">{p.name}</div>
-                  <div className="text-label text-[var(--text-muted)]">{p.desc}</div>
+              <FadeIn key={i} delay={i * 40}>
+                <div className="flex items-start gap-3 py-2 border-b border-[var(--border)]/50 last:border-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent mt-1.5 flex-shrink-0" />
+                  <div>
+                    <div className="text-sm font-semibold">{p.name}</div>
+                    <div className="text-label text-[var(--text-muted)]">{p.desc}</div>
+                  </div>
                 </div>
               </FadeIn>
             ))}
@@ -196,7 +226,7 @@ export default function Landing() {
       </section>
 
       {/* ── UNIQUE: EARNINGS INTELLIGENCE ── */}
-      <section className="px-4 py-10 border-t border-[var(--border)]">
+      <section className="px-4 py-12 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto">
           <div className="rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/[0.04] to-transparent p-6 md:p-8 md:flex items-center gap-8">
             <div className="flex-1 mb-6 md:mb-0">
@@ -237,7 +267,7 @@ export default function Landing() {
       </section>
 
       {/* ── MARKET BREADTH + SECTORS ── */}
-      <section className="px-4 py-10 border-t border-[var(--border)]">
+      <section className="px-4 py-12 border-t border-[var(--border)] bg-[var(--surface)]/40">
         <div className="max-w-4xl mx-auto md:flex gap-8">
           <FadeIn>
             <div className="flex-1 mb-6 md:mb-0">
