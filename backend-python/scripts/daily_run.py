@@ -211,6 +211,15 @@ def main():
             return
         logger.info("EOD2 data date: %s (today: %s)", last_date, date.today())
 
+        # Skip if we already processed this date (avoids redundant fallback runs)
+        if not args.force:
+            sb = get_supabase_client()
+            r = sb.table('prices').select('ts').order('ts', desc=True).limit(1).execute()
+            db_date = r.data[0]['ts'] if r.data else None
+            if db_date and db_date == str(last_date):
+                logger.info("Data for %s already processed — skipping (use --force to override)", last_date)
+                return
+
     # Step 2: Ingest stocks → R2
     from app.ingest import ingest_daily_data
     adjusted_data = ingest_daily_data(symbols=args.symbols, limit=args.limit)

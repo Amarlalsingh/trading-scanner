@@ -4,8 +4,8 @@ on:
   schedule:
     - cron: '15 3 * * 1-5'   # 03:15 UTC = 08:45 IST — morning refresh (results + watchlist fundamentals)
     - cron: '0 4 * * 6'      # 04:00 UTC Saturday = 09:30 IST — weekly fundamentals (Screener)
-    - cron: '0 13 * * 1-5'   # 13:00 UTC = 18:30 IST — primary scan (NSE data available by ~6 PM)
-    - cron: '30 14 * * 1-5'  # 14:30 UTC = 20:00 IST — fallback (if 6:30 PM data wasn't ready)
+    - cron: '30 11 * * 1-5'  # 11:30 UTC = 17:00 IST — primary scan
+    - cron: '30 13 * * 1-5'  # 13:30 UTC = 19:00 IST — fallback (skips if already processed)
   workflow_dispatch:
     inputs:
       job:
@@ -73,7 +73,7 @@ jobs:
 
   daily-sync:
     if: >
-      contains(fromJSON('["30 11 * * 1-5","30 12 * * 1-5","30 13 * * 1-5","30 14 * * 1-5"]'), github.event.schedule) ||
+      contains(fromJSON('["30 11 * * 1-5","30 13 * * 1-5"]'), github.event.schedule) ||
       (github.event_name == 'workflow_dispatch' && (github.event.inputs.job == 'daily-sync' || github.event.inputs.job == 'all'))
     runs-on: ubuntu-latest
     steps:
