@@ -34,7 +34,7 @@ export default function Landing() {
       // Show top breakout signals
       const breakouts = sigs.filter(s => s.drawing?.status === 'BREAKOUT' || s.drawing?.status === '52W_BREAKOUT')
         .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
-      setSignals(breakouts.slice(0, 8))
+      setSignals(breakouts)  // keep all, display top 8
       if (tr) setTrack(tr)
       const b = market?.find(r => r.sector === '_breadth')
       if (b) setBreadth(b.data)
@@ -60,7 +60,7 @@ export default function Landing() {
                   <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-bull opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-bull" /></span>
                   <span className="text-[var(--text-muted)]">Market:</span>
                   <span className={`font-bold ${regime.color}`}>{regime.text}</span>
-                  {signals.length > 0 && <><span className="text-[var(--text-muted)]">·</span><span className="text-accent font-bold">{signals.length} breakouts</span></>}
+                  {signals.length > 0 && <><span className="text-[var(--text-muted)]">·</span><span className="text-accent font-bold">{signals.length} breakouts detected</span></>}
                 </div>
               )}
 
@@ -71,7 +71,7 @@ export default function Landing() {
                 </span>
               </h1>
 
-              <p className="animate-slide-up stagger-3 text-body md:text-title text-[var(--text-muted)] mb-6 leading-relaxed max-w-lg">
+              <p className="animate-slide-up stagger-3 text-sm md:text-base text-[var(--text-muted)] mb-6 leading-relaxed max-w-lg">
                 Scans 3,000+ NSE stocks every evening. Detects patterns, breakouts, and EMA setups. 
                 Sends you entry, stop loss, and target on Telegram.
               </p>
@@ -95,12 +95,13 @@ export default function Landing() {
                 <div className="px-4 py-2.5 border-b border-[var(--border)] flex items-center gap-2">
                   <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-bull opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-bull" /></span>
                   <span className="text-label font-semibold text-[var(--text-muted)]">Today's Breakouts</span>
+                  {signals.length > 0 && <span className="text-label text-accent font-bold ml-auto">{signals.length}</span>}
                 </div>
-                {signals.length > 0 ? signals.map((s, i) => (
+                {signals.length > 0 ? signals.slice(0, 8).map((s, i) => (
                   <div key={i} className="px-4 py-2.5 border-b border-[var(--border)]/50 last:border-0 hover:bg-[var(--surface-light)]/50 transition">
                     <div className="flex items-center gap-2">
-                      <span className="text-body font-semibold">{s.symbol}</span>
-                      <span className={`text-label px-1.5 py-0.5 rounded font-bold ${s.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>{s.signal_type}</span>
+                      <span className="text-sm font-semibold">{s.symbol}</span>
+                      <span className={`text-label px-1.5 py-0.5 rounded font-bold ${s.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>{s.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                       <span className="text-label text-[var(--text-muted)] flex-1 text-right truncate">{s.pattern}</span>
                     </div>
                     <div className="flex gap-3 mt-1 text-label text-[var(--text-muted)]">
@@ -114,7 +115,7 @@ export default function Landing() {
                   <div className="px-4 py-8 text-center text-[var(--text-muted)] text-body">Signals load after market close</div>
                 )}
                 <Link href="/scan" className="block px-4 py-2.5 text-center text-accent text-label font-medium hover:bg-accent/5 transition">
-                  View all signals →
+                  {signals.length > 8 ? `View all ${signals.length} signals →` : 'View all signals →'}
                 </Link>
               </div>
             </div>
@@ -160,7 +161,7 @@ export default function Landing() {
       <section className="px-4 py-14 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto">
           <FadeIn><h2 className="text-xl md:text-2xl font-bold text-center mb-3">6 Pattern Types. Zero Manual Work.</h2></FadeIn>
-          <FadeIn delay={50}><p className="text-body text-[var(--text-muted)] text-center mb-8 max-w-lg mx-auto">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, stop loss, and target.</p></FadeIn>
+          <FadeIn delay={50}><p className="text-sm text-[var(--text-muted)] text-center mb-8 max-w-lg mx-auto">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, stop loss, and target.</p></FadeIn>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {[
               { icon: '☕', name: 'Cup & Handle', desc: 'Rounded base + handle pullback near highs' },
@@ -173,7 +174,7 @@ export default function Landing() {
               <FadeIn key={i} delay={i * 50}>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full hover:border-accent/20 transition card-glow">
                   <div className="text-2xl mb-2">{p.icon}</div>
-                  <div className="text-body font-semibold mb-1">{p.name}</div>
+                  <div className="text-sm font-semibold mb-1">{p.name}</div>
                   <div className="text-label text-[var(--text-muted)]">{p.desc}</div>
                 </div>
               </FadeIn>
@@ -190,7 +191,7 @@ export default function Landing() {
               <FadeIn>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent/10 text-accent text-label font-bold mb-3">✨ Only on ScanBreakout</span>
                 <h3 className="text-lg md:text-xl font-bold mb-3">Earnings Intelligence</h3>
-                <p className="text-body text-[var(--text-muted)] leading-relaxed mb-4">
+                <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
                   AI analyzes concall transcripts to extract management guidance and tone. Know what to expect before results day.
                 </p>
                 <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
@@ -198,7 +199,7 @@ export default function Landing() {
                     <li key={t} className="flex items-center gap-2"><span className="text-bull text-label">✓</span>{t}</li>
                   ))}
                 </ul>
-                <Link href="/results" className="inline-block mt-4 text-accent text-body hover:underline">View results calendar →</Link>
+                <Link href="/results" className="inline-block mt-4 text-accent text-sm hover:underline">View results calendar →</Link>
               </FadeIn>
             </div>
             <FadeIn delay={100}>
@@ -229,7 +230,7 @@ export default function Landing() {
           <FadeIn>
             <div className="flex-1 mb-6 md:mb-0">
               <h3 className="text-lg md:text-xl font-bold mb-3">Know When to Trade</h3>
-              <p className="text-body text-[var(--text-muted)] leading-relaxed mb-4">
+              <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
                 Breakouts work in strong markets. Our breadth dashboard shows the regime, sector rotation, and relative strength — so you trade with the market, not against it.
               </p>
               <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
@@ -237,7 +238,7 @@ export default function Landing() {
                   <li key={t} className="flex items-center gap-2"><span className="text-bull text-label">✓</span>{t}</li>
                 ))}
               </ul>
-              <Link href="/market" className="inline-block mt-4 text-accent text-body hover:underline">Explore market dashboard →</Link>
+              <Link href="/market" className="inline-block mt-4 text-accent text-sm hover:underline">Explore market dashboard →</Link>
             </div>
           </FadeIn>
           {breadth && (
@@ -302,7 +303,7 @@ export default function Landing() {
                 </div>
               </FadeIn>
             )}
-            <FadeIn delay={250}><Link href="/track-record" className="text-accent text-body hover:underline">Full track record →</Link></FadeIn>
+            <FadeIn delay={250}><Link href="/track-record" className="text-accent text-sm hover:underline">Full track record →</Link></FadeIn>
           </div>
         </section>
       )}
@@ -313,14 +314,14 @@ export default function Landing() {
           <div className="max-w-md mx-auto text-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 animate-pulse-glow">
             <div className="text-3xl mb-3">📢</div>
             <h2 className="text-xl font-bold mb-2">Free Daily Alerts</h2>
-            <p className="text-body text-[var(--text-muted)] mb-1">Breakout signals with chart images, every evening.</p>
-            <p className="text-body text-[var(--text-muted)] mb-6">⭐ Signal of the Day + weekly performance digest.</p>
+            <p className="text-sm text-[var(--text-muted)] mb-1">Breakout signals with chart images, every evening.</p>
+            <p className="text-sm text-[var(--text-muted)] mb-6">⭐ Signal of the Day + weekly performance digest.</p>
             <a href="https://t.me/ScanToTrade" target="_blank" rel="noopener"
               className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-[#2AABEE] text-white font-semibold hover:bg-[#2AABEE]/90 transition shadow-lg shadow-[#2AABEE]/20">
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
               Join @ScanToTrade
             </a>
-            <div className="mt-4"><Link href="/scan" className="text-accent text-body hover:underline">or explore the scanner →</Link></div>
+            <div className="mt-4"><Link href="/scan" className="text-accent text-sm hover:underline">or explore the scanner →</Link></div>
           </div>
         </FadeIn>
       </section>
