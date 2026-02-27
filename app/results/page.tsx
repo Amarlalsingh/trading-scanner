@@ -72,11 +72,23 @@ export default function Results() {
   const parseDate = (d: string) => { try { return new Date(d).toISOString().slice(0, 10) } catch { return d } }
 
   // Sort by date, filter by watchlist
+  const [view, setView] = useState<'upcoming' | 'history'>('upcoming')
+
   const sorted = results
     .map(r => ({ ...r, _date: parseDate(r.meeting_date), _days: daysUntil(parseDate(r.meeting_date)) }))
     .filter(r => r._days >= 0)
     .filter(r => filter === 'all' || watchlist.has(r.symbol))
     .sort((a, b) => a._days - b._days)
+
+  // Past results from history — symbols with reactions
+  const historyEntries = Object.entries(history)
+    .filter(([sym]) => filter === 'all' || watchlist.has(sym))
+    .filter(([, h]) => h.reactions && h.reactions.length > 0)
+    .sort((a, b) => {
+      const aDate = a[1].reactions[0]?.date || ''
+      const bDate = b[1].reactions[0]?.date || ''
+      return bDate.localeCompare(aDate)
+    })
 
   // Group: imminent (0-3 days), upcoming (4-14), later (15+)
   const imminent = sorted.filter(r => r._days <= 3)
@@ -96,39 +108,82 @@ export default function Results() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
-      <div className="flex items-center gap-3 mb-5">
+      <div className="flex items-center gap-3 mb-5 flex-wrap">
         <h1 className="text-lg font-semibold tracking-tight">Results</h1>
+        {/* View toggle */}
+        <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
+          {(['upcoming', 'history'] as const).map(v => (
+            <button key={v} onClick={() => setView(v)}
+              className={`px-2.5 py-1 rounded-md text-label font-medium transition capitalize ${
+                view === v ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
+              }`}>{v === 'upcoming' ? `Upcoming (${sorted.length})` : `History (${historyEntries.length})`}</button>
+          ))}
+        </div>
         <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
           {(['watchlist', 'all'] as const).map(f => (
             <button key={f} onClick={() => setFilter(f)}
               className={`px-2.5 py-1 rounded-md text-label font-medium transition ${
                 filter === f ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
-              }`}>{f === 'watchlist' ? `Watchlist (${sorted.length})` : `All (${results.filter(r => daysUntil(parseDate(r.meeting_date)) >= 0).length})`}</button>
+              }`}>{f === 'watchlist' ? 'Watchlist' : 'All'}</button>
           ))}
         </div>
       </div>
 
-      {sorted.length === 0 ? (
-        <div className="text-center py-16 text-[var(--text-muted)]">
-          <p className="text-title mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results found'}</p>
-          <p className="text-body opacity-60 mb-3">Result dates are fetched from BSE corporate filings each morning</p>
-          {filter === 'watchlist' && <button onClick={() => setFilter('all')} className="text-accent text-body hover:underline">View all →</button>}
-        </div>
+      {view === 'upcoming' ? (
+        sorted.length === 0 ? (
+          <div className="text-center py-12 text-[var(--text-muted)]">
+            <p className="text-title mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results found'}</p>
+            <p className="text-body opacity-60 mb-3">Result dates are fetched from BSE corporate filings each morning</p>
+            <button onClick={() => setView('history')} className="text-accent text-body hover:underline">View past results →</button>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {imminent.length > 0 && (
+              <ResultSection label="Imminent" sublabel="0-3 days" dot="bg-bear" entries={imminent}
+                history={history} concalls={concalls} prices={prices} signals={signals} />
+            )}
+            {upcoming.length > 0 && (
+              <ResultSection label="This week / next" sublabel="4-14 days" entries={upcoming}
+                history={history} concalls={concalls} prices={prices} signals={signals} />
+            )}
+            {later.length > 0 && (
+              <ResultSection label="Later" entries={later}
+                history={history} concalls={concalls} prices={prices} signals={signals} />
+            )}
+          </div>
+        )
       ) : (
-        <div className="space-y-6">
-          {imminent.length > 0 && (
-            <ResultSection label="Imminent" sublabel="0-3 days" dot="bg-bear" entries={imminent}
-              history={history} concalls={concalls} prices={prices} signals={signals} />
-          )}
-          {upcoming.length > 0 && (
-            <ResultSection label="This week / next" sublabel="4-14 days" entries={upcoming}
-              history={history} concalls={concalls} prices={prices} signals={signals} />
-          )}
-          {later.length > 0 && (
-            <ResultSection label="Later" entries={later}
-              history={history} concalls={concalls} prices={prices} signals={signals} />
-          )}
-        </div>
+        /* History view */
+        historyEntries.length === 0 ? (
+          <div className="text-center py-12 text-[var(--text-muted)]">
+            <p className="text-title mb-2">No result history available</p>
+            {filter === 'watchlist' && <button onClick={() => setFilter('all')} className="text-accent text-body hover:underline">View all →</button>}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {historyEntries.map(([sym, hist], i) => (
+              <FadeIn key={sym} delay={Math.min(i * 30, 300)}>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                  <div className="flex items-center gap-3 mb-2">
+                    <Link href={`/scan?symbol=${sym}`} className="text-title font-semibold hover:text-accent transition">{sym}</Link>
+                    <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
+                      hist.bias === 'bullish' ? 'bg-bull/10 text-bull' : hist.bias === 'bearish' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                    }`}>{hist.bias}</span>
+                    <span className="text-label text-[var(--text-muted)] ml-auto">Avg ±{hist.avg_move}%</span>
+                    <span className="text-label text-[var(--text-muted)]">{hist.up_ratio} up</span>
+                  </div>
+                  <div className="flex gap-1 flex-wrap">
+                    {hist.reactions.slice(0, 6).map((r, j) => (
+                      <span key={j} className={`text-label font-mono px-1.5 py-0.5 rounded ${
+                        r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'
+                      }`} title={r.date}>{r.change_pct >= 0 ? '+' : ''}{r.change_pct}%</span>
+                    ))}
+                  </div>
+                </div>
+              </FadeIn>
+            ))}
+          </div>
+        )
       )}
     </div>
   )
