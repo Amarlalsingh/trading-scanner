@@ -633,10 +633,12 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
 def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
     """Cup & Handle — find right rim, cup low, left rim. Single loop over handle lengths."""
     if len(df) < 35: return None
-    seg = df.reset_index(drop=True)
+    # Limit to last 250 bars — cup must be recent enough to be actionable
+    # For weekly data this means ~5 years, for daily ~1 year
+    seg = df.iloc[-250:].reset_index(drop=True) if len(df) > 250 else df.reset_index(drop=True)
     current = float(seg['close'].iloc[-1])
 
-    for handle_len in range(min(80, len(seg) // 3), 4, -1):  # min 5 candle handle
+    for handle_len in range(min(60, len(seg) // 3), 4, -1):  # max 60 bar handle
         handle = seg.iloc[len(seg) - handle_len:]
         cup_seg = seg.iloc[:len(seg) - handle_len]
         if len(cup_seg) < 25: break
@@ -667,7 +669,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         if cup_len < 20: continue
 
         depth = max(left_rim, right_rim) - cup_low
-        if depth < left_rim * 0.12 or depth > left_rim * 0.50: continue  # max 50% depth (was 60% — too deep = box)
+        if depth < left_rim * 0.12 or depth > left_rim * 0.33: continue  # 12-33% depth (was 50% — too deep = bear market recovery)
 
         # Cup low must be meaningfully below BOTH rims
         if cup_low > left_rim * 0.93 or cup_low > right_rim * 0.93: continue
@@ -676,8 +678,16 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         if abs(left_rim - right_rim) > avg_range * 3: continue
 
         # Reject if right rim is significantly lower than left rim (not a cup — it's a downtrend)
-        # Rims should be within 15% of each other
-        if right_rim < left_rim * 0.85: continue
+        # Right rim must be within 8% of left rim — otherwise cup hasn't completed
+        if right_rim < left_rim * 0.92: continue
+
+        # Right rim must be a local high (not just the latest close still climbing)
+        # Check that price has pulled back from right rim (handle starting to form)
+        if right_rim_pos >= len(seg) - 3: continue  # right rim is too recent, no handle possible
+        # Right rim must be within last 40% of the data — reject stale cups
+        if right_rim_pos < len(seg) * 0.6: continue
+        # For actionable patterns, right rim must be within last 30 bars
+        if len(seg) - right_rim_pos > 30: continue
 
         # U-shape check
         third = max(cup_len // 3, 1)
@@ -703,19 +713,22 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         handle_low = float(handle['low'].min())
         handle_depth = handle_high - handle_low
         
-        # Handle must have pulled back at least 5% from rim (3% was too loose)
+        # Handle must NOT drop below cup low — pattern is broken if it does
+        if handle_low <= cup_low: continue
+        
+        # Handle must stay above the midpoint of the cup (above 50% retracement)
+        cup_midpoint = cup_low + depth * 0.5
+        if handle_low < cup_midpoint: continue
+        
+        # Handle must have pulled back at least 5% from rim
         if handle_low > right_rim * 0.95: continue
         
         # Handle must drift DOWN or sideways — reject upward-drifting handles
         handle_drift = (float(handle['close'].iloc[-1]) - float(handle['close'].iloc[0])) / float(handle['close'].iloc[0])
-        if handle_drift > 0.03: continue  # handle drifting up = not a handle
+        if handle_drift > 0.03: continue
         
-        # Handle range check
-        handle_range = float(handle['close'].quantile(0.95) - handle['close'].quantile(0.05))
-        if handle_range > depth * 0.33: continue  # Handle max 1/3 of cup depth
-        
-        # Reject if handle is too large (larger than cup)
-        if handle_depth > depth * 0.5: continue
+        # Handle max 1/3 of cup depth
+        if handle_depth > depth * 0.33: continue
         
         # Handle must have at least 3 bars below the right rim (actual pullback, not just noise)
         bars_below_rim = sum(1 for c in handle['close'] if c < right_rim * 0.98)
@@ -825,7 +838,7 @@ def detect_cup_and_handle(df: pd.DataFrame) -> Optional[Dict]:
         distance_pct = (current - tl_now) / tl_now * 100
 
         min_rim = min(left_rim, right_rim)
-        if current < min_rim * 0.85:
+        if current < min_rim * 0.92:
             continue
 
         if breakout_date:

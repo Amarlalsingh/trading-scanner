@@ -40,6 +40,25 @@ from app.scanner import scan_symbol_pure
 MAX_HOLD_DAYS = 30
 DEDUP_WINDOW_DAYS = 10  # same symbol+pattern within 10 days = duplicate
 
+# Pattern-specific hold periods (days)
+HOLD_DAYS = {
+    'Bull Flag': 15,
+    'Bear Flag': 15,
+    'Cup & Handle': 60,
+    'Descending Trendline': 30,
+    'Ascending Trendline': 30,
+    '52W Breakout': 45,
+    'Head & Shoulders': 45,
+    'Inverse Head & Shoulders': 45,
+    'Double Top': 30,
+    'Double Bottom': 30,
+}
+
+def _get_hold_days(pattern: str) -> int:
+    base = pattern.replace(' (W)', '')
+    if base.startswith('Surfer'): return 20
+    return HOLD_DAYS.get(base, MAX_HOLD_DAYS)
+
 
 def _get_trading_days(start: date, end: date) -> list[date]:
     """Get list of trading days (weekdays) in range."""
@@ -88,6 +107,7 @@ def _evaluate_outcome(sig: dict, full_df: pd.DataFrame) -> dict:
     target = sig.get('target_price')
     sl = sig.get('stop_loss')
     is_buy = sig.get('signal_type') == 'BUY'
+    hold_days = _get_hold_days(sig.get('pattern', ''))
 
     if not entry or entry <= 0:
         return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
@@ -98,7 +118,7 @@ def _evaluate_outcome(sig: dict, full_df: pd.DataFrame) -> dict:
 
     for _, row in after.iterrows():
         row_date = row['date'].date()
-        if (row_date - detected).days > MAX_HOLD_DAYS:
+        if (row_date - detected).days > hold_days:
             break
 
         if is_buy:
@@ -114,8 +134,8 @@ def _evaluate_outcome(sig: dict, full_df: pd.DataFrame) -> dict:
 
     # Check if expired
     days_held = (date.today() - detected).days
-    if days_held > MAX_HOLD_DAYS:
-        cutoff = detected + timedelta(days=MAX_HOLD_DAYS)
+    if days_held > hold_days:
+        cutoff = detected + timedelta(days=hold_days)
         at_expiry = after[after['date'].dt.date <= cutoff]
         if not at_expiry.empty:
             exit_price = float(at_expiry['close'].iloc[-1])
