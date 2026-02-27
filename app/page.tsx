@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { fetchCDN } from './lib/cdn'
+import { supabase } from './lib/supabase'
 import FadeIn from './components/FadeIn'
 import CountUp from './components/CountUp'
 
@@ -329,6 +330,26 @@ export default function Landing() {
               Join @ScanToTrade
             </a>
             <div className="mt-4"><Link href="/scan" className="text-accent text-sm hover:underline">or explore the scanner →</Link></div>
+
+            {/* Email signup */}
+            <form onSubmit={async (e) => {
+              e.preventDefault()
+              const form = e.target as HTMLFormElement
+              const email = (form.elements.namedItem('email') as HTMLInputElement).value
+              if (!email) return
+              try {
+                await supabase.from('subscribers').upsert({ email }, { onConflict: 'email' })
+                form.reset()
+                alert('Subscribed! You\'ll get weekly digests.')
+              } catch {}
+            }} className="mt-6 pt-6 border-t border-[var(--border)]">
+              <p className="text-xs text-[var(--text-muted)] mb-2">Or get the weekly digest by email</p>
+              <div className="flex gap-2">
+                <input name="email" type="email" required placeholder="your@email.com"
+                  className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:border-accent" />
+                <button type="submit" className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition">Subscribe</button>
+              </div>
+            </form>
           </div>
         </FadeIn>
       </section>

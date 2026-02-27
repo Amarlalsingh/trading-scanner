@@ -397,6 +397,21 @@ def main():
                 regime = 'STRONG' if hl >= 2 and p50 >= 55 else 'HEALTHY' if hl >= 1 and p50 >= 45 else 'MIXED' if p50 >= 35 else 'WEAK'
                 send_market_summary(breadth, regime, n_close, n_chg)
                 logger.info("Telegram: market summary sent")
+
+                # Generate and send market summary image
+                try:
+                    sector_rows = sb.table('market_cache').select('data').not_.like('sector', '_%').execute()
+                    sector_data = [r['data'] for r in (sector_rows.data or [])]
+                    from app.market_image import generate_market_summary, upload_market_summary
+                    png = generate_market_summary(breadth, sector_data, today_signals, n_close, n_chg)
+                    if png:
+                        url = upload_market_summary(png)
+                        if url:
+                            from app.telegram import _send_photo
+                            _send_photo(url, "📊 Daily Market Summary — scanbreakout.com")
+                            logger.info("Telegram: market summary image sent")
+                except Exception:
+                    logger.exception("Market summary image failed")
         except Exception:
             logger.exception("Telegram market summary failed")
 
