@@ -37,6 +37,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Google Analytics */}
+        <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX" />
+        <script dangerouslySetInnerHTML={{ __html: `
+          window.dataLayer = window.dataLayer || [];
+          function gtag(){dataLayer.push(arguments);}
+          gtag('js', new Date());
+          gtag('config', 'G-XXXXXXXXXX');
+        `}} />
         <script dangerouslySetInnerHTML={{ __html: `
           try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');
           } catch {}
@@ -45,6 +53,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${inter.className}`}>
         <PrefsProvider>
           <AuthProvider>
+            {/* SEBI disclaimer */}
+            <div className="bg-yellow-400/10 border-b border-yellow-400/20 px-4 py-1.5 text-center text-label text-yellow-400/80">
+              For educational purposes only. Not SEBI registered. Not investment advice.
+            </div>
             <nav className="h-[48px] border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-xl sticky top-0 z-50 flex items-center px-4 sm:px-6">
               <a href="/" className="text-sm font-bold tracking-tight mr-3 sm:mr-6">ScanBreakout</a>
               <NavLinks />
