@@ -454,10 +454,11 @@ function Dashboard() {
     
     // Map backend statuses to unified action-based statuses
     const mapToActionStatus = (patStatus: string | null, surfStatus: string | null, signalType: string | null): string | null => {
-      if (signalType === 'SELL') return 'BREAKDOWN'
+      if (patStatus === 'BREAKDOWN') return 'BREAKDOWN'
       if (patStatus === 'BREAKOUT' || patStatus === '52W_BREAKOUT') return 'BREAKOUT'
       if (surfStatus === 'ENTRY') return 'RETEST'
-      if (patStatus === 'NEAR_BREAKOUT' || surfStatus === 'NEAR_EMA') return 'WATCH'
+      if (surfStatus === 'EXIT') return 'BREAKDOWN'
+      if (patStatus === 'NEAR_BREAKOUT' || patStatus === 'NEAR_BREAKDOWN' || surfStatus === 'NEAR_EMA') return 'WATCH'
       if (surfStatus === 'SURFING' || patStatus === 'FORMING') return null
       return null
     }

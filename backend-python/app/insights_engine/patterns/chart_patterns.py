@@ -111,9 +111,9 @@ def detect_head_and_shoulders(df: pd.DataFrame) -> Optional[Dict]:
 
                 # Status logic
                 if current < neckline * 0.98:
-                    status = 'BREAKOUT'  # Breakdown below neckline
+                    status = 'BREAKDOWN'
                 elif current < neckline * 1.02:
-                    status = 'NEAR_BREAKOUT'
+                    status = 'NEAR_BREAKDOWN'
                 else:
                     status = 'FORMING'
 
@@ -252,9 +252,9 @@ def detect_double_top(df: pd.DataFrame) -> Optional[Dict]:
 
             # Status logic
             if current < neckline * 0.98:
-                status = 'BREAKOUT'
+                status = 'BREAKDOWN'
             elif current < neckline * 1.02:
-                status = 'NEAR_BREAKOUT'
+                status = 'NEAR_BREAKDOWN'
             else:
                 status = 'FORMING'
 
@@ -597,9 +597,9 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
         
         # Status logic
         if current < breakdown_level * 0.98:
-            status = 'BREAKOUT'  # Bear flag breakout = breakdown
+            status = 'BREAKDOWN'
         elif current < breakdown_level * 1.02:
-            status = 'NEAR_BREAKOUT'
+            status = 'NEAR_BREAKDOWN'
         else:
             status = 'FORMING'
         
