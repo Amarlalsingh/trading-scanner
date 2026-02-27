@@ -72,11 +72,10 @@ export default function Landing() {
                 </span>
               </h1>
 
-              <p className="animate-slide-up stagger-3 text-sm md:text-base text-[var(--text-muted)] mb-6 leading-relaxed max-w-lg">
-                Scans 3,000+ NSE stocks every evening. Detects patterns, breakouts, and EMA setups. 
-                Sends you entry, stop loss, and target on Telegram.
+              <p className="animate-slide-up stagger-3 text-sm md:text-base text-[var(--text-muted)] mb-4 leading-relaxed max-w-lg">
+                Every evening, we scan 3,000+ NSE stocks and send you the exact setups worth watching — with entry, stop loss, and target. No noise. No manual work.
               </p>
-              <p className="animate-slide-up stagger-3 text-label text-[var(--text-muted)] italic mb-6">Only volume-confirmed breakouts. Every signal backtested.</p>
+              <p className="animate-slide-up stagger-3 text-sm font-semibold mb-6 text-[var(--text)]">Only volume-confirmed breakouts. Every signal backtested.</p>
 
               <div className="animate-slide-up stagger-4 flex flex-wrap gap-3">
                 <Link href="/scan"
@@ -173,7 +172,7 @@ export default function Landing() {
       {/* ── WHAT WE DETECT ── */}
       <section className="px-4 py-10 border-t border-[var(--border)]">
         <div className="max-w-4xl mx-auto">
-          <FadeIn><h2 className="text-lg md:text-xl font-bold text-center mb-3">6 Pattern Types. Zero Manual Work.</h2></FadeIn>
+          <FadeIn><h2 className="text-lg md:text-xl font-bold text-center mb-3">5 Pattern Types. Zero Manual Work.</h2></FadeIn>
           <FadeIn delay={50}><p className="text-sm text-[var(--text-muted)] text-center mb-8 max-w-lg mx-auto">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, stop loss, and target.</p></FadeIn>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {[
@@ -345,12 +344,35 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ── FAQ ── */}
+      <section className="px-4 py-10 border-t border-[var(--border)]">
+        <div className="max-w-2xl mx-auto">
+          <FadeIn><h2 className="text-lg font-bold text-center mb-6">Common questions</h2></FadeIn>
+          <div className="space-y-4">
+            {[
+              { q: 'Is this free?', a: 'Yes. The scanner, market dashboard, and Telegram alerts are completely free.' },
+              { q: 'Is ScanBreakout SEBI registered?', a: 'No. This is an educational tool for pattern detection. It is not investment advice and we are not a SEBI-registered advisor.' },
+              { q: 'How accurate are the signals?', a: 'Every signal is backtested. We show the track record transparently — wins, losses, and average return per signal. No cherry-picking.' },
+              { q: 'Which stocks does it scan?', a: 'All NSE-listed stocks — over 3,000 symbols including large caps, mid caps, and small caps.' },
+              { q: 'When are alerts sent?', a: 'Every evening after market close, typically between 4–6 PM IST.' },
+            ].map((f, i) => (
+              <FadeIn key={i} delay={i * 40}>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <div className="text-sm font-semibold mb-1">{f.q}</div>
+                  <div className="text-label text-[var(--text-muted)]">{f.a}</div>
+                </div>
+              </FadeIn>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ── TELEGRAM CTA ── */}
       <section className="px-4 py-16 border-t border-[var(--border)]">
         <FadeIn>
           <div className="max-w-md mx-auto text-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 animate-pulse-glow">
             <div className="text-3xl mb-3">📢</div>
-            <h2 className="text-xl font-bold mb-2">Free Daily Alerts</h2>
+            <h2 className="text-xl font-bold mb-2">Never Miss a Breakout</h2>
             <p className="text-sm text-[var(--text-muted)] mb-1">Breakout signals with chart images, every evening.</p>
             <p className="text-sm text-[var(--text-muted)] mb-6">⭐ Signal of the Day + weekly performance digest.</p>
             <a href="https://t.me/ScanToTrade" target="_blank" rel="noopener"
