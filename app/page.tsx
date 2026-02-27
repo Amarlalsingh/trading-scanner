@@ -102,12 +102,10 @@ export default function Landing() {
                 {signals.length > 0 ? signals.slice(0, 4).map((s, i) => (
                   <div key={i} className="px-4 py-2.5 border-b border-[var(--border)]/50 last:border-0 hover:bg-[var(--surface-light)]/50 transition">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold">{s.symbol}</span>
-                      <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.pattern}</span>
+                      <span className="text-sm font-semibold w-[90px] flex-shrink-0 truncate">{s.symbol}</span>
+                      <span className="text-label text-[var(--text-muted)] flex-1 truncate">{s.pattern}</span>
                       {s.target_price && s.buy_price && (
-                        <span className="text-label font-mono text-bull flex-shrink-0">
-                          Target +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
-                        </span>
+                        <span className="text-label font-mono text-bull flex-shrink-0">+{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%</span>
                       )}
                     </div>
                   </div>
