@@ -154,21 +154,35 @@ def run_backtest(start: date, end: date):
     last_detected: dict[tuple[str, str], date] = {}
     all_signals: list[dict] = []
 
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    import multiprocessing
+    workers = min(multiprocessing.cpu_count(), 4)
+
     for day_idx, day in enumerate(trading_days):
         day_signals = 0
-        symbols_for_day = []
 
+        # Build truncated data for this day
+        items = []
         for symbol, full_df in all_data.items():
             truncated = _truncate_to_date(full_df, day)
-            if len(truncated) < 50:
-                continue
+            if len(truncated) >= 50:
+                items.append((symbol, truncated))
 
-            result = scan_symbol_pure(symbol, truncated)
-            if not result or not result.get('signals'):
-                continue
+        # Parallel scan
+        results = []
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(scan_symbol_pure, sym, trunc): sym for sym, trunc in items}
+            for f in as_completed(futures):
+                try:
+                    result = f.result()
+                    if result and result.get('signals'):
+                        results.append((futures[f], result))
+                except Exception:
+                    pass
 
+        for symbol, result in results:
+            full_df = all_data[symbol]
             for sig in result['signals']:
-                # Normalize pattern name for dedup
                 pat_base = sig['pattern'].replace(' (W)', '')
                 key = (symbol, pat_base)
 
