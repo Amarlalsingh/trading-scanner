@@ -176,13 +176,13 @@ function Dashboard() {
   const [activeSignals, setActiveSignals] = useState<Set<number>>(new Set())
   const [confTip, setConfTip] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>(() => {
-    if (typeof window !== 'undefined') {
-      const tab = new URLSearchParams(window.location.search).get('tab')
-      if (tab === 'ALL' || tab === 'INDICES') return tab
-    }
-    return 'WATCHLIST'
-  })
+  const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
+
+  // Sync tab from URL param on mount
+  useEffect(() => {
+    const tab = searchParams.get('tab')
+    if (tab === 'ALL' || tab === 'INDICES') setFilter(tab)
+  }, [])
   const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
   const [panelOpen, setPanelOpen] = useState(true)
   const [addModalOpen, setAddModalOpen] = useState(false)
