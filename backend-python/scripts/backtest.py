@@ -88,6 +88,7 @@ def _load_all_csvs() -> dict[str, pd.DataFrame]:
                 df[col] = pd.to_numeric(df[col], errors='coerce')
             df = df.dropna(subset=['close'])
             if len(df) >= 50:
+                df['_date_cache'] = df['date'].dt.date
                 data[symbol] = df
         except Exception:
             continue
@@ -96,12 +97,14 @@ def _load_all_csvs() -> dict[str, pd.DataFrame]:
 
 
 def _truncate_to_date(df: pd.DataFrame, as_of: date) -> pd.DataFrame:
-    """Return candle data up to and including as_of date."""
-    return df[df['date'].dt.date <= as_of].copy()
+    """Return candle data up to and including as_of date. No copy — uses view."""
+    # Pre-computed date array avoids repeated .dt.date conversion
+    mask = df['_date_cache'] <= as_of
+    return df.loc[mask]
 
 
 def _evaluate_outcome(sig: dict, full_df: pd.DataFrame) -> dict:
-    """Check if signal hit target/SL/expired using full price data after detection."""
+    """Check if signal hit target/SL/expired using searchsorted + numpy arrays."""
     detected = pd.to_datetime(sig['detected_on']).date()
     entry = sig.get('buy_price')
     target = sig.get('target_price')
@@ -112,35 +115,35 @@ def _evaluate_outcome(sig: dict, full_df: pd.DataFrame) -> dict:
     if not entry or entry <= 0:
         return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
 
-    after = full_df[full_df['date'].dt.date > detected]
-    if after.empty:
+    cache = full_df['_date_cache']
+    start_idx = cache.searchsorted(detected, side='right')
+    cutoff_date = detected + timedelta(days=hold_days)
+    end_idx = cache.searchsorted(cutoff_date, side='right')
+
+    if start_idx >= len(full_df):
         return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
 
-    for _, row in after.iterrows():
-        row_date = row['date'].date()
-        if (row_date - detected).days > hold_days:
-            break
+    highs = full_df['high'].values[start_idx:end_idx]
+    lows = full_df['low'].values[start_idx:end_idx]
+    dates = cache.values[start_idx:end_idx]
 
+    for i in range(len(highs)):
         if is_buy:
-            if target and row['high'] >= target:
-                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': row_date.isoformat()}
-            if sl and row['low'] <= sl:
-                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': row_date.isoformat()}
+            if target and highs[i] >= target:
+                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': str(dates[i])}
+            if sl and lows[i] <= sl:
+                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': str(dates[i])}
         else:
-            if target and row['low'] <= target:
-                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': row_date.isoformat()}
-            if sl and row['high'] >= sl:
-                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * -100, 1), 'outcome_date': row_date.isoformat()}
+            if target and lows[i] <= target:
+                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': str(dates[i])}
+            if sl and highs[i] >= sl:
+                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * -100, 1), 'outcome_date': str(dates[i])}
 
-    # Check if expired
-    days_held = (date.today() - detected).days
-    if days_held > hold_days:
-        cutoff = detected + timedelta(days=hold_days)
-        at_expiry = after[after['date'].dt.date <= cutoff]
-        if not at_expiry.empty:
-            exit_price = float(at_expiry['close'].iloc[-1])
-            ret = round(((exit_price - entry) / entry * 100 if is_buy else (entry - exit_price) / entry * 100), 1)
-            return {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': at_expiry['date'].iloc[-1].date().isoformat()}
+    # Expired
+    if (date.today() - detected).days > hold_days and len(highs) > 0:
+        exit_price = float(full_df['close'].values[start_idx + len(highs) - 1])
+        ret = round(((exit_price - entry) / entry * 100 if is_buy else (entry - exit_price) / entry * 100), 1)
+        return {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': str(dates[-1])}
 
     return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
 
@@ -158,27 +161,29 @@ def run_backtest(start: date, end: date):
     import multiprocessing
     workers = min(multiprocessing.cpu_count(), 4)
 
+    pool = ProcessPoolExecutor(max_workers=workers)
+
     for day_idx, day in enumerate(trading_days):
         day_signals = 0
 
-        # Build truncated data for this day
+        # Build truncated data for this day — no copy, just slice
         items = []
         for symbol, full_df in all_data.items():
-            truncated = _truncate_to_date(full_df, day)
-            if len(truncated) >= 50:
-                items.append((symbol, truncated))
+            # Use cached date column for fast filtering
+            last_idx = full_df['_date_cache'].searchsorted(day, side='right')
+            if last_idx >= 50:
+                items.append((symbol, full_df.iloc[:last_idx]))
 
-        # Parallel scan
+        # Parallel scan — reuse pool
         results = []
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(scan_symbol_pure, sym, trunc): sym for sym, trunc in items}
-            for f in as_completed(futures):
-                try:
-                    result = f.result()
-                    if result and result.get('actionable_signals'):
-                        results.append((futures[f], result))
-                except Exception:
-                    pass
+        futures = {pool.submit(scan_symbol_pure, sym, trunc): sym for sym, trunc in items}
+        for f in as_completed(futures):
+            try:
+                result = f.result()
+                if result and result.get('actionable_signals'):
+                    results.append((futures[f], result))
+            except Exception:
+                pass
 
         for symbol, result in results:
             full_df = all_data[symbol]
@@ -211,6 +216,7 @@ def run_backtest(start: date, end: date):
         if (day_idx + 1) % 10 == 0:
             logger.info("Progress: %d/%d days", day_idx + 1, len(trading_days))
 
+    pool.shutdown()
     logger.info("Backtest complete: %d total signals", len(all_signals))
 
     # Store results
