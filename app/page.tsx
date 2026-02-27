@@ -65,7 +65,7 @@ export default function Landing() {
                 </div>
               )}
 
-              <h1 className="animate-slide-up stagger-2 text-4xl md:text-5xl font-bold tracking-tight mb-4 leading-[1.1]">
+              <h1 className="animate-slide-up stagger-2 text-5xl md:text-6xl font-bold tracking-tighter mb-4 leading-[1.05]">
                 Stop Scanning Charts.{' '}
                 <span className="bg-gradient-to-r from-bull via-accent to-bull bg-clip-text text-transparent animate-gradient">
                   Breakouts, Delivered.
@@ -91,7 +91,7 @@ export default function Landing() {
             </div>
 
             {/* Right: LIVE signal cards — show the product */}
-            <div className="animate-slide-up stagger-4 w-full md:w-[340px] flex-shrink-0">
+            <div className="animate-card-arrive stagger-4 w-full md:w-[340px] flex-shrink-0">
               <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-[var(--border)] flex items-center gap-2">
                   <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-bull opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-bull" /></span>
