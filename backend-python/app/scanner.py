@@ -301,7 +301,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
             sl_entry = round(s['price'] * 0.97, 2)
             sl_price = max(sl_ema, sl_entry)  # pick the tighter (higher) SL
             risk_from_entry = (s['price'] - sl_price) / s['price']
-            target_pct = mbp / 100
+            target_pct = max(mbp / 100, risk_from_entry * 2)  # minimum 2:1 R:R
             patterns.append({
                 'pattern': f"Surfer {s['ema']}",
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
@@ -453,7 +453,7 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
             sl_entry = round(s['price'] * 0.97, 2)
             sl_price = max(sl_ema, sl_entry)
             risk_from_entry = (s['price'] - sl_price) / s['price']
-            target_pct = mbp / 100
+            target_pct = max(mbp / 100, risk_from_entry * 2)  # minimum 2:1 R:R
             patterns.append({
                 'pattern': f"Surfer {s['ema']}",
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',

@@ -16,7 +16,7 @@ import numpy as np
 from typing import List, Dict, Optional
 from datetime import date
 
-MIN_RR = float(os.environ.get('MIN_RISK_REWARD', '1.0'))
+MIN_RR = float(os.environ.get('MIN_RISK_REWARD', '2.0'))
 
 
 def _to_date(ts) -> str:
