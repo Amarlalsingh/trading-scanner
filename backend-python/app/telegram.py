@@ -150,7 +150,7 @@ def send_signal_of_the_day(signal: Dict) -> bool:
         f"🛑 Stop Loss: ₹{signal.get('stop_loss', '-')}",
         f"📊 R:R {rr} | Confidence {conf}",
         f"",
-        f"_Open scanner for chart: scantotrade.vercel.app/scan?symbol={signal['symbol']}_",
+        f"_Open scanner for chart: scanbreakout.com/scan?symbol={signal['symbol']}_",
     ]
     return _send("\n".join(l for l in lines if l is not None))
 
