@@ -960,8 +960,14 @@ def detect_descending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             if tl_now <= 0: continue
             distance_pct = (current - tl_now) / tl_now * 100
 
-            if distance_pct > 3:
-                status = 'BREAKOUT'
+            if distance_pct > 5:
+                # Confirm breakout: need volume spike
+                recent_vol = float(seg['volume'].iloc[-3:].mean())
+                avg_vol = float(seg['volume'].iloc[-25:-3].mean()) if len(seg) > 28 else recent_vol
+                if avg_vol > 0 and recent_vol / avg_vol >= 1.3:
+                    status = 'BREAKOUT'
+                else:
+                    status = 'NEAR_RESISTANCE'  # above line but no volume = weak
                 sig_type = 'BUY'
             elif distance_pct > -3:
                 status = 'NEAR_RESISTANCE'
@@ -1107,8 +1113,14 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
             if tl_now <= 0: continue
             distance_pct = (current - tl_now) / tl_now * 100  # negative = below line = breakdown
 
-            if distance_pct < -3:
-                status = 'BREAKDOWN'
+            if distance_pct < -5:
+                # Confirm breakdown: need volume spike
+                recent_vol = float(seg['volume'].iloc[-3:].mean())
+                avg_vol = float(seg['volume'].iloc[-25:-3].mean()) if len(seg) > 28 else recent_vol
+                if avg_vol > 0 and recent_vol / avg_vol >= 1.3:
+                    status = 'BREAKDOWN'
+                else:
+                    status = 'NEAR_SUPPORT'  # below line but no volume = weak
                 sig_type = 'SELL'
             elif distance_pct < 3:
                 status = 'NEAR_SUPPORT'
