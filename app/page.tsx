@@ -181,7 +181,7 @@ export default function Landing() {
           <FadeIn delay={50}><p className="text-sm text-[var(--text-muted)] text-center mb-8 max-w-lg mx-auto">Every evening after market close, we scan the entire NSE universe and flag actionable setups with exact entry, stop loss, and target.</p></FadeIn>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {[
-              { icon: '☕', name: 'Cup & Handle', desc: 'Rounded base + handle pullback near highs' },
+              
               { icon: '🐻', name: 'Bear Flag', desc: 'Strong drop + upward consolidation' },
               { icon: '🚀', name: '52W Breakout', desc: 'Breaking above yearly highs on volume' },
               { icon: '🏄', name: 'EMA Surfer', desc: 'Riding moving average with bounce history' },
@@ -209,7 +209,7 @@ export default function Landing() {
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent/10 text-accent text-label font-bold mb-3">✨ Only on ScanBreakout</span>
                 <h3 className="text-lg md:text-xl font-bold mb-3">Earnings Intelligence</h3>
                 <p className="text-sm text-[var(--text-muted)] leading-relaxed mb-4">
-                  Our system analyzes concall transcripts to extract management guidance and tone. Know what to expect before results day.
+                  We analyze concall transcripts to extract management guidance and tone. Know what to expect before results day.
                 </p>
                 <ul className="space-y-1.5 text-body text-[var(--text-muted)]">
                   {['Historical result-day price reactions', 'Management tone: confident / cautious / defensive', 'Forward guidance extraction', 'Guided vs actual tracking'].map(t => (
@@ -351,14 +351,14 @@ export default function Landing() {
               try {
                 await supabase.from('subscribers').upsert({ email }, { onConflict: 'email' })
                 form.reset()
-                alert('Subscribed! You\'ll get weekly digests.')
+                alert('Get weekly digestd! You\'ll get weekly digests.')
               } catch {}
             }} className="mt-6 pt-6 border-t border-[var(--border)]">
               <p className="text-xs text-[var(--text-muted)] mb-2">Or get the weekly digest by email</p>
               <div className="flex gap-2">
                 <input name="email" type="email" required placeholder="your@email.com"
                   className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:border-accent" />
-                <button type="submit" className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition">Subscribe</button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition">Get weekly digest</button>
               </div>
             </form>
           </div>
