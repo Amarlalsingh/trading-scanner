@@ -481,7 +481,7 @@ export default function Market() {
       )}
       {/* Desktop */}
       <div className="hidden md:flex h-full">
-        <div className="w-[340px] border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide space-y-4">
+        <div className="w-[400px] flex-shrink-0 border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide space-y-4">
           {regimePanel}
           {rotationPanel}
           <div className="flex justify-center">
@@ -496,8 +496,10 @@ export default function Market() {
           </div>
           {sectorPanel}
         </div>
-        <div className="flex-1 p-4 overflow-y-auto scrollbar-hide">
-          {stockList}
+        <div className="flex-1 min-w-0 p-4 overflow-y-auto scrollbar-hide">
+          <div className="max-w-3xl mx-auto">
+            {stockList}
+          </div>
         </div>
       </div>
       {/* Mobile */}
