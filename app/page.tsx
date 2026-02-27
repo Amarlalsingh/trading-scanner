@@ -40,7 +40,7 @@ export default function Landing() {
       const b = market?.find(r => r.sector === '_breadth')
       if (b) setBreadth(b.data)
       const sectorRows = market?.filter(r => !r.sector.startsWith('_')).map(r => r.data).sort((a: any, b: any) => (b.daily_change || 0) - (a.daily_change || 0))
-      setSectors(sectorRows?.slice(0, 6) || [])
+      setSectors(sectorRows || [])
     })
   }, [])
 
@@ -386,7 +386,7 @@ export default function Landing() {
           <FadeIn><h2 className="text-lg font-bold text-center mb-6">Common questions</h2></FadeIn>
           <div className="space-y-2">
             {[
-              { q: 'Is this free?', a: 'Yes. The scanner, market dashboard, and Telegram alerts are completely free.' },
+              { q: 'Is this free?', a: 'Yes. The scanner, market dashboard, and Telegram alerts are free. Advanced features will be available on a paid plan.' },
               { q: 'Is ScanBreakout SEBI registered?', a: 'No. This is an educational tool for pattern detection. It is not investment advice and we are not a SEBI-registered advisor.' },
               { q: 'How accurate are the signals?', a: 'Every signal is backtested. We show the track record transparently — wins, losses, and average return per signal. No cherry-picking.' },
               { q: 'Which stocks does it scan?', a: 'All NSE-listed stocks — over 3,000 symbols including large caps, mid caps, and small caps.' },
@@ -485,7 +485,7 @@ export default function Landing() {
           </div>
           <div className="pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row items-center justify-between gap-2 text-label text-[var(--text-muted)]">
             <span>© {2026} ScanBreakout. Built for Indian traders.</span>
-            <span>NSE data · Daily scans · Free forever</span>
+            <span>NSE data · Daily scans · Free to start</span>
           </div>
         </div>
       </footer>
