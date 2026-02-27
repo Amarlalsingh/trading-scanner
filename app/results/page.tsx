@@ -182,7 +182,7 @@ function BriefingCard({ entry, hist, concall, price, sigs }: {
       <div className="flex items-center gap-3 p-3 cursor-pointer hover:bg-[var(--surface-light)] transition"
         onClick={() => setExpanded(!expanded)}>
         <div className="min-w-[80px]">
-          <Link href={`/?symbol=${entry.symbol}`} onClick={e => e.stopPropagation()}
+          <Link href={`/scan?symbol=${entry.symbol}`} onClick={e => e.stopPropagation()}
             className="text-title font-semibold hover:text-accent transition">{entry.symbol}</Link>
           <div className={`text-label ${dl.color}`}>{dl.text}</div>
         </div>

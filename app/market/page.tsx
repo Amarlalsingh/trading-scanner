@@ -361,7 +361,7 @@ export default function Market() {
             const chg1d = s.changes['1d'] ?? (s.price && s.stock_change ? s.stock_change : null)
             return (
             <FadeIn key={i} delay={Math.min(i * 30, 300)}>
-            <Link href={`/?symbol=${s.symbol}`}
+            <Link href={`/scan?symbol=${s.symbol}`}
               className="block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 hover:border-accent/20 transition card-glow">
               <div className="flex items-center gap-3">
                 <div className="min-w-[70px]">
@@ -414,7 +414,7 @@ export default function Market() {
             </div>
             <div className="overflow-y-auto scrollbar-hide p-2">
               {stockPopup.stocks.map((st, i) => (
-                <Link key={i} href={`/?symbol=${st.s}`} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--surface-light)] transition">
+                <Link key={i} href={`/scan?symbol=${st.s}`} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--surface-light)] transition">
                   <span className="text-body font-medium flex-1">{st.s}</span>
                   <span className={`font-mono text-body ${st.c >= 0 ? 'text-bull' : 'text-bear'}`}>{st.c >= 0 ? '+' : ''}{st.c}%</span>
                 </Link>

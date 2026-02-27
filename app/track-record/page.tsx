@@ -168,7 +168,7 @@ export default function TrackRecordPage() {
             <FadeIn key={`${sig.symbol}-${sig.pattern}-${sig.detected_on}`} delay={Math.min(i * 20, 200)}>
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Link href={`/?symbol=${sig.symbol}`} className="text-body font-semibold hover:text-accent transition">{sig.symbol}</Link>
+                  <Link href={`/scan?symbol=${sig.symbol}`} className="text-body font-semibold hover:text-accent transition">{sig.symbol}</Link>
                   <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
                     sig.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'
                   }`}>{sig.signal_type}</span>
