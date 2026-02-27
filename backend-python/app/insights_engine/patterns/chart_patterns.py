@@ -1239,6 +1239,18 @@ def scan_patterns(df: pd.DataFrame, symbol: str) -> List[Dict]:
                     results.append(r)
         except Exception:
             continue
+
+    # Harmonic patterns
+    try:
+        from .harmonics import detect_harmonic_patterns
+        harm = detect_harmonic_patterns(df.rename(columns={'ts': 'date'}) if 'ts' in df.columns else df)
+        if harm and harm.get('risk_reward', 0) >= MIN_RR:
+            harm['symbol'] = symbol
+            harm['detected_on'] = _to_date(df['ts'].iloc[-1] if 'ts' in df.columns else df.index[-1])
+            results.append(harm)
+    except Exception:
+        pass
+
     results.sort(key=lambda r: r.get('extra', {}).get('quality', 0), reverse=True)
     return results
 
