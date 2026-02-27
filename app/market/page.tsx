@@ -333,7 +333,7 @@ export default function Market() {
                     <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'watchlist' : s.name)}
                       className="flex items-center gap-1 w-full text-left hover:bg-[var(--surface-light)] rounded px-1 -mx-1 transition">
                       <span className="text-label truncate flex-1">{s.name}</span>
-                      <span className={`text-label font-mono ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>{s.change >= 0 ? '+' : ''}{s.change}%</span>
+                      <span className={`text-label font-mono ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>RS {s.rs >= 0 ? '+' : ''}{s.rs}%</span>
                     </button>
                   ))}
                 </div>
