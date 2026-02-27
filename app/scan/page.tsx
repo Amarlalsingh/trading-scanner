@@ -733,7 +733,7 @@ function Dashboard() {
                 </Link> : null
               })()}
             </div>
-            <details className="group">
+            <details className="group" open>
               <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-label text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
                 <span>Details</span>
                 {selectedStock.status && <span className={`text-label font-bold ${

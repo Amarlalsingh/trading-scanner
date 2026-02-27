@@ -49,6 +49,8 @@ export default function TrackRecordPage() {
       .finally(() => setLoading(false))
   }, [])
 
+  const [symbolSearch, setSymbolSearch] = useState('')
+
   if (loading) return (
     <div className="flex items-center justify-center h-[80vh]">
       <div className="w-full max-w-md px-8 space-y-3">
@@ -79,6 +81,7 @@ export default function TrackRecordPage() {
   const filtered = data.signals.filter(sig => {
     if (filter !== 'all' && sig.outcome !== filter) return false
     if (patternFilter !== 'all' && normalizePattern(sig.pattern) !== patternFilter) return false
+    if (symbolSearch && !sig.symbol.toLowerCase().includes(symbolSearch.toLowerCase())) return false
     return true
   })
 
@@ -86,7 +89,7 @@ export default function TrackRecordPage() {
     <div className="max-w-3xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
       <div className="flex items-center gap-3 mb-5">
         <h1 className="text-lg font-semibold tracking-tight">Track Record</h1>
-        <span className="text-label text-[var(--text-muted)]">{s.total_signals} signals</span>
+        <span className="text-label text-[var(--text-muted)]">{s.total_signals} signals · {s.closed} closed</span>
       </div>
 
       {/* Hero stats */}
@@ -143,6 +146,9 @@ export default function TrackRecordPage() {
 
       {/* Filters */}
       <div className="flex items-center gap-2 mb-3 flex-wrap">
+        <input value={symbolSearch} onChange={e => setSymbolSearch(e.target.value)}
+          placeholder="Search symbol..."
+          className="px-2.5 py-1 rounded-lg text-label border border-[var(--border)] bg-[var(--surface)] focus:outline-none focus:border-accent w-32" />
         {(['all', 'OPEN', 'TARGET_HIT', 'STOPPED_OUT'] as const).map(f => (
           <button key={f} onClick={() => setFilter(f)}
             className={`px-2.5 py-1 rounded-lg text-label font-medium transition border ${
