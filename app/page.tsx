@@ -99,18 +99,16 @@ export default function Landing() {
                   <span className="text-label font-semibold text-[var(--text-muted)]">Recent Breakouts</span>
                   {signals.length > 0 && <span className="text-label text-accent font-bold ml-auto">{signals.length}</span>}
                 </div>
-                {signals.length > 0 ? signals.slice(0, 8).map((s, i) => (
+                {signals.length > 0 ? signals.slice(0, 4).map((s, i) => (
                   <div key={i} className="px-4 py-2.5 border-b border-[var(--border)]/50 last:border-0 hover:bg-[var(--surface-light)]/50 transition">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold">{s.symbol}</span>
-                      <span className={`text-label px-1.5 py-0.5 rounded font-bold ${s.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>{s.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-                      <span className="text-label text-[var(--text-muted)] flex-1 text-right truncate">{s.pattern}</span>
-                    </div>
-                    <div className="flex gap-3 mt-1 text-label text-[var(--text-muted)]">
-                      <span>₹{s.buy_price}</span>
-                      <span className="text-bull">→ ₹{s.target_price}</span>
-                      <span className="text-bear">SL ₹{s.stop_loss}</span>
-                      <span className="ml-auto font-mono">R:R {s.risk_reward}</span>
+                      <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.pattern}</span>
+                      {s.target_price && s.buy_price && (
+                        <span className="text-label font-mono text-bull flex-shrink-0">
+                          +{Math.round((s.target_price - s.buy_price) / s.buy_price * 100)}%
+                        </span>
+                      )}
                     </div>
                   </div>
                 )) : (
