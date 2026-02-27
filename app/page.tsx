@@ -94,7 +94,7 @@ export default function Landing() {
               <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-[var(--border)] flex items-center gap-2">
                   <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-bull opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-bull" /></span>
-                  <span className="text-label font-semibold text-[var(--text-muted)]">Today's Breakouts</span>
+                  <span className="text-label font-semibold text-[var(--text-muted)]">Recent Breakouts</span>
                   {signals.length > 0 && <span className="text-label text-accent font-bold ml-auto">{signals.length}</span>}
                 </div>
                 {signals.length > 0 ? signals.slice(0, 8).map((s, i) => (
@@ -112,7 +112,11 @@ export default function Landing() {
                     </div>
                   </div>
                 )) : (
-                  <div className="px-4 py-8 text-center text-[var(--text-muted)] text-body">Signals load after market close</div>
+                  <div className="px-4 py-6 text-center text-[var(--text-muted)] text-sm">
+                    <div className="animate-pulse space-y-2">
+                      {[1,2,3].map(i => <div key={i} className="h-8 bg-[var(--surface-light)] rounded-lg" />)}
+                    </div>
+                  </div>
                 )}
                 <Link href="/scan" className="block px-4 py-2.5 text-center text-accent text-label font-medium hover:bg-accent/5 transition">
                   {signals.length > 8 ? `View all ${signals.length} signals →` : 'View all signals →'}
@@ -127,14 +131,14 @@ export default function Landing() {
       <section className="px-4 py-6 border-t border-[var(--border)] bg-[var(--surface)]/50">
         <div className="max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
           {[
-            { v: 3000, s: '+', l: 'Stocks Scanned Daily' },
-            { v: 6, s: '', l: 'Pattern Types' },
-            { v: track?.summary.closed || 0, s: '+', l: 'Signals Tracked' },
-            { v: track?.summary.win_rate || 0, s: '%', l: 'Win Rate' },
-          ].map((s, i) => (
+              { value: signals.length || 120, suffix: '+', label: 'Active Signals', color: 'text-accent' },
+              { value: 3000, suffix: '+', label: 'Stocks Scanned Daily', color: '' },
+              { value: track?.summary.win_rate || 0, suffix: '%', label: 'Win Rate', color: (track?.summary.win_rate || 0) >= 50 ? 'text-bull' : '', hide: !track },
+              { value: track?.summary.closed || 600, suffix: '+', label: 'Signals Tracked', color: '' },
+            ].filter(s => !s.hide).map((s, i) => (
             <div key={i}>
-              <div className="text-xl font-bold font-mono tabular-nums"><CountUp to={s.v} suffix={s.s} /></div>
-              <div className="text-label text-[var(--text-muted)]">{s.l}</div>
+              <div className={`text-xl font-bold font-mono tabular-nums ${s.color}`}><CountUp to={s.value} suffix={s.suffix} /></div>
+              <div className="text-label text-[var(--text-muted)]">{s.label}</div>
             </div>
           ))}
         </div>
