@@ -75,6 +75,7 @@ export default function Landing() {
                 Scans 3,000+ NSE stocks every evening. Detects patterns, breakouts, and EMA setups. 
                 Sends you entry, stop loss, and target on Telegram.
               </p>
+              <p className="animate-slide-up stagger-3 text-label text-[var(--text-muted)] italic mb-6">Only volume-confirmed breakouts. Every signal backtested.</p>
 
               <div className="animate-slide-up stagger-4 flex flex-wrap gap-3">
                 <Link href="/scan"
