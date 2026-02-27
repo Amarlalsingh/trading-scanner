@@ -153,71 +153,109 @@ def run_backtest(start: date, end: date):
     trading_days = _get_trading_days(start, end)
     logger.info("Backtesting %d trading days: %s to %s", len(trading_days), start, end)
 
+    # Pre-build per-day price lookup: {symbol: {date_idx: (high, low, close)}}
+    # This avoids repeated DataFrame access during outcome checks
+    day_prices: dict[str, dict[date, tuple]] = {}
+    for sym, df in all_data.items():
+        dp = {}
+        for i in range(len(df)):
+            dp[df['_date_cache'].iloc[i]] = (float(df['high'].values[i]), float(df['low'].values[i]), float(df['close'].values[i]))
+        day_prices[sym] = dp
+
     # Dedup tracker: (symbol, pattern_base) -> last detected date
     last_detected: dict[tuple[str, str], date] = {}
+    # Open signals being tracked: list of dicts with detection info
+    open_signals: list[dict] = []
+    # Completed signals
     all_signals: list[dict] = []
 
     from concurrent.futures import ProcessPoolExecutor, as_completed
     import multiprocessing
-    workers = min(multiprocessing.cpu_count(), 4)
-
-    pool = ProcessPoolExecutor(max_workers=workers)
+    pool = ProcessPoolExecutor(max_workers=min(multiprocessing.cpu_count(), 4))
 
     for day_idx, day in enumerate(trading_days):
-        day_signals = 0
+        # ── Step 1: Check all open signals against today's price ──
+        still_open = []
+        for sig in open_signals:
+            sym = sig['symbol']
+            prices = day_prices.get(sym, {}).get(day)
+            if not prices:
+                still_open.append(sig)
+                continue
 
-        # Build truncated data for this day — no copy, just slice
+            hi, lo, cl = prices
+            entry = sig['buy_price']
+            target = sig.get('target_price')
+            sl = sig.get('stop_loss')
+            is_buy = sig['signal_type'] == 'BUY'
+            hold_days = _get_hold_days(sig.get('pattern', ''))
+            days_held = (day - date.fromisoformat(sig['detected_on'])).days
+
+            outcome = None
+            if is_buy:
+                if target and hi >= target:
+                    outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
+                elif sl and lo <= sl:
+                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
+            else:
+                if target and lo <= target:
+                    outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': day.isoformat()}
+                elif sl and hi >= sl:
+                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * -100, 1), 'outcome_date': day.isoformat()}
+
+            if not outcome and days_held > hold_days:
+                ret = round(((cl - entry) / entry * 100 if is_buy else (entry - cl) / entry * 100), 1)
+                outcome = {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+
+            if outcome:
+                all_signals.append({**sig, **outcome})
+            else:
+                still_open.append(sig)
+
+        open_signals = still_open
+
+        # ── Step 2: Detect new signals for today ──
         items = []
         for symbol, full_df in all_data.items():
-            # Use cached date column for fast filtering
             last_idx = full_df['_date_cache'].searchsorted(day, side='right')
             if last_idx >= 50:
                 items.append((symbol, full_df.iloc[:last_idx]))
 
-        # Parallel scan — reuse pool
-        results = []
         futures = {pool.submit(scan_symbol_pure, sym, trunc): sym for sym, trunc in items}
         for f in as_completed(futures):
             try:
                 result = f.result()
-                if result and result.get('actionable_signals'):
-                    results.append((futures[f], result))
+                if not result or not result.get('actionable_signals'):
+                    continue
+                sym = futures[f]
+                for sig in result['actionable_signals']:
+                    pat_base = sig['pattern'].replace(' (W)', '')
+                    key = (sym, pat_base)
+                    prev = last_detected.get(key)
+                    if prev and (day - prev).days <= DEDUP_WINDOW_DAYS:
+                        continue
+                    last_detected[key] = day
+                    open_signals.append({
+                        **sig,
+                        'detected_on': day.isoformat(),
+                    })
             except Exception:
                 pass
 
-        for symbol, result in results:
-            full_df = all_data[symbol]
-            for sig in result['actionable_signals']:
-                pat_base = sig['pattern'].replace(' (W)', '')
-                key = (symbol, pat_base)
-
-                # Dedup: skip if same symbol+pattern detected within DEDUP_WINDOW_DAYS
-                prev = last_detected.get(key)
-                if prev and (day - prev).days <= DEDUP_WINDOW_DAYS:
-                    continue
-
-                last_detected[key] = day
-
-                # Evaluate outcome using full (non-truncated) data
-                outcome = _evaluate_outcome(sig, full_df)
-
-                all_signals.append({
-                    **sig,
-                    'detected_on': day.isoformat(),
-                    'outcome': outcome['outcome'],
-                    'actual_return_pct': outcome['actual_return_pct'],
-                    'outcome_date': outcome['outcome_date'],
-                })
-                day_signals += 1
-
-        if day_signals > 0:
-            logger.info("  %s: %d signals", day, day_signals)
+        new_today = sum(1 for s in open_signals if s.get('detected_on') == day.isoformat())
+        if new_today > 0:
+            logger.info("  %s: %d new signals, %d open, %d resolved", day, new_today, len(open_signals), len(all_signals))
 
         if (day_idx + 1) % 10 == 0:
-            logger.info("Progress: %d/%d days", day_idx + 1, len(trading_days))
+            logger.info("Progress: %d/%d days (%d signals)", day_idx + 1, len(trading_days), len(all_signals))
+
+    # Remaining open signals — mark as OPEN
+    for sig in open_signals:
+        all_signals.append({**sig, 'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None})
 
     pool.shutdown()
-    logger.info("Backtest complete: %d total signals", len(all_signals))
+    logger.info("Backtest complete: %d total signals (%d resolved, %d open)",
+                len(all_signals), sum(1 for s in all_signals if s.get('outcome') != 'OPEN'), len(open_signals))
 
     # Store results
     _store_and_export(all_signals)
