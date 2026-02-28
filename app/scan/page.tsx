@@ -964,11 +964,21 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
           )}
         </div>
         {/* Pattern name — primary pattern only, click stock to see all */}
-        {stock.insight_code && (
-          <div className="text-label text-[var(--text-muted)] truncate">
-            {stock.insight_code.replace(' (W)', ' W')}
-          </div>
-        )}
+        {stock.insight_code && (() => {
+          const DISPLAY: Record<string, string> = {
+            'Supertrend Crossover': 'Supertrend',
+            'Bullish Engulfing': 'Engulfing ↑',
+            'Bearish Engulfing': 'Engulfing ↓',
+            'MACD Crossover': 'MACD Cross',
+            'RSI Divergence': 'RSI Div',
+            'Pivot R1 Breakout': 'Pivot R1',
+            'Pivot R2 Breakout': 'Pivot R2',
+          }
+          const name = stock.insight_code.replace(' (W)', ' W')
+          // Shorten Fibonacci names
+          const display = DISPLAY[name] || (name.startsWith('Fibonacci') ? name.replace('Fibonacci ', 'Fib ').replace(' Bounce', '') : name)
+          return <div className="text-label text-[var(--text-muted)] truncate">{display}</div>
+        })()}
       </div>
 
       <div className="text-right flex-shrink-0">
