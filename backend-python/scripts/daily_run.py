@@ -432,7 +432,25 @@ def main():
     except Exception:
         logger.exception("Telegram notification failed")
 
-    # Step 10: WhatsApp digest (legacy — kept for personal use)
+    # Step 10: Twitter/X posts
+    try:
+        from app.twitter import post_daily_signals, post_market_summary
+        post_daily_signals(today_signals)
+
+        # Market summary tweet (reuse breadth + nifty data already fetched above)
+        try:
+            market_row = sb.table('market_cache').select('data').eq('sector', '_breadth').limit(1).execute()
+            nifty_row = sb.table('indices').select('close').eq('name', 'Nifty 50').order('date', desc=True).limit(2).execute()
+            if market_row.data and nifty_row.data:
+                breadth = market_row.data[0]['data']
+                n_close = float(nifty_row.data[0]['close'])
+                n_prev = float(nifty_row.data[1]['close']) if len(nifty_row.data) > 1 else n_close
+                n_chg = (n_close - n_prev) / n_prev * 100 if n_prev else 0
+                post_market_summary(breadth, n_chg)
+        except Exception:
+            logger.exception("Twitter market summary failed")
+    except Exception:
+        logger.exception("Twitter posting failed")
     try:
         sb = get_supabase_client()
         today = __import__('datetime').date.today().isoformat()
