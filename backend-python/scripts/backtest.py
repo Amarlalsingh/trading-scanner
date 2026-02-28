@@ -186,10 +186,7 @@ def run_backtest(start: date, end: date):
             entry = sig['buy_price']
             target = sig.get('target_price')
             sl = sig.get('stop_loss')
-            # Surfer EXIT signals are stored as SELL but target > entry (long exit setup)
-            # Treat as BUY direction if target > entry
-            raw_is_buy = sig['signal_type'] == 'BUY'
-            is_buy = raw_is_buy if (target is None or entry is None) else (target > entry)
+            is_buy = sig['signal_type'] == 'BUY'
             hold_days = _get_hold_days(sig.get('pattern', ''))
             days_held = (day - date.fromisoformat(sig['detected_on'])).days
 

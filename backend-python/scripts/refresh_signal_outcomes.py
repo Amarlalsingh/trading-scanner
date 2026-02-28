@@ -90,8 +90,7 @@ def refresh_outcomes():
             entry = sig.get('buy_price')
             target = sig.get('target_price')
             sl = sig.get('stop_loss')
-            # Use price direction to determine trade direction (fixes surfer EXIT signals)
-            is_buy = (target > entry) if (target and entry) else (sig.get('signal_type') == 'BUY')
+            is_buy = sig.get('signal_type') == 'BUY'
 
             if not entry or entry <= 0:
                 continue

@@ -307,7 +307,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
                 'buy_price': s['price'],
                 'stop_loss': sl_price,
-                'target_price': round(s['price'] * (1 + target_pct), 2),
+                'target_price': round(s['price'] * (1 - target_pct if s['status'] == 'EXIT' else 1 + target_pct), 2),
                 'risk_reward': round(target_pct / risk_from_entry, 1) if risk_from_entry > 0 and s['status'] != 'EXIT' else 0,
                 'extra': {
                     'status': s['status'],
@@ -459,7 +459,7 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
                 'buy_price': s['price'],
                 'stop_loss': sl_price,
-                'target_price': round(s['price'] * (1 + target_pct), 2),
+                'target_price': round(s['price'] * (1 - target_pct if s['status'] == 'EXIT' else 1 + target_pct), 2),
                 'risk_reward': round(target_pct / risk_from_entry, 1) if risk_from_entry > 0 and s['status'] != 'EXIT' else 0,
                 'extra': {
                     'status': s['status'], 'ema_period': s['ema_period'],
