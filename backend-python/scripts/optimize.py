@@ -1,0 +1,589 @@
+#!/usr/bin/env python3
+"""Strategy parameter optimizer using walk-forward grid search.
+
+For each pattern type, tests combinations of key parameters and finds
+which settings produce the best risk-adjusted returns.
+
+Methodology:
+  - Train period: first 2/3 of date range
+  - Test period:  last 1/3 of date range (out-of-sample validation)
+  - Score: avg_return × win_rate × log(signal_count + 1)
+    (penalizes low-sample results, rewards consistent positive returns)
+
+Walk-forward prevents curve fitting: params must work on unseen data.
+
+Usage:
+  python scripts/optimize.py --months 6
+  python scripts/optimize.py --start 2025-09-01 --end 2026-02-28
+  python scripts/optimize.py --months 6 --pattern surfer
+  python scripts/optimize.py --months 6 --pattern breakout
+"""
+import os
+import sys
+import logging
+import argparse
+import itertools
+import math
+import numpy as np
+import pandas as pd
+from datetime import date, timedelta
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Optional
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from dotenv import load_dotenv
+load_dotenv(os.path.join(ROOT, ".env"))
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("optimize")
+
+from app.ingest import EOD2_DAILY_DIR, _read_eod2_csv, _adjust_splits
+
+
+# ── Parameter grids ───────────────────────────────────────────────────────────
+
+SURFER_GRID = {
+    'ema_periods':       [[9], [21], [50], [63], [21, 50]],  # which EMAs to use
+    'min_above_pct':     [65, 75, 85],       # % of lookback candles above EMA
+    'min_bounces':       [2, 3, 4],          # minimum EMA bounces required
+    'sl_pct':            [0.01, 0.02, 0.03], # hard SL % below EMA
+    'entry_proximity':   [0.01, 0.015, 0.02],# max distance from EMA to qualify as retest
+    'hold_days':         [20, 30, 40],       # max hold before forced exit
+}
+
+BREAKOUT_GRID = {
+    'lookback_days':     [130, 200, 260],    # 52W = 260, 6M = 130
+    'min_volume_ratio':  [1.0, 1.2, 1.5],   # volume vs 20-day avg
+    'max_dist_from_high':[0.0, 0.01, 0.02], # how far below 52W high is ok
+    'sl_pct':            [0.05, 0.07, 0.10], # SL % below breakout price
+    'rr_target':         [1.5, 2.0, 2.5],   # R:R for target
+    'hold_days':         [30, 45, 60],
+}
+
+
+# ── Data structures ───────────────────────────────────────────────────────────
+
+@dataclass
+class Signal:
+    symbol: str
+    pattern: str
+    signal_type: str       # BUY or SELL
+    detected_on: date
+    entry: float
+    sl: float
+    target: Optional[float]
+    ema_period: Optional[int] = None
+    params: dict = field(default_factory=dict)
+
+@dataclass
+class Result:
+    outcome: str           # TARGET_HIT, STOPPED_OUT, EXPIRED
+    return_pct: float
+    days_held: int
+
+
+# ── Data loading ──────────────────────────────────────────────────────────────
+
+def _load_csvs() -> dict[str, pd.DataFrame]:
+    daily_dir = os.path.abspath(EOD2_DAILY_DIR)
+    data = {}
+    for fname in os.listdir(daily_dir):
+        if not fname.endswith('.csv'):
+            continue
+        symbol = fname.replace('.csv', '').upper()
+        try:
+            df = _read_eod2_csv(os.path.join(daily_dir, fname))
+            df = _adjust_splits(df.copy(), symbol)
+            df['date'] = pd.to_datetime(df['date'])
+            df = df.sort_values('date').reset_index(drop=True)
+            for col in ('open', 'high', 'low', 'close', 'volume'):
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+            df = df.dropna(subset=['close'])
+            if len(df) >= 100:
+                df['_d'] = df['date'].dt.date
+                data[symbol] = df
+        except Exception:
+            continue
+    logger.info("Loaded %d CSVs", len(data))
+    return data
+
+
+def _compute_ema(closes: np.ndarray, period: int) -> np.ndarray:
+    ema = np.full(len(closes), np.nan)
+    if len(closes) < period:
+        return ema
+    k = 2.0 / (period + 1)
+    ema[period - 1] = closes[:period].mean()
+    for i in range(period, len(closes)):
+        ema[i] = closes[i] * k + ema[i - 1] * (1 - k)
+    return ema
+
+
+def _precompute_emas(all_data: dict, periods: list[int]) -> dict:
+    """Pre-compute EMA lookup: {symbol: {period: {date: value}}}"""
+    cache = {}
+    for sym, df in all_data.items():
+        closes = df['close'].values.astype(float)
+        dates = df['_d'].values
+        cache[sym] = {}
+        for p in periods:
+            ema = _compute_ema(closes, p)
+            cache[sym][p] = {dates[i]: float(ema[i]) for i in range(len(dates)) if not np.isnan(ema[i])}
+    return cache
+
+
+def _get_trading_days(start: date, end: date) -> list[date]:
+    days, d = [], start
+    while d <= end:
+        if d.weekday() < 5:
+            days.append(d)
+        d += timedelta(days=1)
+    return days
+
+
+# ── Signal detection with custom params ──────────────────────────────────────
+
+def _detect_surfer_signals(df: pd.DataFrame, symbol: str, day: date,
+                            params: dict, ema_cache: dict) -> list[Signal]:
+    """Detect surfer signals with given parameter set."""
+    signals = []
+    closes = df['close'].values.astype(float)
+    highs = df['high'].values.astype(float)
+    lows = df['low'].values.astype(float)
+    dates = df['_d'].values
+
+    for period in params['ema_periods']:
+        if len(closes) < period + 10:
+            continue
+        sym_ema = ema_cache.get(symbol, {}).get(period, {})
+        ema_today = sym_ema.get(day)
+        if not ema_today or np.isnan(ema_today):
+            continue
+
+        current = float(closes[-1])
+        lookback = min(60, len(closes))
+        recent_closes = closes[-lookback:]
+        recent_ema = np.array([sym_ema.get(dates[-(lookback - i)], np.nan) for i in range(lookback)])
+
+        # EMA must be rising
+        ema_20ago_idx = max(0, len(closes) - 20)
+        ema_20ago = sym_ema.get(dates[ema_20ago_idx])
+        if not ema_20ago or ema_today <= ema_20ago:
+            continue
+
+        # % of candles above EMA
+        valid = ~np.isnan(recent_ema)
+        if valid.sum() < lookback * 0.8:
+            continue
+        above_pct = (recent_closes[valid] > recent_ema[valid]).mean() * 100
+        if above_pct < params['min_above_pct']:
+            continue
+
+        # Count bounces
+        bounces = 0
+        for i in range(1, lookback - 1):
+            e = recent_ema[i]
+            if np.isnan(e):
+                continue
+            lo = float(df['low'].values[-(lookback - i)])
+            cl = float(recent_closes[i])
+            if lo <= e * (1 + params['entry_proximity']) and cl > e:
+                next_cl = float(recent_closes[min(i + 1, lookback - 1)])
+                if next_cl > cl:
+                    bounces += 1
+        if bounces < params['min_bounces']:
+            continue
+
+        # Entry condition: previous candle touched EMA, current confirms
+        e_prev = sym_ema.get(dates[-2]) if len(dates) >= 2 else None
+        if not e_prev:
+            continue
+        lo_prev = float(lows[-2])
+        cl_prev = float(closes[-2])
+        entry_signal = (lo_prev <= e_prev * (1 + params['entry_proximity'])
+                        and cl_prev > e_prev
+                        and current > float(highs[-2]))
+
+        near_ema = abs(current - ema_today) / ema_today < params['entry_proximity']
+
+        if not (entry_signal or near_ema):
+            continue
+
+        # Build signal
+        entry_price = ema_today  # enter at EMA
+        sl_price = round(ema_today * (1 - params['sl_pct']), 2)
+        risk = (entry_price - sl_price) / entry_price
+
+        signals.append(Signal(
+            symbol=symbol, pattern=f"Surfer {period} EMA",
+            signal_type='BUY', detected_on=day,
+            entry=entry_price, sl=sl_price, target=None,
+            ema_period=period, params=params,
+        ))
+        break  # only tightest EMA
+
+    return signals
+
+
+def _detect_breakout_signals(df: pd.DataFrame, symbol: str, day: date,
+                              params: dict) -> list[Signal]:
+    """Detect 52W breakout signals with given parameter set."""
+    closes = df['close'].values.astype(float)
+    highs = df['high'].values.astype(float)
+    volumes = df['volume'].values.astype(float)
+
+    if len(closes) < params['lookback_days'] + 5:
+        return []
+
+    current = float(closes[-1])
+    lookback_high = float(highs[-params['lookback_days']:-1].max())
+
+    # Must be within max_dist_from_high of the high
+    if current < lookback_high * (1 - params['max_dist_from_high']):
+        return []
+    if current < lookback_high:
+        return []
+
+    # Volume confirmation
+    avg_vol = float(volumes[-21:-1].mean()) if len(volumes) >= 21 else 0
+    today_vol = float(volumes[-1])
+    if avg_vol > 0 and today_vol < avg_vol * params['min_volume_ratio']:
+        return []
+
+    entry = current
+    sl = round(entry * (1 - params['sl_pct']), 2)
+    risk = (entry - sl) / entry
+    target = round(entry * (1 + risk * params['rr_target']), 2)
+
+    return [Signal(
+        symbol=symbol, pattern='52W Breakout',
+        signal_type='BUY', detected_on=day,
+        entry=entry, sl=sl, target=target,
+        params=params,
+    )]
+
+
+# ── Outcome evaluation ────────────────────────────────────────────────────────
+
+def _evaluate(sig: Signal, day_prices: dict, ema_cache: dict,
+              trading_days: list[date]) -> Optional[Result]:
+    """Evaluate signal outcome using appropriate exit strategy."""
+    sym = sig.symbol
+    prices = day_prices.get(sym, {})
+    start_idx = next((i for i, d in enumerate(trading_days) if d > sig.detected_on), None)
+    if start_idx is None:
+        return None
+
+    hold_days = sig.params.get('hold_days', 30)
+    is_surfer = sig.pattern.startswith('Surfer')
+
+    for i, day in enumerate(trading_days[start_idx:start_idx + hold_days]):
+        p = prices.get(day)
+        if not p:
+            continue
+        hi, lo, cl = p
+
+        if is_surfer:
+            ema_today = ema_cache.get(sym, {}).get(sig.ema_period, {}).get(day)
+            # Hard SL
+            if sig.sl and lo <= sig.sl:
+                ret = round((sig.sl - sig.entry) / sig.entry * 100, 1)
+                return Result('STOPPED_OUT', ret, i + 1)
+            # EMA trailing exit
+            if ema_today and cl < ema_today:
+                ret = round((cl - sig.entry) / sig.entry * 100, 1)
+                outcome = 'TARGET_HIT' if ret > 0 else 'STOPPED_OUT'
+                return Result(outcome, ret, i + 1)
+        else:
+            if sig.target and hi >= sig.target:
+                ret = round((sig.target - sig.entry) / sig.entry * 100, 1)
+                return Result('TARGET_HIT', ret, i + 1)
+            if sig.sl and lo <= sig.sl:
+                ret = round((sig.sl - sig.entry) / sig.entry * 100, 1)
+                return Result('STOPPED_OUT', ret, i + 1)
+
+    # Expired — use last available close
+    last_day = trading_days[min(start_idx + hold_days - 1, len(trading_days) - 1)]
+    p = prices.get(last_day)
+    if p:
+        ret = round((p[2] - sig.entry) / sig.entry * 100, 1)
+        return Result('EXPIRED', ret, hold_days)
+    return None
+
+
+# ── Scoring ───────────────────────────────────────────────────────────────────
+
+def _score(results: list[Result]) -> float:
+    """Score a parameter set. Higher = better.
+    
+    Formula: avg_return × win_rate × log(n + 1)
+    - Rewards positive avg return
+    - Rewards high win rate  
+    - Penalizes low sample size (log dampening)
+    - Returns 0 if fewer than 10 signals (not enough data)
+    """
+    if len(results) < 10:
+        return 0.0
+    wins = [r for r in results if r.outcome == 'TARGET_HIT']
+    win_rate = len(wins) / len(results)
+    avg_ret = sum(r.return_pct for r in results) / len(results)
+    if avg_ret <= 0:
+        return 0.0
+    return round(avg_ret * win_rate * math.log(len(results) + 1), 4)
+
+
+# ── Main optimizer ────────────────────────────────────────────────────────────
+
+def optimize(start: date, end: date, pattern_type: str = 'all'):
+    all_data = _load_csvs()
+    trading_days = _get_trading_days(start, end)
+
+    # Walk-forward split: train on first 2/3, test on last 1/3
+    split = int(len(trading_days) * 2 / 3)
+    train_days = trading_days[:split]
+    test_days = trading_days[split:]
+    logger.info("Train: %s → %s (%d days) | Test: %s → %s (%d days)",
+                train_days[0], train_days[-1], len(train_days),
+                test_days[0], test_days[-1], len(test_days))
+
+    # Pre-compute price lookup
+    day_prices = {}
+    for sym, df in all_data.items():
+        dp = {}
+        for i in range(len(df)):
+            dp[df['_d'].iloc[i]] = (float(df['high'].values[i]), float(df['low'].values[i]), float(df['close'].values[i]))
+        day_prices[sym] = dp
+
+    # Pre-compute EMAs
+    all_periods = [9, 21, 50, 63]
+    logger.info("Pre-computing EMAs...")
+    ema_cache = _precompute_emas(all_data, all_periods)
+
+    results_by_params = {}
+
+    if pattern_type in ('all', 'surfer'):
+        logger.info("Optimizing Surfer parameters...")
+        _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, results_by_params)
+
+    if pattern_type in ('all', 'breakout'):
+        logger.info("Optimizing Breakout parameters...")
+        _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_params)
+
+    _print_results(results_by_params)
+    _save_best_params(results_by_params)
+
+
+def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, results_by_params):
+    grid = SURFER_GRID
+    combos = list(itertools.product(
+        grid['ema_periods'], grid['min_above_pct'], grid['min_bounces'],
+        grid['sl_pct'], grid['entry_proximity'], grid['hold_days'],
+    ))
+    logger.info("Surfer: testing %d parameter combinations", len(combos))
+
+    for combo in combos:
+        params = {
+            'ema_periods': combo[0], 'min_above_pct': combo[1],
+            'min_bounces': combo[2], 'sl_pct': combo[3],
+            'entry_proximity': combo[4], 'hold_days': combo[5],
+        }
+        param_key = f"surfer|ema={'_'.join(map(str,params['ema_periods']))}|above={params['min_above_pct']}|bounces={params['min_bounces']}|sl={params['sl_pct']}|prox={params['entry_proximity']}|hold={params['hold_days']}"
+
+        # Detect signals on train period
+        train_signals = _run_detection(all_data, train_days, params, ema_cache, 'surfer')
+        train_results = [r for sig in train_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
+
+        train_score = _score(train_results)
+        if train_score <= 0:
+            continue  # skip combos with no positive edge on train data
+
+        # Validate on test period (out-of-sample)
+        test_signals = _run_detection(all_data, test_days, params, ema_cache, 'surfer')
+        test_results = [r for sig in test_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
+        test_score = _score(test_results)
+
+        results_by_params[param_key] = {
+            'params': params, 'pattern': 'surfer',
+            'train': _summarize(train_results),
+            'test': _summarize(test_results),
+            'train_score': train_score, 'test_score': test_score,
+            'combined_score': (train_score + test_score) / 2,
+        }
+
+
+def _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_params):
+    grid = BREAKOUT_GRID
+    combos = list(itertools.product(
+        grid['lookback_days'], grid['min_volume_ratio'], grid['max_dist_from_high'],
+        grid['sl_pct'], grid['rr_target'], grid['hold_days'],
+    ))
+    logger.info("Breakout: testing %d parameter combinations", len(combos))
+
+    ema_cache = {}  # not needed for breakout
+
+    for combo in combos:
+        params = {
+            'lookback_days': combo[0], 'min_volume_ratio': combo[1],
+            'max_dist_from_high': combo[2], 'sl_pct': combo[3],
+            'rr_target': combo[4], 'hold_days': combo[5],
+        }
+        param_key = f"breakout|lb={params['lookback_days']}|vol={params['min_volume_ratio']}|dist={params['max_dist_from_high']}|sl={params['sl_pct']}|rr={params['rr_target']}|hold={params['hold_days']}"
+
+        train_signals = _run_detection(all_data, train_days, params, ema_cache, 'breakout')
+        train_results = [r for sig in train_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
+        train_score = _score(train_results)
+        if train_score <= 0:
+            continue
+
+        test_signals = _run_detection(all_data, test_days, params, ema_cache, 'breakout')
+        test_results = [r for sig in test_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
+        test_score = _score(test_results)
+
+        results_by_params[param_key] = {
+            'params': params, 'pattern': 'breakout',
+            'train': _summarize(train_results),
+            'test': _summarize(test_results),
+            'train_score': train_score, 'test_score': test_score,
+            'combined_score': (train_score + test_score) / 2,
+        }
+
+
+def _run_detection(all_data, days, params, ema_cache, pattern_type) -> list[Signal]:
+    """Run signal detection for all stocks on all days with given params."""
+    signals = []
+    seen = {}  # dedup: (symbol, pattern) → last detected day
+
+    for day in days:
+        for sym, df in all_data.items():
+            last_idx = df['_d'].searchsorted(day, side='right')
+            if last_idx < 60:
+                continue
+            sub = df.iloc[:last_idx]
+
+            if pattern_type == 'surfer':
+                new_sigs = _detect_surfer_signals(sub, sym, day, params, ema_cache)
+            else:
+                new_sigs = _detect_breakout_signals(sub, sym, day, params)
+
+            for sig in new_sigs:
+                key = (sym, sig.pattern)
+                prev = seen.get(key)
+                if prev and (day - prev).days <= 10:
+                    continue
+                seen[key] = day
+                signals.append(sig)
+
+    return signals
+
+
+def _summarize(results: list[Result]) -> dict:
+    if not results:
+        return {'n': 0, 'win_rate': 0, 'avg_return': 0, 'avg_win': 0, 'avg_loss': 0}
+    wins = [r for r in results if r.outcome == 'TARGET_HIT']
+    losses = [r for r in results if r.outcome != 'TARGET_HIT']
+    return {
+        'n': len(results),
+        'win_rate': round(len(wins) / len(results) * 100, 1),
+        'avg_return': round(sum(r.return_pct for r in results) / len(results), 2),
+        'avg_win': round(sum(r.return_pct for r in wins) / len(wins), 2) if wins else 0,
+        'avg_loss': round(sum(r.return_pct for r in losses) / len(losses), 2) if losses else 0,
+        'avg_days': round(sum(r.days_held for r in results) / len(results), 1),
+    }
+
+
+def _print_results(results_by_params: dict):
+    if not results_by_params:
+        logger.info("No parameter combinations showed positive edge")
+        return
+
+    # Sort by combined score (train + test average)
+    ranked = sorted(results_by_params.values(), key=lambda x: x['combined_score'], reverse=True)
+
+    print("\n" + "=" * 100)
+    print("OPTIMIZATION RESULTS — Top 20 parameter combinations (ranked by walk-forward score)")
+    print("=" * 100)
+    print(f"{'Pattern':<12} {'Params':<55} {'Train':>20} {'Test':>20} {'Score':>8}")
+    print("-" * 100)
+
+    for r in ranked[:20]:
+        p = r['params']
+        if r['pattern'] == 'surfer':
+            param_str = f"ema={p['ema_periods']} above={p['min_above_pct']}% bounces={p['min_bounces']} sl={p['sl_pct']*100:.0f}% hold={p['hold_days']}d"
+        else:
+            param_str = f"lb={p['lookback_days']}d vol={p['min_volume_ratio']}x sl={p['sl_pct']*100:.0f}% rr={p['rr_target']} hold={p['hold_days']}d"
+
+        tr = r['train']
+        te = r['test']
+        train_str = f"n={tr['n']} wr={tr['win_rate']}% avg={tr['avg_return']:+.1f}%"
+        test_str  = f"n={te['n']} wr={te['win_rate']}% avg={te['avg_return']:+.1f}%"
+        print(f"{r['pattern']:<12} {param_str:<55} {train_str:>20} {test_str:>20} {r['combined_score']:>8.4f}")
+
+    print("=" * 100)
+
+    # Best params per pattern
+    best_surfer = next((r for r in ranked if r['pattern'] == 'surfer'), None)
+    best_breakout = next((r for r in ranked if r['pattern'] == 'breakout'), None)
+
+    if best_surfer:
+        p = best_surfer['params']
+        print(f"\n✅ Best Surfer params: EMA={p['ema_periods']} above_pct={p['min_above_pct']} "
+              f"bounces={p['min_bounces']} sl={p['sl_pct']*100:.0f}% proximity={p['entry_proximity']*100:.1f}% hold={p['hold_days']}d")
+        te = best_surfer['test']
+        print(f"   Out-of-sample: {te['n']} signals | {te['win_rate']}% win | {te['avg_return']:+.1f}% avg | "
+              f"avg win {te['avg_win']:+.1f}% | avg loss {te['avg_loss']:+.1f}%")
+
+    if best_breakout:
+        p = best_breakout['params']
+        print(f"\n✅ Best Breakout params: lookback={p['lookback_days']}d vol={p['min_volume_ratio']}x "
+              f"sl={p['sl_pct']*100:.0f}% rr={p['rr_target']} hold={p['hold_days']}d")
+        te = best_breakout['test']
+        print(f"   Out-of-sample: {te['n']} signals | {te['win_rate']}% win | {te['avg_return']:+.1f}% avg | "
+              f"avg win {te['avg_win']:+.1f}% | avg loss {te['avg_loss']:+.1f}%")
+
+
+def _save_best_params(results_by_params: dict):
+    """Save best params to a JSON config file for scanner.py to read."""
+    import json
+    ranked = sorted(results_by_params.values(), key=lambda x: x['combined_score'], reverse=True)
+
+    best = {}
+    for r in ranked:
+        if r['pattern'] not in best:
+            # Only save if test score is positive (out-of-sample validation)
+            if r['test_score'] > 0 and r['test']['n'] >= 10:
+                best[r['pattern']] = r['params']
+
+    if not best:
+        logger.info("No params passed out-of-sample validation — not saving config")
+        return
+
+    config_path = os.path.join(ROOT, 'config', 'optimized_params.json')
+    os.makedirs(os.path.dirname(config_path), exist_ok=True)
+    with open(config_path, 'w') as f:
+        json.dump(best, f, indent=2)
+    logger.info("Saved optimized params to %s", config_path)
+    print(f"\n💾 Saved to {config_path}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Strategy parameter optimizer")
+    parser.add_argument("--start",   type=str, help="Start date YYYY-MM-DD")
+    parser.add_argument("--end",     type=str, help="End date YYYY-MM-DD")
+    parser.add_argument("--months",  type=int, help="Months back from today")
+    parser.add_argument("--pattern", type=str, default='all', choices=['all', 'surfer', 'breakout'])
+    args = parser.parse_args()
+
+    if args.months:
+        end_date = date.today() - timedelta(days=1)
+        start_date = end_date - timedelta(days=args.months * 30)
+    elif args.start and args.end:
+        start_date = date.fromisoformat(args.start)
+        end_date = date.fromisoformat(args.end)
+    else:
+        parser.error("Provide --months or --start/--end")
+
+    optimize(start_date, end_date, args.pattern)
