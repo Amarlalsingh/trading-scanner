@@ -374,7 +374,10 @@ def optimize(start: date, end: date, pattern_type: str = 'all'):
         _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_params)
 
     _print_results(results_by_params)
-    _save_best_params(results_by_params)
+    best_params = _save_best_params(results_by_params)
+
+    if best_params:
+        _export_track_record(best_params, all_data, trading_days, day_prices, ema_cache)
 
 
 def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, results_by_params):
@@ -567,6 +570,56 @@ def _save_best_params(results_by_params: dict):
         json.dump(best, f, indent=2)
     logger.info("Saved optimized params to %s", config_path)
     print(f"\n💾 Saved to {config_path}")
+    return best
+
+
+def _export_track_record(best_params: dict, all_data: dict, trading_days: list[date],
+                          day_prices: dict, ema_cache: dict):
+    """Re-run detection with best params and export track record to CDN."""
+    from scripts.backtest import _store_and_export
+
+    logger.info("Exporting track record with optimized parameters...")
+    all_signals = []
+    seen = {}
+
+    for day in trading_days:
+        for sym, df in all_data.items():
+            last_idx = df['_d'].searchsorted(day, side='right')
+            if last_idx < 60:
+                continue
+            sub = df.iloc[:last_idx]
+
+            new_sigs = []
+            if 'surfer' in best_params:
+                new_sigs += _detect_surfer_signals(sub, sym, day, best_params['surfer'], ema_cache)
+            if 'breakout' in best_params:
+                new_sigs += _detect_breakout_signals(sub, sym, day, best_params['breakout'])
+
+            for sig in new_sigs:
+                key = (sym, sig.pattern)
+                prev = seen.get(key)
+                if prev and (day - prev).days <= 10:
+                    continue
+                seen[key] = day
+
+                result = _evaluate(sig, day_prices, ema_cache, trading_days)
+                outcome_data = {
+                    'outcome': result.outcome if result else 'OPEN',
+                    'actual_return_pct': result.return_pct if result else None,
+                    'outcome_date': None,
+                }
+                all_signals.append({
+                    'symbol': sig.symbol, 'pattern': sig.pattern,
+                    'signal_type': sig.signal_type,
+                    'detected_on': sig.detected_on.isoformat(),
+                    'buy_price': sig.entry, 'stop_loss': sig.sl,
+                    'target_price': sig.target, 'risk_reward': None,
+                    'confidence': None, 'status': None,
+                    **outcome_data,
+                })
+
+    logger.info("Exporting %d signals to track record", len(all_signals))
+    _store_and_export(all_signals)
 
 
 if __name__ == "__main__":
