@@ -1,10 +1,10 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import { PAYWALL_ENABLED } from '../lib/paywall'
+import { PAYWALL_ENABLED, PRO_PRICE_INR, RAZORPAY_KEY } from '../lib/paywall'
 
 const MONTHLY_PRICE = 399
-const ANNUAL_PRICE = 299  // per month, billed annually
+const ANNUAL_PRICE = 299
 const ANNUAL_TOTAL = ANNUAL_PRICE * 12
 const ANNUAL_SAVINGS = MONTHLY_PRICE * 12 - ANNUAL_TOTAL
 
@@ -22,7 +22,37 @@ const COMPARE = [
 
 export default function PricingPage() {
   const [billing, setBilling] = useState<'monthly' | 'annual'>('annual')
+  const [loading, setLoading] = useState(false)
   const price = billing === 'annual' ? ANNUAL_PRICE : MONTHLY_PRICE
+  const amount = billing === 'annual' ? ANNUAL_TOTAL : MONTHLY_PRICE
+
+  const handleUpgrade = async () => {
+    if (!RAZORPAY_KEY) {
+      alert('Payment not configured yet. Join @ScanToTrade on Telegram for early access.')
+      return
+    }
+    setLoading(true)
+    const script = document.createElement('script')
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    document.body.appendChild(script)
+    script.onload = () => {
+      const rzp = new (window as any).Razorpay({
+        key: RAZORPAY_KEY,
+        amount: amount * 100,
+        currency: 'INR',
+        name: 'ScanBreakout Pro',
+        description: billing === 'annual' ? `Annual plan — ₹${ANNUAL_TOTAL}/year` : `Monthly plan — ₹${MONTHLY_PRICE}/month`,
+        theme: { color: '#3b82f6' },
+        handler: () => {
+          alert('Payment successful! Your Pro access will be activated shortly.')
+          setLoading(false)
+        },
+        modal: { ondismiss: () => setLoading(false) },
+      })
+      rzp.open()
+    }
+    script.onerror = () => setLoading(false)
+  }
 
   return (
     <div className="w-full h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide"><div className="max-w-4xl mx-auto px-4 py-10">
@@ -84,8 +114,9 @@ export default function PricingPage() {
             <p className="text-label text-[var(--text-muted)] mt-2">Cancel anytime. No lock-in.</p>
           </div>
           {PAYWALL_ENABLED ? (
-            <button className="block w-full text-center px-4 py-2.5 rounded-xl bg-accent text-white font-semibold text-sm hover:bg-accent/90 transition">
-              Upgrade to Pro
+            <button onClick={handleUpgrade} disabled={loading}
+              className="block w-full text-center px-4 py-2.5 rounded-xl bg-accent text-white font-semibold text-sm hover:bg-accent/90 transition disabled:opacity-50">
+              {loading ? 'Loading...' : `Upgrade to Pro — ₹${price}/mo`}
             </button>
           ) : (
             <a href="https://t.me/ScanToTrade" target="_blank" rel="noopener"
