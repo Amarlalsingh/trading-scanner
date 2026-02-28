@@ -1197,7 +1197,7 @@ def detect_ascending_trendline(df: pd.DataFrame) -> Optional[Dict]:
 DAILY_DETECTORS = [
     # detect_bull_flag,  # disabled: 11% win rate, negative avg return
     detect_bear_flag,
-    # detect_vcp,  # disabled: too many false positives
+    detect_vcp,
     # detect_triangle,  # disabled: symmetrical triangle not reliable
     # detect_cup_and_handle,  # disabled: 0% win rate in backtest
     detect_descending_trendline,
@@ -1239,6 +1239,21 @@ def scan_patterns(df: pd.DataFrame, symbol: str) -> List[Dict]:
                     results.append(r)
         except Exception:
             continue
+
+    # New patterns: NR7, Engulfing, Supertrend, MACD, RSI Divergence, Fibonacci, Pivot
+    try:
+        from .new_patterns import NEW_DETECTORS
+        for detector in NEW_DETECTORS:
+            try:
+                result = detector(df)
+                if result and result.get('risk_reward', 0) >= MIN_RR:
+                    result['symbol'] = symbol
+                    result['detected_on'] = _to_date(df['ts'].iloc[-1])
+                    results.append(result)
+            except Exception:
+                continue
+    except Exception:
+        pass
 
     # Harmonic patterns
     try:
