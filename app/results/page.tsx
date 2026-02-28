@@ -14,6 +14,7 @@ interface ConcallQuarter {
   tone: string
   tone_reasoning?: string
   key_quote?: string
+  transcript_url?: string
   guidance: { metric: string; target: string; timeframe: string }[]
   actuals: { metric: string; value: string; yoy_change: string }[]
   highlights: string[]
@@ -84,6 +85,7 @@ export default function Results() {
 
   // Sort by date, filter by watchlist
   const [view, setView] = useState<'upcoming' | 'history'>('upcoming')
+  const [historySearch, setHistorySearch] = useState('')
 
   const sorted = results
     .map(r => ({ ...r, _date: parseDate(r.meeting_date), _days: daysUntil(parseDate(r.meeting_date)) }))
@@ -94,6 +96,7 @@ export default function Results() {
   // Past results from history — symbols with reactions
   const historyEntries = Object.entries(history)
     .filter(([sym]) => filter === 'all' || watchlist.has(sym))
+    .filter(([sym]) => !historySearch || sym.toLowerCase().includes(historySearch.toLowerCase()))
     .filter(([, h]) => h.reactions && h.reactions.length > 0)
     .sort((a, b) => {
       const aDate = a[1].reactions[0]?.date || ''
@@ -143,6 +146,11 @@ export default function Results() {
               }`}>{f === 'watchlist' ? 'Watchlist' : 'All'}</button>
           ))}
         </div>
+        {view === 'history' && (
+          <input value={historySearch} onChange={e => setHistorySearch(e.target.value)}
+            placeholder="Search symbol..."
+            className="px-2.5 py-1 rounded-lg text-label border border-[var(--border)] bg-[var(--surface)] focus:outline-none focus:border-accent w-28" />
+        )}
       </div>
 
       {view === 'upcoming' ? (
@@ -277,6 +285,10 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-label font-semibold">Last Concall</span>
                 <span className="text-label text-[var(--text-muted)]">{cc.quarter}</span>
+                {cc.transcript_url && (
+                  <a href={cc.transcript_url} target="_blank" rel="noopener"
+                    className="text-label text-accent hover:underline flex-shrink-0">PDF ↗</a>
+                )}
                 {cc.tone && <span className={`text-label px-1.5 py-0.5 rounded font-medium ml-auto ${
                   cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : cc.tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
                 }`}>{cc.tone}</span>}
