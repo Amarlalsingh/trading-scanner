@@ -4,15 +4,20 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-key'
 
 // Proxy Supabase through Cloudflare Worker to bypass Indian ISP blocks
-// Set NEXT_PUBLIC_SUPABASE_PROXY_URL in Vercel env vars once worker proxy is configured
 const proxyUrl = process.env.NEXT_PUBLIC_SUPABASE_PROXY_URL
+
+// Custom auth domain routes OAuth callback through Cloudflare (fixes India block for login)
+// Set NEXT_PUBLIC_SUPABASE_AUTH_URL=https://auth.scanbreakout.com after setting up custom domain
+const customAuthUrl = process.env.NEXT_PUBLIC_SUPABASE_AUTH_URL
 
 export const supabase = createClient(
   proxyUrl || supabaseUrl,
   supabaseAnonKey,
-  proxyUrl ? {
-    global: {
-      headers: { 'x-supabase-proxy': '1' }
-    }
-  } : undefined
+  {
+    auth: {
+      flowType: 'pkce',
+      ...(customAuthUrl ? { url: customAuthUrl } : {}),
+    },
+    ...(proxyUrl ? { global: { headers: { 'x-supabase-proxy': '1' } } } : {}),
+  }
 )
