@@ -423,7 +423,7 @@ export default function Market() {
         <div className="flex items-center gap-1.5">
           <span className="text-label text-[var(--text-muted)]">Sort by</span>
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-            {['1w','1m','3m'].map(p => (
+            {['1w','1m','3m','6m','1y'].map(p => (
               <button key={p} onClick={() => setRsPeriod(p)}
                 className={`px-2 py-1 rounded-md text-label font-medium transition ${
                   rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
@@ -456,7 +456,7 @@ export default function Market() {
                     {/* Period change — fixed width so columns align */}
                     <div className="w-14 text-right">
                       {(() => {
-                        const pct = s.changes[rsPeriod as '1w'|'1m'|'3m'] ?? null
+                        const pct = s.changes[rsPeriod as '1w'|'1m'|'3m'|'6m'|'1y'] ?? null
                         return pct != null ? <>
                           <div className="text-label text-accent uppercase">{rsPeriod}</div>
                           <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
