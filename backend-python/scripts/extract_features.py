@@ -388,8 +388,39 @@ def main(window: int = WINDOW):
         logger.error("No samples extracted — check signals file and EOD2 data")
         sys.exit(1)
 
-    X = np.array(X_list, dtype=np.float32)
-    y = np.array(y_list, dtype=np.int32)
+    total = len(X_list)
+    logger.info("Extracted %d samples — saving in chunks to avoid OOM", total)
+
+    # Save in 200K-sample chunks to avoid OOM (each chunk ~1.3GB uncompressed → ~200MB compressed)
+    CHUNK = 200_000
+    chunk_dir = os.path.join(ROOT, 'data', 'ml_chunks')
+    os.makedirs(chunk_dir, exist_ok=True)
+
+    for ci, start in enumerate(range(0, total, CHUNK)):
+        end = min(start + CHUNK, total)
+        X_chunk = np.array(X_list[start:end], dtype=np.float32)
+        y_chunk = np.array(y_list[start:end], dtype=np.int32)
+        chunk_path = os.path.join(chunk_dir, f'chunk_{ci:04d}.npz')
+        np.savez_compressed(chunk_path, X=X_chunk, y=y_chunk)
+        logger.info("Chunk %d: %d samples → %s (%.0fMB)", ci, len(X_chunk), chunk_path,
+                    os.path.getsize(chunk_path) / 1e6)
+        del X_chunk, y_chunk  # free memory immediately
+
+    n_chunks = len(range(0, total, CHUNK))
+    win_rate = sum(y_list) / total * 100
+
+    # Save meta
+    meta_path = os.path.join(ROOT, 'data', 'ml_meta.json')
+    with open(meta_path, 'w') as f:
+        json.dump(meta_list, f)
+
+    logger.info("Done: %d samples in %d chunks | %.1f%% win rate", total, n_chunks, win_rate)
+    print(f"\n✅ Dataset: {total:,} samples | {win_rate:.1f}% win rate | {n_chunks} chunk files")
+    print(f"   Chunks saved to {chunk_dir}/")
+    print(f"   Meta saved to {meta_path}")
+    print(f"\nNext: upload all chunk files + ml_meta.json to Google Colab")
+    print(f"      Run notebooks/train_model.ipynb (it handles merging chunks)")
+    return  # skip the old single-file save below
 
     out_path = os.path.join(ROOT, 'data', 'ml_dataset.npz')
     np.savez_compressed(out_path, X=X, y=y)
