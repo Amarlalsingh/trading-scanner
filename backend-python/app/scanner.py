@@ -296,19 +296,33 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         # Only store actionable surfers (ENTRY, NEAR_EMA, EXIT)
         if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
             mbp = s.get('median_bounce_pct', 10.0)
-            # SL: tighter of 1% below EMA or 3% below entry
-            sl_ema = round(s['ema_value'] * 0.99, 2)
-            sl_entry = round(s['price'] * 0.97, 2)
-            sl_price = max(sl_ema, sl_entry)  # pick the tighter (higher) SL
-            risk_from_entry = (s['price'] - sl_price) / s['price']
-            target_pct = max(mbp / 100, risk_from_entry * 2)  # minimum 2:1 R:R
+            ema_val = s['ema_value']
+            current = s['price']
+
+            if s['status'] == 'EXIT':
+                # Short entry: price broke below EMA
+                entry_price = current
+                sl_price = round(ema_val * 1.02, 2)          # SL 2% above EMA
+                risk = (sl_price - entry_price) / entry_price
+                target_pct = max(mbp / 100, risk * 2)
+                target_price = round(entry_price * (1 - target_pct), 2)
+            else:
+                # Long entry: use EMA value as entry (trader enters at EMA on pullback)
+                # This is the correct way to backtest EMA surfer — entry AT the EMA
+                entry_price = ema_val
+                sl_price = round(ema_val * 0.98, 2)           # SL 2% below EMA
+                risk = (entry_price - sl_price) / entry_price  # = 2%
+                target_pct = max(mbp / 100, risk * 2)          # min 2:1 R:R
+                target_price = round(entry_price * (1 + target_pct), 2)
+
+            risk_reward = round(target_pct / risk, 1) if risk > 0 else 0
             patterns.append({
                 'pattern': f"Surfer {s['ema']}",
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
-                'buy_price': s['price'],
+                'buy_price': entry_price,
                 'stop_loss': sl_price,
-                'target_price': round(s['price'] * (1 - target_pct if s['status'] == 'EXIT' else 1 + target_pct), 2),
-                'risk_reward': round(target_pct / risk_from_entry, 1) if risk_from_entry > 0 and s['status'] != 'EXIT' else 0,
+                'target_price': target_price,
+                'risk_reward': risk_reward,
                 'extra': {
                     'status': s['status'],
                     'ema_period': s['ema_period'],
@@ -449,18 +463,30 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
     for s in detect_surfers(df, symbol):
         if s['status'] in ('ENTRY', 'NEAR_EMA', 'EXIT', 'SURFING'):
             mbp = s.get('median_bounce_pct', 10.0)
-            sl_ema = round(s['ema_value'] * 0.99, 2)
-            sl_entry = round(s['price'] * 0.97, 2)
-            sl_price = max(sl_ema, sl_entry)
-            risk_from_entry = (s['price'] - sl_price) / s['price']
-            target_pct = max(mbp / 100, risk_from_entry * 2)  # minimum 2:1 R:R
+            ema_val = s['ema_value']
+            current = s['price']
+
+            if s['status'] == 'EXIT':
+                entry_price = current
+                sl_price = round(ema_val * 1.02, 2)
+                risk = (sl_price - entry_price) / entry_price
+                target_pct = max(mbp / 100, risk * 2)
+                target_price = round(entry_price * (1 - target_pct), 2)
+            else:
+                entry_price = ema_val
+                sl_price = round(ema_val * 0.98, 2)
+                risk = (entry_price - sl_price) / entry_price
+                target_pct = max(mbp / 100, risk * 2)
+                target_price = round(entry_price * (1 + target_pct), 2)
+
+            risk_reward = round(target_pct / risk, 1) if risk > 0 else 0
             patterns.append({
                 'pattern': f"Surfer {s['ema']}",
                 'signal_type': 'SELL' if s['status'] == 'EXIT' else 'BUY',
-                'buy_price': s['price'],
+                'buy_price': entry_price,
                 'stop_loss': sl_price,
-                'target_price': round(s['price'] * (1 - target_pct if s['status'] == 'EXIT' else 1 + target_pct), 2),
-                'risk_reward': round(target_pct / risk_from_entry, 1) if risk_from_entry > 0 and s['status'] != 'EXIT' else 0,
+                'target_price': target_price,
+                'risk_reward': risk_reward,
                 'extra': {
                     'status': s['status'], 'ema_period': s['ema_period'],
                     'ema_value': s['ema_value'], 'bounces': s['bounces'],
