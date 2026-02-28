@@ -10,9 +10,10 @@ Standard surfing criteria:
 import pandas as pd
 import ta
 from typing import List, Dict
+from .strategy_params import get_params
 
 EMA_CONFIGS = [
-    (9, '9 EMA', 'momentum'),
+    (9,  '9 EMA',  'momentum'),
     (21, '21 EMA', 'swing'),
     (50, '50 EMA', 'positional'),
     (63, '63 EMA', 'quarterly'),
@@ -20,17 +21,24 @@ EMA_CONFIGS = [
 
 
 def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
-    if len(df) < 70:  # need at least 63 + buffer for 63 EMA
+    if len(df) < 70:
         return []
+
+    # Load optimized params (falls back to defaults if optimizer hasn't run yet)
+    p = get_params('surfer')
+    active_periods = set(p.get('ema_periods', [9, 21, 50, 63]))
+    min_above_pct  = p.get('min_above_pct', 75)
+    min_bounces    = p.get('min_bounces', 3)
+    entry_prox     = p.get('entry_proximity', 0.015)
 
     close = df['close']
     high = df['high']
     low = df['low']
 
-    # Check EMAs from tightest to widest — only report the tightest one surfing
     found_ema = None
     for ema_period, label, style in EMA_CONFIGS:
-        ema = ta.trend.EMAIndicator(close, window=ema_period).ema_indicator()
+        if ema_period not in active_periods:
+            continue
         if ema.isna().iloc[-1]:
             continue
 
@@ -45,11 +53,11 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         if ema_val <= ema_20_ago:
             continue
 
-        # 2. Price above EMA for 75%+ of lookback
+        # 2. Price above EMA for min_above_pct% of lookback
         above_mask = recent['close'] > recent_ema
         above_count = int(above_mask.sum())
         above_pct = above_count / lookback * 100
-        if above_pct < 75:
+        if above_pct < min_above_pct:
             continue
 
         # 3. Max consecutive candles below EMA in lookback: reject if 5+ in a row
@@ -120,7 +128,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             if pct > 1:
                 bounce_pcts.append(round(pct, 1))
 
-        if bounces < 3:
+        if bounces < min_bounces:
             continue
 
         # Target from median bounce height
@@ -131,10 +139,10 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         lo_prev = float(low.iloc[-2])
         h_prev = float(high.iloc[-2])
         e_prev = float(ema.iloc[-2])
-        entry_signal = (e_prev > 0 and lo_prev <= e_prev * 1.015
+        entry_signal = (e_prev > 0 and lo_prev <= e_prev * (1 + entry_prox)
                        and c_prev > e_prev and current > h_prev)
 
-        near_ema = abs(current - ema_val) / ema_val < 0.015 and current > ema_val
+        near_ema = abs(current - ema_val) / ema_val < entry_prox and current > ema_val
 
         c1 = float(close.iloc[-2])
         h1 = float(high.iloc[-2])
