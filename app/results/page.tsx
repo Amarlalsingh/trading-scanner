@@ -192,7 +192,7 @@ export default function Results() {
               const totalCount = hist.reactions.length
               return (
                 <FadeIn key={sym} delay={Math.min(i * 30, 300)}>
-                  <HistoryCard sym={sym} hist={hist} cc={cc} tone={tone} upCount={upCount} totalCount={totalCount} />
+                  <HistoryCard sym={sym} hist={hist} cc={cc} allConcalls={concalls[sym]} tone={tone} upCount={upCount} totalCount={totalCount} />
                 </FadeIn>
               )
             })}
@@ -213,8 +213,8 @@ function getCredibility(pgm: any[]) {
   return { beats, total, color, icon }
 }
 
-function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
-  sym: string; hist: ResultHistory; cc?: ConcallQuarter; tone?: string
+function HistoryCard({ sym, hist, cc, allConcalls, tone, upCount, totalCount }: {
+  sym: string; hist: ResultHistory; cc?: ConcallQuarter; allConcalls?: ConcallQuarter[]; tone?: string
   upCount: number; totalCount: number
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -240,7 +240,21 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
             {cred.icon} guidance
           </span>
         )}
-        {/* Mini reaction badges */}
+        {/* Tone trend: Q2 cautious → Q3 confident */}
+        {allConcalls && allConcalls.length >= 2 && (() => {
+          const sorted = [...allConcalls].sort((a, b) => a.quarter.localeCompare(b.quarter))
+          const prev = sorted[sorted.length - 2]
+          const curr = sorted[sorted.length - 1]
+          if (prev.tone !== curr.tone) {
+            const arrow = '→'
+            return (
+              <span className="text-label text-[var(--text-muted)] hidden sm:inline">
+                {prev.quarter.replace('FY', 'FY').slice(-6)}: {prev.tone} {arrow} {curr.tone}
+              </span>
+            )
+          }
+          return null
+        })()}
         <div className="hidden sm:flex gap-0.5 ml-1">
           {hist.reactions.slice(0, 4).map((r, j) => (
             <span key={j} className={`text-label font-mono px-1 rounded ${r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>

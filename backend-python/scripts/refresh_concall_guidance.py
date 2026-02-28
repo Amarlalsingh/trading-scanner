@@ -63,7 +63,6 @@ STRICT RULES:
 - highlights: array of strings (not objects).
 - risks: array of strings (not objects).
 - Return ONLY the JSON object. No explanation, no markdown.'''
-- Return ONLY the JSON object. No explanation, no markdown.'''
 
 
 def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
@@ -213,17 +212,21 @@ def main():
     if cal.data:
         symbols.update(r['symbol'] for r in cal.data)
 
-    # Check what's already processed — skip symbols with any recent data
-    existing_symbols = set()
+    # Check what's already processed — skip specific transcript URLs
+    existing_urls: set[str] = set()
+    existing_quarters: set[tuple] = set()
     try:
-        r = sb.table('concall_guidance').select('symbol, quarter').execute()
-        existing_symbols = {row['symbol'] for row in (r.data or [])}
+        r = sb.table('concall_guidance').select('symbol, quarter, transcript_url').execute()
+        for row in (r.data or []):
+            existing_quarters.add((row['symbol'], row['quarter']))
+            if row.get('transcript_url'):
+                existing_urls.add(row['transcript_url'])
     except Exception:
         pass
 
-    to_process = sorted(symbols - existing_symbols)
-    logger.info("Processing concalls: %d symbols total, %d already done, %d to process",
-                len(symbols), len(existing_symbols), len(to_process))
+    to_process = sorted(symbols)
+    logger.info("Processing concalls: %d symbols, %d already done",
+                len(to_process), len(existing_quarters))
 
     client = httpx.Client(headers={'User-Agent': 'Mozilla/5.0'}, timeout=30)
     processed = 0
@@ -234,45 +237,48 @@ def main():
             if not links:
                 continue
 
-            link = links[0]
-            guidance = extract_guidance(link['url'], client)
-            if guidance == 'RATE_LIMITED':
-                logger.info("Rate limited — sleeping 90s then continuing")
-                time.sleep(90)
-                guidance = extract_guidance(link['url'], client)
-                if guidance == 'RATE_LIMITED':
-                    logger.info("Still rate limited — sleeping 3min")
-                    time.sleep(180)
-                    guidance = extract_guidance(link['url'], client)
-            if guidance == 'RATE_LIMITED' or not guidance:
+            # Process last 4 quarters — skip already-processed URLs
+            new_links = [l for l in links[:4] if l['url'] not in existing_urls]
+            if not new_links:
                 continue
 
-            guidance = _normalize_concall(guidance)
-            quarter = guidance['quarter'] or 'Unknown'
+            for link in new_links:
+                guidance = extract_guidance(link['url'], client)
+                if guidance == 'RATE_LIMITED':
+                    logger.info("Rate limited — sleeping 90s then continuing")
+                    time.sleep(90)
+                    guidance = extract_guidance(link['url'], client)
+                    if guidance == 'RATE_LIMITED':
+                        logger.info("Still rate limited — sleeping 3min")
+                        time.sleep(180)
+                        guidance = extract_guidance(link['url'], client)
+                if guidance == 'RATE_LIMITED' or not guidance:
+                    continue
 
-            sb.table('concall_guidance').upsert({
-                'symbol': symbol,
-                'quarter': quarter,
-                'transcript_url': link['url'],
-                'guidance': guidance['guidance'],
-                'actuals': guidance['actuals'],
-                'highlights': guidance['highlights'],
-                'risks': guidance['risks'],
-                'tone': guidance['tone'],
-                'tone_reasoning': guidance['tone_reasoning'],
-                'prev_guidance_met': guidance['prev_guidance_met'],
-                'key_quote': guidance['key_quote'],
-                'analyst_concerns': guidance['analyst_concerns'],
-            }, on_conflict='symbol,quarter').execute()
+                guidance = _normalize_concall(guidance)
+                quarter = guidance['quarter'] or link.get('quarter', 'Unknown')
+
+                sb.table('concall_guidance').upsert({
+                    'symbol': symbol,
+                    'quarter': quarter,
+                    'transcript_url': link['url'],
+                    'guidance': guidance['guidance'],
+                    'actuals': guidance['actuals'],
+                    'highlights': guidance['highlights'],
+                    'risks': guidance['risks'],
+                    'tone': guidance['tone'],
+                    'tone_reasoning': guidance['tone_reasoning'],
+                    'prev_guidance_met': guidance['prev_guidance_met'],
+                    'key_quote': guidance['key_quote'],
+                    'analyst_concerns': guidance['analyst_concerns'],
+                }, on_conflict='symbol,quarter').execute()
+
+                existing_quarters.add((symbol, quarter))
+                existing_urls.add(link['url'])
+                logger.info("  %s %s: %s", symbol, quarter, guidance['tone'])
+                time.sleep(2)  # be gentle with Gemini rate limits
 
             processed += 1
-            logger.info("%s %s: %d guidance, %d actuals, tone=%s",
-                        symbol, quarter,
-                        len(guidance.get('guidance', [])),
-                        len(guidance.get('actuals_mentioned', [])),
-                        guidance.get('tone'))
-
-            time.sleep(2)  # Rate limit: Gemini + Screener
 
         except Exception:
             logger.exception("Failed: %s", symbol)
