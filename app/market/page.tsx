@@ -405,7 +405,7 @@ export default function Market() {
   const isSectorFilter = rsFilter !== 'all' && rsFilter !== 'watchlist'
   const stockList = (
     <div>
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
         {(['watchlist', 'all'] as RSFilter[]).map(f => (
           <button key={f} onClick={() => setRsFilter(f)}
             className={`px-2.5 py-1 rounded-lg text-body font-medium transition border ${
@@ -419,6 +419,18 @@ export default function Market() {
           </button>
         )}
         <div className="flex-1" />
+        {/* RS Period — controls sort + highlighted column */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-label text-[var(--text-muted)]">Sort by</span>
+          <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
+            {['1w','1m','3m','6m','1y'].map(p => (
+              <button key={p} onClick={() => setRsPeriod(p)}
+                className={`px-2 py-1 rounded-md text-label font-medium transition ${
+                  rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
+                }`}>{p.toUpperCase()}</button>
+            ))}
+          </div>
+        </div>
       </div>
       {filteredRS.length === 0 ? (
         <div className="text-center py-12 text-[var(--text-muted)] text-body">
@@ -443,9 +455,10 @@ export default function Market() {
                   <>
                     {(['1w', '1m', '3m'] as const).map(period => {
                       const pct = s.changes[period]
+                      const isActive = rsPeriod === period
                       return pct != null ? (
-                        <div key={period} className="text-right w-[38px]">
-                          <div className="text-label text-[var(--text-muted)] uppercase">{period}</div>
+                        <div key={period} className={`text-right w-[38px] rounded px-0.5 ${isActive ? 'bg-accent/10' : ''}`}>
+                          <div className={`text-label uppercase ${isActive ? 'text-accent font-bold' : 'text-[var(--text-muted)]'}`}>{period}</div>
                           <div className={`text-label font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
                         </div>
                       ) : null
@@ -499,17 +512,7 @@ export default function Market() {
           style={{ width: leftWidth }}>
           {regimePanel}
           {rotationPanel}
-          <div className="flex items-center gap-2">
-            <span className="text-label text-[var(--text-muted)]">RS Period</span>
-            <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-              {['1w','1m','3m','6m','1y'].map(p => (
-                <button key={p} onClick={() => setRsPeriod(p)}
-                  className={`px-2 py-1 rounded-md text-label font-medium transition ${
-                    rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
-                  }`}>{p.toUpperCase()}</button>
-              ))}
-            </div>
-          </div>
+
           {sectorPanel}
         </div>
         {/* Drag handle */}
@@ -532,17 +535,6 @@ export default function Market() {
       <div className="md:hidden h-full overflow-y-auto scrollbar-hide p-4 space-y-4">
         {regimePanel}
         {rotationPanel}
-        <div className="flex items-center gap-2">
-          <span className="text-label text-[var(--text-muted)]">RS Period</span>
-          <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-            {['1w','1m','3m','6m','1y'].map(p => (
-              <button key={p} onClick={() => setRsPeriod(p)}
-                className={`px-2 py-1 rounded-md text-label font-medium transition ${
-                  rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
-                }`}>{p.toUpperCase()}</button>
-            ))}
-          </div>
-        </div>
         {sectorPanel}
         {stockList}
       </div>
