@@ -55,7 +55,7 @@ export default function Landing() {
         <div className="absolute inset-0 bg-gradient-to-b from-accent/[0.03] via-transparent to-transparent pointer-events-none" />
         {/* subtle dot grid */}
         <div className="absolute inset-0 pointer-events-none" style={{backgroundImage:'radial-gradient(circle, var(--border) 1px, transparent 1px)', backgroundSize:'32px 32px', opacity:0.4}} />
-        <div className="relative max-w-5xl mx-auto">
+        <div className="relative max-w-6xl mx-auto">
           <div className="md:flex items-center gap-10">
             {/* Left: copy */}
             <div className="flex-1 mb-8 md:mb-0">
@@ -128,7 +128,7 @@ export default function Landing() {
 
       {/* ── STATS + SECTOR BAR ── */}
       <section className="px-4 py-6 border-t border-[var(--border)]">
-        <div className="max-w-4xl mx-auto space-y-4">
+        <div className="max-w-5xl mx-auto space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
             <div>
               <div className="text-xl font-bold font-mono tabular-nums text-accent">{signals.length > 0 ? `${signals.length}+` : '120+'}</div>
@@ -158,7 +158,7 @@ export default function Landing() {
 
       {/* ── WHAT WE DETECT ── */}
       <section className="px-4 py-16 border-t border-[var(--border)] bg-[var(--surface)]/50">
-        <div className="max-w-4xl mx-auto md:flex gap-16 items-start">
+        <div className="max-w-5xl mx-auto md:flex gap-16 items-start">
           <FadeIn>
             <div className="md:w-52 flex-shrink-0 mb-8 md:mb-0">
               <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Patterns</div>
@@ -206,7 +206,7 @@ export default function Landing() {
 
       {/* ── UNIQUE: EARNINGS INTELLIGENCE ── */}
       <section className="px-4 py-16 border-t border-[var(--border)]">
-        <div className="max-w-4xl mx-auto md:flex gap-16 items-center">
+        <div className="max-w-5xl mx-auto md:flex gap-16 items-center">
           <div className="flex-1 mb-8 md:mb-0">
             <FadeIn>
               <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Earnings</div>
@@ -245,7 +245,7 @@ export default function Landing() {
 
       {/* ── MARKET BREADTH + SECTORS ── */}
       <section className="px-4 py-16 border-t border-[var(--border)] bg-[var(--surface)]/50">
-        <div className="max-w-4xl mx-auto md:flex gap-16 items-center">
+        <div className="max-w-5xl mx-auto md:flex gap-16 items-center">
           <div className="flex-1 mb-8 md:mb-0">
             <FadeIn>
               <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Market</div>
@@ -289,7 +289,7 @@ export default function Landing() {
       {/* ── TRACK RECORD ── */}
       {track && track.summary.closed > 10 && (
         <section className="px-4 py-10 border-t border-[var(--border)]">
-          <div className="max-w-3xl mx-auto text-center">
+          <div className="max-w-4xl mx-auto text-center">
             <FadeIn><h2 className="text-xl md:text-2xl font-bold mb-2">Transparent Track Record</h2></FadeIn>
             <FadeIn delay={50}><p className="text-body text-[var(--text-muted)] mb-8">Every signal tracked from detection to outcome. No hiding losses.</p></FadeIn>
             <FadeIn delay={100}>
@@ -332,7 +332,7 @@ export default function Landing() {
 
       {/* ── TESTIMONIALS ── */}
       <section className="px-4 py-16 border-t border-[var(--border)]">
-        <div className="max-w-4xl mx-auto">
+        <div className="max-w-5xl mx-auto">
           <FadeIn><div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">Traders</div></FadeIn>
           <FadeIn><h2 className="text-2xl font-bold mb-10">What traders say</h2></FadeIn>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -360,7 +360,7 @@ export default function Landing() {
 
       {/* ── FAQ ── */}
       <section className="px-4 py-16 border-t border-[var(--border)] bg-[var(--surface)]/50">
-        <div className="max-w-4xl mx-auto md:flex gap-16">
+        <div className="max-w-5xl mx-auto md:flex gap-16">
           <FadeIn>
             <div className="md:w-52 flex-shrink-0 mb-8 md:mb-0">
               <div className="text-label text-accent font-semibold uppercase tracking-widest mb-2">FAQ</div>
@@ -429,7 +429,7 @@ export default function Landing() {
       </section>
 
       <footer className="px-4 pt-12 pb-8 border-t border-[var(--border)] bg-[var(--surface)]/30">
-        <div className="max-w-4xl mx-auto">
+        <div className="max-w-5xl mx-auto">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
             {/* Brand */}
             <div className="col-span-2 md:col-span-1">

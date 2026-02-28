@@ -88,7 +88,7 @@ export default function TrackRecordPage() {
     .sort((a, b) => b.detected_on.localeCompare(a.detected_on))
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
+    <div className="max-w-4xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
       <div className="flex items-center gap-3 mb-5">
         <h1 className="text-lg font-semibold tracking-tight">Track Record</h1>
         <span className="text-label text-[var(--text-muted)]">{s.total_signals} signals · {s.closed} closed</span>
