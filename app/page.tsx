@@ -460,10 +460,13 @@ export default function Landing() {
                 <div><a href="https://t.me/ScanTradeBot" target="_blank" rel="noopener" className="text-label text-[var(--text-muted)] hover:text-[var(--text)] transition">Feedback Bot</a></div>
               </div>
             </div>
-            {/* Legal */}
             <div>
               <div className="text-label font-semibold mb-3">Legal</div>
-              <p className="text-label text-[var(--text-muted)] leading-relaxed">Not SEBI registered. For educational purposes only. Not investment advice.</p>
+              <div className="space-y-2">
+                <div><a href="/privacy" className="text-label text-[var(--text-muted)] hover:text-[var(--text)] transition">Privacy Policy</a></div>
+                <div><a href="/terms" className="text-label text-[var(--text-muted)] hover:text-[var(--text)] transition">Terms of Service</a></div>
+                <p className="text-label text-[var(--text-muted)] leading-relaxed mt-2">Not SEBI registered. For educational purposes only. Not investment advice.</p>
+              </div>
             </div>
           </div>
           <div className="pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row items-center justify-between gap-2 text-label text-[var(--text-muted)]">
