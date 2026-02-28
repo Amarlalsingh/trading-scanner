@@ -135,7 +135,82 @@ TWITTER_ACCESS_TOKEN
 TWITTER_ACCESS_SECRET
 ```
 
-## Monetization
+## ML Pipeline
+
+### Overview
+The ML model predicts whether a stock-day will hit +8% before -3% in the next 30 days.
+It is trained independently of the rule-based scanner — no pattern detection involved.
+
+### Steps
+
+**1. Label generation (label_data.py)**
+- Labels every stock-day in 5 years for 3000 NSE stocks
+- Label = 1 if price hits +8% before -3% in next 30 days, else 0
+- Base win rate: ~30% (1 in 3 stock-days eventually hits +8% before -3%)
+- Output: `data/ml_signals.json` (2.47M labeled samples, 432MB)
+
+**2. Feature extraction (extract_features.py)**
+- For each labeled sample, extracts 60-day feature window ending at that date
+- 28 features per day: OHLCV (normalized), volume ratio, delivery%, bar structure,
+  EMA distances (9/21/50/200), RSI + slope + 5d-ago, MACD, Bollinger Bands, fundamentals
+- Saves in 200K-sample chunks to avoid OOM: `data/ml_chunks/chunk_XXXX.npz`
+- Total: ~4GB compressed
+
+**3. Model training (notebooks/train_model.ipynb — Google Colab)**
+- Model: LightGBM (gradient boosted trees)
+- Streaming training: loads one chunk at a time (avoids OOM on 13.6GB Colab RAM)
+- Walk-forward split: train on first 80% of chunks, test on last 20%
+- Output: `models/signal_scorer.pkl` (1.4MB)
+
+**4. Inference (app/ml_scorer.py)**
+- Loads model at startup, caches in memory
+- Scores each stock in `scan_symbol_pure()` after pattern detection
+- Signals with `ml_score < 0.65` excluded from Telegram alerts and track record
+- All signals still stored in DB and shown in scan page UI
+
+### Results
+- AUC: 0.619
+- Win rate at threshold 0.65: 60.3% (vs 30.1% base rate)
+- Top features: low_pct, bb_width, volume_ratio, log_volume, open_pct
+
+### Caveats (IMPORTANT)
+
+**1. Alphabetical chunk split — major issue**
+The chunks were created by iterating stocks alphabetically (AARTISURF → WIPRO → ZEEL).
+The train/test split (80/20 by chunk) means the test set contains stocks starting with
+letters W-Z, not a random sample. Stocks starting with W-Z may have different
+characteristics than A-V stocks. This inflates the apparent test performance.
+
+**Fix needed:** Shuffle `ml_signals.json` by date before chunking, or shuffle chunks
+before splitting. The current split is NOT a proper out-of-sample test.
+
+**2. Survivorship bias**
+EOD2 only contains stocks that still exist. Delisted/bankrupt stocks are missing.
+This inflates win rates — the worst performers are excluded from training.
+
+**3. Bull market bias**
+5 years of data (2021-2026) includes a strong bull market. The model may have learned
+"buy when market is trending up" rather than pattern-specific signals. Performance
+in bear markets is unknown.
+
+**4. Label generosity**
+"+8% before -3% in 30 days" — in a bull market, many stocks hit +8% from market drift.
+The model may be predicting market regime rather than stock-specific patterns.
+
+**5. Transaction costs not modeled**
+Brokerage + STT + slippage ≈ 0.5-0.7% per trade. Not included in win rate calculation.
+
+### Proper Validation
+Run the model on live signals for 3 months, then compare:
+- Predicted win rate at threshold 0.65: 60.3%
+- Actual win rate: query track record for signals with ml_score >= 0.65
+
+The track record page updates daily automatically via GitHub Actions.
+
+### Retraining Schedule
+- Retrain quarterly with new data
+- Retrain after major market regime change (bull → bear)
+- Fix alphabetical split before next training run
 
 - Paywall: controlled by NEXT_PUBLIC_PAYWALL_ENABLED flag
 - Payment: Razorpay (UPI, cards, net banking)

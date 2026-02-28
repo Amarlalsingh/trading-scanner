@@ -168,8 +168,9 @@ def label_all(start: date, end: date,
                 'label':       label,
             })
 
+    wins = sum(r['label'] for r in records)
     logger.info("Labeled %d samples | win rate: %.1f%%",
-                len(records), sum(r['label'] for r in records) / len(records) * 100 if records else 0)
+                len(records), wins / len(records) * 100 if records else 0)
     return records
 
 
@@ -188,6 +189,11 @@ def main():
     logger.info("Win: +%.0f%% | Loss: -%.0f%% | Horizon: %d days", args.win_pct, args.loss_pct, args.horizon)
 
     records = label_all(start_date, end_date, args.win_pct, args.loss_pct, args.horizon)
+
+    # Shuffle by date to avoid alphabetical stock bias in train/test split
+    import random
+    random.shuffle(records)
+    logger.info("Shuffled %d records", len(records))
 
     out_path = os.path.join(ROOT, 'data', 'ml_signals.json')
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
