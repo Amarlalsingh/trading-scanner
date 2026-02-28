@@ -116,7 +116,7 @@ export default function PricingPage() {
           {PAYWALL_ENABLED ? (
             <button onClick={handleUpgrade} disabled={loading}
               className="block w-full text-center px-4 py-2.5 rounded-xl bg-accent text-white font-semibold text-sm hover:bg-accent/90 transition disabled:opacity-50">
-              {loading ? 'Loading...' : `Upgrade to Pro — ₹${price}/mo`}
+              {loading ? 'Loading...' : 'Upgrade to Pro'}
             </button>
           ) : (
             <a href="https://t.me/ScanToTrade" target="_blank" rel="noopener"
