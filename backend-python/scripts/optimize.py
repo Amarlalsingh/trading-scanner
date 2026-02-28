@@ -343,13 +343,13 @@ def _score(results: list[Result]) -> float:
 def optimize(start: date, end: date, pattern_type: str = 'all', test_mode: bool = False):
     all_data = _load_csvs()
     if test_mode:
-        # Limit to 50 stocks and last 3 trading days for quick smoke test
+        # Limit to 50 stocks and last 30 trading days for timing test
         all_data = dict(list(all_data.items())[:50])
         logger.info("TEST MODE: 50 stocks only")
     trading_days = _get_trading_days(start, end)
     if test_mode:
-        trading_days = trading_days[-3:]  # last 3 days only
-        logger.info("TEST MODE: 3 days only: %s", trading_days)
+        trading_days = trading_days[-30:]  # last 30 days
+        logger.info("TEST MODE: 30 days: %s to %s", trading_days[0], trading_days[-1])
 
     split = int(len(trading_days) * 2 / 3)
     train_days = trading_days[:split]
