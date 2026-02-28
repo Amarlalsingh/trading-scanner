@@ -166,41 +166,44 @@ export default function Results() {
           </div>
         ) : (
           <div className="space-y-2">
-            {historyEntries.map(([sym, hist], i) => (
-              <FadeIn key={sym} delay={Math.min(i * 30, 300)}>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Link href={`/scan?symbol=${sym}`} className="text-title font-semibold hover:text-accent transition">{sym}</Link>
-                    <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
-                      hist.bias === 'bullish' ? 'bg-bull/10 text-bull' : hist.bias === 'bearish' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
-                    }`}>{hist.bias} on results</span>
-                    {concalls[sym]?.[0]?.tone && (
+            {historyEntries.map(([sym, hist], i) => {
+              const tone = concalls[sym]?.[0]?.tone
+              const upCount = hist.reactions.filter(r => r.change_pct >= 0).length
+              const totalCount = hist.reactions.length
+              return (
+                <FadeIn key={sym} delay={Math.min(i * 30, 300)}>
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Link href={`/scan?symbol=${sym}`} className="text-title font-semibold hover:text-accent transition">{sym}</Link>
                       <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
-                        concalls[sym][0].tone === 'confident' ? 'bg-bull/10 text-bull' :
-                        concalls[sym][0].tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' :
-                        'bg-bear/10 text-bear'
-                      }`}>mgmt: {concalls[sym][0].tone}</span>
-                    )}
-                    <span className="text-label text-[var(--text-muted)] ml-auto">avg ±{hist.avg_move}% · {hist.up_ratio} up</span>
-                  </div>
-                  {/* Reaction history with dates */}
-                  <div className="space-y-1">
-                    {hist.reactions.slice(0, 4).map((r, j) => (
-                      <div key={j} className="flex items-center gap-2 text-label">
-                        <span className="text-[var(--text-muted)] w-[72px] font-mono">{r.date?.slice(0, 10)}</span>
-                        <div className="flex-1 h-1 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                          <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/50' : 'bg-bear/50'}`}
-                            style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
+                        hist.bias === 'bullish' ? 'bg-bull/10 text-bull' : hist.bias === 'bearish' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                      }`}>{upCount}/{totalCount} times up</span>
+                      {tone && (
+                        <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
+                          tone === 'confident' ? 'bg-bull/10 text-bull' : tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : 'bg-bear/10 text-bear'
+                        }`}>mgmt {tone}</span>
+                      )}
+                      <span className="text-label text-[var(--text-muted)] ml-auto">avg move <span className="font-mono font-semibold">±{hist.avg_move}%</span></span>
+                    </div>
+                    <div className="space-y-1">
+                      {hist.reactions.slice(0, 4).map((r, j) => (
+                        <div key={j} className="flex items-center gap-2 text-label">
+                          <span className="text-[var(--text-muted)] w-[72px] font-mono flex-shrink-0">{r.date?.slice(0, 10)}</span>
+                          <div className="flex-1 h-1 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/60' : 'bg-bear/60'}`}
+                              style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
+                          </div>
+                          <span className={`font-mono w-[42px] text-right flex-shrink-0 ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                            {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
+                          </span>
+                          {r.vol_ratio > 1.5 && <span className="text-label text-[var(--text-muted)] flex-shrink-0">{r.vol_ratio}x vol</span>}
                         </div>
-                        <span className={`font-mono w-[42px] text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-                          {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
-                        </span>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              </FadeIn>
-            ))}
+                </FadeIn>
+              )
+            })}
           </div>
         )
       )}

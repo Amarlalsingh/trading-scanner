@@ -733,15 +733,25 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
           )}
         </div>
 
-        {measureResult && <span className="text-[11px] font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded flex-shrink-0">{measureResult}</span>}
         {drawMode !== 'none' && <span className="text-[10px] text-gray-500 animate-pulse flex-shrink-0">Click chart...</span>}
       </div>
       <div className="flex-1 min-h-0 relative">
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#0b1120]/80 z-10"><span className="text-gray-500 text-sm">Loading...</span></div>}
-        {/* Legend overlay — inside chart canvas area */}
+        {/* Legend overlay */}
         <div className="absolute top-2 left-3 z-[5] pointer-events-none opacity-60">
           <span className="text-sm font-bold">{symbol}</span>
         </div>
+        {/* Measure result — floating overlay, always visible */}
+        {measureResult && (
+          <div className="absolute top-2 right-3 z-[5] text-[11px] font-mono text-blue-400 bg-[#0b1120]/90 border border-blue-500/30 px-2 py-1 rounded pointer-events-none">
+            {measureResult}
+          </div>
+        )}
+        {drawMode === 'measure' && !measureResult && (
+          <div className="absolute top-2 right-3 z-[5] text-[10px] text-gray-500 bg-[#0b1120]/80 px-2 py-1 rounded pointer-events-none animate-pulse">
+            Click two points to measure
+          </div>
+        )}
         <div ref={containerRef} className="w-full h-full" />
       </div>
     </div>
