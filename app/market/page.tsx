@@ -423,7 +423,7 @@ export default function Market() {
         <div className="flex items-center gap-1.5">
           <span className="text-label text-[var(--text-muted)]">Sort by</span>
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-            {['1w','1m','3m','6m','1y'].map(p => (
+            {['1w','1m','3m'].map(p => (
               <button key={p} onClick={() => setRsPeriod(p)}
                 className={`px-2 py-1 rounded-md text-label font-medium transition ${
                   rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
@@ -453,17 +453,17 @@ export default function Market() {
                 <div className="flex-1" />
                 {hasRS ? (
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    {/* Show only the selected period's change */}
-                    {(() => {
-                      const pct = s.changes[rsPeriod as '1w'|'1m'|'3m'] ?? null
-                      return pct != null ? (
-                        <div className="text-right">
+                    {/* Period change — fixed width so columns align */}
+                    <div className="w-14 text-right">
+                      {(() => {
+                        const pct = s.changes[rsPeriod as '1w'|'1m'|'3m'] ?? null
+                        return pct != null ? <>
                           <div className="text-label text-accent uppercase">{rsPeriod}</div>
                           <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
-                        </div>
-                      ) : null
-                    })()}
-                    <div className="text-right">
+                        </> : <div className="text-label text-[var(--text-muted)]">—</div>
+                      })()}
+                    </div>
+                    <div className="w-10 text-right">
                       <div className="text-label text-[var(--text-muted)]">RS</div>
                       <div className={`text-body font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
                     </div>
