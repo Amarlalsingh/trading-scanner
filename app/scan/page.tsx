@@ -955,6 +955,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
       </button>
 
       <div className="flex-1 min-w-0">
+        {/* Row 1: Symbol + Status badge */}
         <div className="flex items-center gap-1.5">
           <span className="text-body font-medium truncate">{stock.symbol}</span>
           {resultDays != null && resultDays <= 3 && (
@@ -962,34 +963,32 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
               RES{resultDays > 0 ? ` ${resultDays}d` : ''}
             </span>
           )}
+          <div className="flex-1" />
+          {stock.status && <span className={`text-label font-semibold flex-shrink-0 ${statusColor}`}>{stock.status}</span>}
         </div>
-        {/* Pattern name — primary pattern only, click stock to see all */}
-        {stock.insight_code && (() => {
-          const DISPLAY: Record<string, string> = {
-            'Supertrend Crossover': 'Supertrend',
-            'Bullish Engulfing': 'Engulfing ↑',
-            'Bearish Engulfing': 'Engulfing ↓',
-            'MACD Crossover': 'MACD Cross',
-            'RSI Divergence': 'RSI Div',
-            'Pivot R1 Breakout': 'Pivot R1',
-            'Pivot R2 Breakout': 'Pivot R2',
-          }
-          const name = stock.insight_code.replace(' (W)', ' W')
-          // Shorten Fibonacci names
-          const display = DISPLAY[name] || (name.startsWith('Fibonacci') ? name.replace('Fibonacci ', 'Fib ').replace(' Bounce', '') : name)
-          return <div className="text-label text-[var(--text-muted)] truncate">{display}</div>
-        })()}
-      </div>
-
-      <div className="text-right flex-shrink-0">
-        <AnimatedNumber value={stock.price} className="text-body font-mono"
-          format={n => `₹${Math.round(n).toLocaleString('en-IN')}`} />
-        <div className="flex items-center justify-end gap-1.5">
+        {/* Row 2: Pattern name + Price + Change */}
+        <div className="flex items-center gap-1.5">
+          {stock.insight_code && (() => {
+            const DISPLAY: Record<string, string> = {
+              'Supertrend Crossover': 'Supertrend',
+              'Bullish Engulfing': 'Engulfing ↑',
+              'Bearish Engulfing': 'Engulfing ↓',
+              'MACD Crossover': 'MACD Cross',
+              'RSI Divergence': 'RSI Div',
+              'Pivot R1 Breakout': 'Pivot R1',
+              'Pivot R2 Breakout': 'Pivot R2',
+            }
+            const name = stock.insight_code.replace(' (W)', ' W')
+            const display = DISPLAY[name] || (name.startsWith('Fibonacci') ? name.replace('Fibonacci ', 'Fib ').replace(' Bounce', '') : name)
+            return <span className="text-label text-[var(--text-muted)] truncate flex-1">{display}</span>
+          })()}
+          <AnimatedNumber value={stock.price} className="text-label font-mono flex-shrink-0"
+            format={n => `₹${Math.round(n).toLocaleString('en-IN')}`} />
           {stock.change_pct !== null && (
-            <AnimatedNumber value={stock.change_pct} className={`text-label font-mono ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}
+            <AnimatedNumber value={stock.change_pct}
+              className={`text-label font-mono flex-shrink-0 ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}
               format={n => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`} />
           )}
-          {stock.status && <span className={`text-label font-semibold ${statusColor}`}>{stock.status}</span>}
         </div>
       </div>
     </div>
