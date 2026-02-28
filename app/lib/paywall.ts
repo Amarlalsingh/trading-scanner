@@ -27,11 +27,11 @@ export const PRO_PRICE_INR = 299        // per month, billed annually
 export const PRO_PRICE_MONTHLY = 399   // per month, billed monthly
 export const RAZORPAY_KEY = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || ''
 
-// Emails that always get Pro access — founders, beta testers, friends
-const PRO_WHITELIST = new Set([
-  'amarlalsingh1503@gmail.com',
-  // add more: 'friend@gmail.com',
-])
+// Emails that always get Pro access — set via env var (comma-separated) or hardcode here
+const PRO_WHITELIST = new Set(
+  (process.env.NEXT_PUBLIC_PRO_WHITELIST || 'amarlalsingh1503@gmail.com')
+    .split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+)
 
 /** Check if a user has pro access */
 export function isPro(userEmail: string | null | undefined): boolean {

@@ -78,7 +78,7 @@ export default function Market() {
   const [loading, setLoading] = useState(true)
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
   const [stockPopup, setStockPopup] = useState<StockListPopup>(null)
-  const [leftWidth, setLeftWidth] = useState(440)
+  const [leftWidth, setLeftWidth] = useState(500)
   const dragging = useRef(false)
   const { prefs } = usePrefs()
 
@@ -293,7 +293,7 @@ export default function Market() {
         {breadthHistory.length >= 5 && (
           <div className="mt-3 pt-3 border-t border-[var(--border)]">
             <div className="flex items-center gap-2">
-              <span className="text-label text-[var(--text-muted)]">Breadth trend (30d)</span>
+              <span className="text-label text-[var(--text-muted)]">Breadth trend ({breadthHistory.length}d)</span>
               <div className="flex-1" />
               <Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} />
             </div>
