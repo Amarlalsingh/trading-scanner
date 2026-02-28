@@ -16,6 +16,8 @@ import logging
 import os
 from datetime import date
 
+from app.market_utils import get_regime
+
 logger = logging.getLogger(__name__)
 
 TWITTER_API_KEY = os.environ.get('TWITTER_API_KEY')
@@ -116,17 +118,7 @@ def post_market_summary(breadth: dict, nifty_change: float):
     above_200 = breadth.get('above_200_pct', 0)
     highs = breadth.get('new_52w_highs', 0)
     lows = breadth.get('new_52w_lows', 0)
-    hl = breadth.get('hl_ratio', 0)
-    p50 = breadth.get('above_50_pct', 0)
-
-    if hl >= 2 and p50 >= 55:
-        regime, emoji = 'STRONG', '🚀'
-    elif hl >= 1 and p50 >= 45:
-        regime, emoji = 'HEALTHY', '✅'
-    elif p50 >= 35:
-        regime, emoji = 'MIXED', '⚠️'
-    else:
-        regime, emoji = 'WEAK', '🔴'
+    regime, emoji = get_regime(breadth)
 
     nifty_str = f"+{nifty_change:.1f}%" if nifty_change >= 0 else f"{nifty_change:.1f}%"
 

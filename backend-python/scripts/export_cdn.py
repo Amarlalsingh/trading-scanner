@@ -1,0 +1,122 @@
+"""CDN export — uploads all JSON snapshots to Cloudflare R2.
+
+All files are overwritten daily. History is preserved elsewhere:
+  - Price history:   candle CSVs on R2
+  - Signal history:  signal_history table in Supabase
+  - Breadth history: _breadth_DATE rows in market_cache
+"""
+import json
+import logging
+import os
+import tempfile
+
+logger = logging.getLogger("export_cdn")
+
+
+def export_all(sb) -> None:
+    """Upload all JSON snapshots to R2 CDN and bust the cache version.
+
+    Args:
+        sb: Supabase client
+    """
+    from app.r2_storage import get_r2_client, BUCKET, ACCESS_KEY, upload_cache_version
+
+    if not ACCESS_KEY:
+        logger.warning("R2 not configured — skipping CDN export")
+        return
+
+    client = get_r2_client()
+
+    def fetch_all(table: str, select: str = '*', order: str = None) -> list:
+        """Paginate through all rows (Supabase caps at 1000 per request)."""
+        rows, offset, PAGE = [], 0, 1000
+        while True:
+            q = sb.table(table).select(select).range(offset, offset + PAGE)
+            if order:
+                q = q.order(order)
+            batch = (q.execute().data or [])
+            rows.extend(batch)
+            if len(batch) < PAGE:
+                break
+            offset += PAGE
+        return rows
+
+    def upload(key: str, data) -> None:
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+            json.dump(data, f, default=str)
+            f.flush()
+            client.upload_file(
+                f.name, BUCKET, key,
+                ExtraArgs={'ContentType': 'application/json', 'CacheControl': 'public, max-age=300'},
+            )
+            os.unlink(f.name)
+
+    try:
+        # prices.json
+        rows = fetch_all('prices')
+        upload('api/prices.json', rows)
+        logger.info("CDN: prices.json (%d rows)", len(rows))
+
+        # signals.json
+        rows = fetch_all('signals')
+        upload('api/signals.json', rows)
+        logger.info("CDN: signals.json (%d rows)", len(rows))
+
+        # fundamentals.json
+        rows = fetch_all('fundamentals')
+        upload('api/fundamentals.json', rows)
+        logger.info("CDN: fundamentals.json (%d rows)", len(rows))
+
+        # market.json — all market_cache rows except S/R (_sr_ prefix)
+        all_market = fetch_all('market_cache', select='sector, data')
+        market_rows = [r for r in all_market if not r['sector'].startswith('_sr_')]
+        upload('api/market.json', market_rows)
+        logger.info("CDN: market.json (%d rows)", len(market_rows))
+
+        # results.json — upcoming result calendar
+        rows = fetch_all('result_calendar', order='meeting_date')
+        upload('api/results.json', rows)
+        logger.info("CDN: results.json (%d rows)", len(rows))
+
+        # result_history.json — keyed by symbol
+        try:
+            rows = fetch_all('result_history')
+            upload('api/result_history.json', {r['symbol']: r['data'] for r in rows if r.get('data')})
+            logger.info("CDN: result_history.json (%d symbols)", len(rows))
+        except Exception:
+            logger.debug("result_history table not found — skipping")
+
+        # concall_guidance.json — keyed by symbol, list of quarters
+        try:
+            rows = fetch_all('concall_guidance')
+            cg: dict = {}
+            for row in rows:
+                cg.setdefault(row['symbol'], []).append({
+                    'quarter':           row['quarter'],
+                    'guidance':          row.get('guidance', []),
+                    'actuals':           row.get('actuals', []),
+                    'highlights':        row.get('highlights', []),
+                    'risks':             row.get('risks', []),
+                    'tone':              row.get('tone', 'neutral'),
+                    'tone_reasoning':    row.get('tone_reasoning', ''),
+                    'prev_guidance_met': row.get('prev_guidance_met', []),
+                    'key_quote':         row.get('key_quote', ''),
+                    'analyst_concerns':  row.get('analyst_concerns', []),
+                    'transcript_url':    row.get('transcript_url', ''),
+                })
+            upload('api/concall_guidance.json', cg)
+            logger.info("CDN: concall_guidance.json (%d symbols)", len(cg))
+        except Exception:
+            logger.debug("concall_guidance table not found — skipping")
+
+        # sr.json — support/resistance keyed by symbol
+        sr_rows = [r for r in all_market if r['sector'].startswith('_sr_')]
+        upload('api/sr.json', {r['sector'].replace('_sr_', ''): r['data'] for r in sr_rows})
+        logger.info("CDN: sr.json (%d symbols)", len(sr_rows))
+
+        # Bust cache so frontend fetches fresh data
+        upload_cache_version()
+        logger.info("CDN: cache version bumped")
+
+    except Exception:
+        logger.exception("CDN export failed")
