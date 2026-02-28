@@ -255,19 +255,20 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
               </div>
               {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)] italic leading-relaxed">{cc.tone_reasoning}</p>}
 
-              {/* Actuals — two-column table */}
+              {/* Actuals — clean table, handle inconsistent formats */}
               {cc.actuals?.length > 0 && (
                 <div>
                   <div className="text-label text-[var(--text-muted)] mb-1.5">Latest Numbers</div>
                   <div className="space-y-1">
-                    {cc.actuals.slice(0, 5).map((a: any, k: number) => (
-                      <div key={k} className="grid text-label" style={{ gridTemplateColumns: '1fr auto auto', gap: '8px' }}>
-                        <span className="text-[var(--text-muted)] truncate">{a.metric}</span>
-                        <span className="font-mono text-right">{a.value}</span>
+                    {cc.actuals.slice(0, 6).map((a: any, k: number) => (
+                      <div key={k} className="flex items-baseline justify-between gap-3 text-label">
+                        <span className="text-[var(--text-muted)] flex-1 min-w-0 truncate">{a.metric}</span>
+                        <span className="font-mono flex-shrink-0">{a.value}</span>
                         {a.yoy_change && (
-                          <span className={`font-mono text-right w-[48px] ${a.yoy_change.startsWith('+') ? 'text-bull' : a.yoy_change.startsWith('-') ? 'text-bear' : 'text-[var(--text-muted)]'}`}>
-                            {a.yoy_change}
-                          </span>
+                          <span className={`font-mono text-[10px] flex-shrink-0 ${
+                            String(a.yoy_change).startsWith('+') ? 'text-bull' :
+                            String(a.yoy_change).startsWith('-') ? 'text-bear' : 'text-[var(--text-muted)]'
+                          }`}>{a.yoy_change}</span>
                         )}
                       </div>
                     ))}

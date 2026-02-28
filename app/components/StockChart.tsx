@@ -255,6 +255,9 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const [measurePoints, setMeasurePoints] = useState<{ price: number; time: string }[]>([])
   const [measureResult, setMeasureResult] = useState<string | null>(null)
   const [measureHover, setMeasureHover] = useState<{ pct: string; bars: number; y1: number; y2: number; x1: number; x2: number } | null>(null)
+  // Completed rectangle — persists after measurement, null when cleared
+  const [measureRect, setMeasureRect] = useState<{ pct: string; bars: number; y1: number; y2: number; x1: number; x2: number; label: string } | null>(null)
+  const [measureRectSelected, setMeasureRectSelected] = useState(false)
   const measureSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
   // Load/save user horizontal lines from localStorage
@@ -302,22 +305,28 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     }
   }, [activeSignalPattern, showPatterns])
 
-  // Escape key cancels draw/measure mode
+  // Escape/Delete key: cancel draw mode OR delete selected rectangle
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && drawMode !== 'none') {
-        setDrawMode('none')
-        setMeasurePoints([])
-        setMeasureResult(null)
-        setMeasureHover(null)
-        const chart = chartRef.current
-        if (chart) measureSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
-        measureSeriesRef.current = []
+      if (e.key === 'Escape' || e.key === 'Delete') {
+        if (measureRectSelected || measureRect) {
+          setMeasureRect(null)
+          setMeasureRectSelected(false)
+          setMeasureResult(null)
+          const chart = chartRef.current
+          if (chart) measureSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+          measureSeriesRef.current = []
+        }
+        if (drawMode !== 'none') {
+          setDrawMode('none')
+          setMeasurePoints([])
+          setMeasureHover(null)
+        }
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [drawMode])
+  }, [drawMode, measureRect, measureRectSelected])
 
   // Live mouse tracking for measure rectangle
   useEffect(() => {
@@ -424,9 +433,21 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             measureSeriesRef.current.push(s2)
           }
 
-          setMeasureResult(`${diff >= 0 ? '+' : ''}${diff.toFixed(2)} (${diff >= 0 ? '+' : ''}${pct}%) · ${bars} bars`)
+          const label = `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} (${diff >= 0 ? '+' : ''}${pct}%) · ${bars} bars`
+          setMeasureResult(label)
           setDrawMode('none')
           setMeasureHover(null)
+
+          // Save persistent rectangle — compute pixel coords
+          const chart2 = chartRef.current
+          const cs2 = candleSeriesRef.current
+          if (chart2 && cs2) {
+            const y1 = cs2.priceToCoordinate(a) ?? 0
+            const y2 = cs2.priceToCoordinate(b) ?? 0
+            const x1 = chart2.timeScale().timeToCoordinate(prev[0].time as any) ?? 0
+            const x2 = chart2.timeScale().timeToCoordinate(param.time as any) ?? 0
+            setMeasureRect({ pct: `${diff >= 0 ? '+' : ''}${pct}%`, bars, y1, y2, x1, x2, label })
+          }
           return []
         })
       }
@@ -847,11 +868,6 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
           <span className="text-sm font-bold">{symbol}</span>
         </div>
         {/* Measure result — floating overlay, always visible */}
-        {measureResult && (
-          <div className="absolute top-2 right-3 z-[5] text-[11px] font-mono text-blue-400 bg-[#0b1120]/90 border border-blue-500/30 px-2 py-1 rounded pointer-events-none">
-            {measureResult}
-          </div>
-        )}
         {drawMode === 'measure' && !measureResult && (
           <div className="absolute top-2 right-3 z-[5] text-[10px] bg-[#0b1120]/80 border border-blue-500/20 px-2 py-1 rounded pointer-events-none">
             {measurePoints.length === 0
@@ -860,7 +876,36 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             }
           </div>
         )}
-        {/* Measure rectangle overlay */}
+        {/* Persistent measure rectangle — stays after measurement */}
+        {measureRect && drawMode === 'none' && (
+          <div className="absolute inset-0 pointer-events-none z-[6]" style={{ overflow: 'hidden' }}>
+            <div
+              onClick={() => setMeasureRectSelected(s => !s)}
+              className={`absolute border cursor-pointer pointer-events-auto transition-colors ${
+                measureRectSelected ? 'border-blue-400 bg-blue-400/20' : 'border-blue-400/50 bg-blue-400/10 hover:bg-blue-400/15'
+              }`}
+              style={{
+                left: Math.min(measureRect.x1, measureRect.x2),
+                top: Math.min(measureRect.y1, measureRect.y2),
+                width: Math.abs(measureRect.x2 - measureRect.x1),
+                height: Math.abs(measureRect.y2 - measureRect.y1),
+              }}>
+              {/* Label */}
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <span className="text-[11px] font-mono text-blue-300 bg-[#0b1120]/90 border border-blue-500/30 px-1.5 py-0.5 rounded whitespace-nowrap">
+                  {measureRect.pct} · {measureRect.bars}d
+                </span>
+              </div>
+              {/* Delete hint when selected */}
+              {measureRectSelected && (
+                <div className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] text-gray-400 whitespace-nowrap pointer-events-none">
+                  Press Esc or Delete to remove
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        {/* Live hover rectangle while measuring */}
         {measureHover && drawMode === 'measure' && (
           <div className="absolute inset-0 pointer-events-none z-[6]" style={{ overflow: 'hidden' }}>
             {/* Shaded rectangle */}
