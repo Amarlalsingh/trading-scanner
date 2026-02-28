@@ -131,7 +131,7 @@ def refresh_outcomes():
                         break
                     if sl and row['high'] >= sl:
                         outcome = 'STOPPED_OUT'
-                        actual_return = round((entry - sl) / entry * -100, 1)
+                        actual_return = round((entry - sl) / entry * 100, 1)
                         outcome_date = row_date.isoformat()
                         break
 

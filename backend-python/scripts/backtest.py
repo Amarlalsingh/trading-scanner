@@ -200,7 +200,7 @@ def run_backtest(start: date, end: date):
                 if target and lo <= target:
                     outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': day.isoformat()}
                 elif sl and hi >= sl:
-                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * -100, 1), 'outcome_date': day.isoformat()}
+                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * 100, 1), 'outcome_date': day.isoformat()}
 
             if not outcome and days_held > hold_days:
                 ret = round(((cl - entry) / entry * 100 if is_buy else (entry - cl) / entry * 100), 1)
