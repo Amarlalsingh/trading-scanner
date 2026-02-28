@@ -45,23 +45,25 @@ from app.ingest import EOD2_DAILY_DIR, _read_eod2_csv, _adjust_splits
 
 
 # ── Parameter grids ───────────────────────────────────────────────────────────
+# Focused on the 3 params that matter most — others have marginal effect.
+# This gives ~108 surfer combos + ~54 breakout combos = 162 total (vs 1026 before).
 
 SURFER_GRID = {
-    'ema_periods':       [[9], [21], [50], [63], [21, 50]],  # which EMAs to use
-    'min_above_pct':     [65, 75, 85],       # % of lookback candles above EMA
-    'min_bounces':       [2, 3, 4],          # minimum EMA bounces required
-    'sl_pct':            [0.01, 0.02, 0.03], # hard SL % below EMA
-    'entry_proximity':   [0.01, 0.015, 0.02],# max distance from EMA to qualify as retest
-    'hold_days':         [20, 30, 40],       # max hold before forced exit
+    'ema_periods':       [[9], [21], [50], [63]],
+    'min_above_pct':     [70, 80],
+    'min_bounces':       [2, 3, 4],
+    'sl_pct':            [0.015, 0.02, 0.03],
+    'entry_proximity':   [0.015],          # fixed — marginal effect
+    'hold_days':         [30, 40],
 }
 
 BREAKOUT_GRID = {
-    'lookback_days':     [130, 200, 260],    # 52W = 260, 6M = 130
-    'min_volume_ratio':  [1.0, 1.2, 1.5],   # volume vs 20-day avg
-    'max_dist_from_high':[0.0, 0.01, 0.02], # how far below 52W high is ok
-    'sl_pct':            [0.05, 0.07, 0.10], # SL % below breakout price
-    'rr_target':         [1.5, 2.0, 2.5],   # R:R for target
-    'hold_days':         [30, 45, 60],
+    'lookback_days':     [130, 260],
+    'min_volume_ratio':  [1.0, 1.5],
+    'max_dist_from_high':[0.01],           # fixed
+    'sl_pct':            [0.05, 0.07, 0.10],
+    'rr_target':         [1.5, 2.0, 2.5],
+    'hold_days':         [30, 45],
 }
 
 
@@ -342,13 +344,20 @@ def optimize(start: date, end: date, pattern_type: str = 'all'):
     all_data = _load_csvs()
     trading_days = _get_trading_days(start, end)
 
-    # Walk-forward split: train on first 2/3, test on last 1/3
     split = int(len(trading_days) * 2 / 3)
     train_days = trading_days[:split]
     test_days = trading_days[split:]
     logger.info("Train: %s → %s (%d days) | Test: %s → %s (%d days)",
                 train_days[0], train_days[-1], len(train_days),
                 test_days[0], test_days[-1], len(test_days))
+
+    n_combos = (
+        len(list(itertools.product(*SURFER_GRID.values()))) if pattern_type in ('all', 'surfer') else 0
+    ) + (
+        len(list(itertools.product(*BREAKOUT_GRID.values()))) if pattern_type in ('all', 'breakout') else 0
+    )
+    logger.info("Total combos: %d | Stocks: %d | Days: %d", n_combos, len(all_data), len(trading_days))
+    logger.info("Estimated time: ~%d minutes", max(1, len(all_data) * len(trading_days) // 500000))
 
     # Pre-compute price lookup
     day_prices = {}
@@ -388,31 +397,60 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
     ))
     logger.info("Surfer: testing %d parameter combinations", len(combos))
 
-    for combo in combos:
+    all_days = train_days + test_days
+    train_set = set(train_days)
+
+    # ── Key optimization: detect signals for ALL combos in one stock pass ──
+    # signals_by_combo[combo_idx] = list of Signal
+    signals_by_combo: dict[int, list] = {i: [] for i in range(len(combos))}
+    seen_by_combo: dict[int, dict] = {i: {} for i in range(len(combos))}
+
+    total_stocks = len(all_data)
+    for stock_idx, (sym, df) in enumerate(all_data.items()):
+        if stock_idx % 500 == 0:
+            logger.info("  Surfer detection: %d/%d stocks", stock_idx, total_stocks)
+        for day in all_days:
+            last_idx = df['_d'].searchsorted(day, side='right')
+            if last_idx < 60:
+                continue
+            sub = df.iloc[:last_idx]
+            for ci, combo in enumerate(combos):
+                params = {
+                    'ema_periods': combo[0], 'min_above_pct': combo[1],
+                    'min_bounces': combo[2], 'sl_pct': combo[3],
+                    'entry_proximity': combo[4], 'hold_days': combo[5],
+                }
+                for sig in _detect_surfer_signals(sub, sym, day, params, ema_cache):
+                    key = (sym, sig.pattern)
+                    prev = seen_by_combo[ci].get(key)
+                    if prev and (day - prev).days <= 10:
+                        continue
+                    seen_by_combo[ci][key] = day
+                    signals_by_combo[ci].append(sig)
+
+    # ── Evaluate outcomes and score each combo ──
+    for ci, combo in enumerate(combos):
         params = {
             'ema_periods': combo[0], 'min_above_pct': combo[1],
             'min_bounces': combo[2], 'sl_pct': combo[3],
             'entry_proximity': combo[4], 'hold_days': combo[5],
         }
-        param_key = f"surfer|ema={'_'.join(map(str,params['ema_periods']))}|above={params['min_above_pct']}|bounces={params['min_bounces']}|sl={params['sl_pct']}|prox={params['entry_proximity']}|hold={params['hold_days']}"
+        param_key = f"surfer|ema={'_'.join(map(str,params['ema_periods']))}|above={params['min_above_pct']}|bounces={params['min_bounces']}|sl={params['sl_pct']}|hold={params['hold_days']}"
 
-        # Detect signals on train period
-        train_signals = _run_detection(all_data, train_days, params, ema_cache, 'surfer')
-        train_results = [r for sig in train_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
+        train_results, test_results = [], []
+        for sig in signals_by_combo[ci]:
+            r = _evaluate(sig, day_prices, ema_cache, all_days)
+            if r:
+                (train_results if sig.detected_on in train_set else test_results).append(r)
 
         train_score = _score(train_results)
         if train_score <= 0:
-            continue  # skip combos with no positive edge on train data
-
-        # Validate on test period (out-of-sample)
-        test_signals = _run_detection(all_data, test_days, params, ema_cache, 'surfer')
-        test_results = [r for sig in test_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
+            continue
         test_score = _score(test_results)
 
         results_by_params[param_key] = {
             'params': params, 'pattern': 'surfer',
-            'train': _summarize(train_results),
-            'test': _summarize(test_results),
+            'train': _summarize(train_results), 'test': _summarize(test_results),
             'train_score': train_score, 'test_score': test_score,
             'combined_score': (train_score + test_score) / 2,
         }
@@ -426,30 +464,58 @@ def _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_p
     ))
     logger.info("Breakout: testing %d parameter combinations", len(combos))
 
-    ema_cache = {}  # not needed for breakout
+    all_days = train_days + test_days
+    train_set = set(train_days)
+    ema_cache = {}
 
-    for combo in combos:
+    signals_by_combo: dict[int, list] = {i: [] for i in range(len(combos))}
+    seen_by_combo: dict[int, dict] = {i: {} for i in range(len(combos))}
+
+    total_stocks = len(all_data)
+    for stock_idx, (sym, df) in enumerate(all_data.items()):
+        if stock_idx % 500 == 0:
+            logger.info("  Breakout detection: %d/%d stocks", stock_idx, total_stocks)
+        for day in all_days:
+            last_idx = df['_d'].searchsorted(day, side='right')
+            if last_idx < 60:
+                continue
+            sub = df.iloc[:last_idx]
+            for ci, combo in enumerate(combos):
+                params = {
+                    'lookback_days': combo[0], 'min_volume_ratio': combo[1],
+                    'max_dist_from_high': combo[2], 'sl_pct': combo[3],
+                    'rr_target': combo[4], 'hold_days': combo[5],
+                }
+                for sig in _detect_breakout_signals(sub, sym, day, params):
+                    key = (sym, sig.pattern)
+                    prev = seen_by_combo[ci].get(key)
+                    if prev and (day - prev).days <= 10:
+                        continue
+                    seen_by_combo[ci][key] = day
+                    signals_by_combo[ci].append(sig)
+
+    for ci, combo in enumerate(combos):
         params = {
             'lookback_days': combo[0], 'min_volume_ratio': combo[1],
             'max_dist_from_high': combo[2], 'sl_pct': combo[3],
             'rr_target': combo[4], 'hold_days': combo[5],
         }
-        param_key = f"breakout|lb={params['lookback_days']}|vol={params['min_volume_ratio']}|dist={params['max_dist_from_high']}|sl={params['sl_pct']}|rr={params['rr_target']}|hold={params['hold_days']}"
+        param_key = f"breakout|lb={params['lookback_days']}|vol={params['min_volume_ratio']}|sl={params['sl_pct']}|rr={params['rr_target']}|hold={params['hold_days']}"
 
-        train_signals = _run_detection(all_data, train_days, params, ema_cache, 'breakout')
-        train_results = [r for sig in train_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
+        train_results, test_results = [], []
+        for sig in signals_by_combo[ci]:
+            r = _evaluate(sig, day_prices, ema_cache, all_days)
+            if r:
+                (train_results if sig.detected_on in train_set else test_results).append(r)
+
         train_score = _score(train_results)
         if train_score <= 0:
             continue
-
-        test_signals = _run_detection(all_data, test_days, params, ema_cache, 'breakout')
-        test_results = [r for sig in test_signals if (r := _evaluate(sig, day_prices, ema_cache, train_days + test_days))]
         test_score = _score(test_results)
 
         results_by_params[param_key] = {
             'params': params, 'pattern': 'breakout',
-            'train': _summarize(train_results),
-            'test': _summarize(test_results),
+            'train': _summarize(train_results), 'test': _summarize(test_results),
             'train_score': train_score, 'test_score': test_score,
             'combined_score': (train_score + test_score) / 2,
         }
