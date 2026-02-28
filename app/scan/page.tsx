@@ -850,7 +850,9 @@ function Dashboard() {
                           const ml = (sig as any).ml_score
                           const c = ml ?? sig.confidence
                           if (c == null) return null
-                          const { label, color } = signalGrade(c)
+                          // For SELL signals, low ML score = bearish confirmation (invert grade)
+                          const score = sig.signal_type === 'SELL' ? 1 - c : c
+                          const { label, color } = signalGrade(score)
                           const title = ml != null ? `ML score: ${(ml*100).toFixed(0)}%` : `Confidence: ${(c*100).toFixed(0)}%`
                           return <span className={`text-body font-bold ${color}`} title={title}>{label}</span>
                         })()}
