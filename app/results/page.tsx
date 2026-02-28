@@ -90,7 +90,12 @@ export default function Results() {
       return bDate.localeCompare(aDate)
     })
 
-  // Group: imminent (0-3 days), upcoming (4-14), later (15+)
+  // Auto-switch to history if no upcoming results
+  useEffect(() => {
+    if (!loading && sorted.length === 0 && historyEntries.length > 0) {
+      setView('history')
+    }
+  }, [loading, sorted.length, historyEntries.length])
   const imminent = sorted.filter(r => r._days <= 3)
   const upcoming = sorted.filter(r => r._days > 3 && r._days <= 14)
   const later = sorted.filter(r => r._days > 14)
@@ -169,6 +174,13 @@ export default function Results() {
                     <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
                       hist.bias === 'bullish' ? 'bg-bull/10 text-bull' : hist.bias === 'bearish' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
                     }`}>{hist.bias}</span>
+                    {concalls[sym]?.[0]?.tone && (
+                      <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
+                        concalls[sym][0].tone === 'confident' ? 'bg-bull/10 text-bull' :
+                        concalls[sym][0].tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' :
+                        'bg-bear/10 text-bear'
+                      }`}>{concalls[sym][0].tone}</span>
+                    )}
                     <span className="text-label text-[var(--text-muted)] ml-auto">Avg ±{hist.avg_move}%</span>
                     <span className="text-label text-[var(--text-muted)]">{hist.up_ratio} up</span>
                   </div>
