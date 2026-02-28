@@ -31,7 +31,7 @@ export function LoginButton() {
 
   return (
     <button
-      onClick={() => signIn('google', { callbackUrl: window.location.href })}
+      onClick={() => signIn('google', { callbackUrl: window.location.href }, { prompt: 'select_account' })}
       className="text-[10px] px-2.5 py-1 rounded-lg bg-accent/15 text-accent hover:bg-accent/25 font-medium transition">
       Sign in
     </button>
