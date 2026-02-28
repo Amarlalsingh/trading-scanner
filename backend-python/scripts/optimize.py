@@ -340,9 +340,16 @@ def _score(results: list[Result]) -> float:
 
 # ── Main optimizer ────────────────────────────────────────────────────────────
 
-def optimize(start: date, end: date, pattern_type: str = 'all'):
+def optimize(start: date, end: date, pattern_type: str = 'all', test_mode: bool = False):
     all_data = _load_csvs()
+    if test_mode:
+        # Limit to 50 stocks and last 3 trading days for quick smoke test
+        all_data = dict(list(all_data.items())[:50])
+        logger.info("TEST MODE: 50 stocks only")
     trading_days = _get_trading_days(start, end)
+    if test_mode:
+        trading_days = trading_days[-3:]  # last 3 days only
+        logger.info("TEST MODE: 3 days only: %s", trading_days)
 
     split = int(len(trading_days) * 2 / 3)
     train_days = trading_days[:split]
@@ -385,8 +392,34 @@ def optimize(start: date, end: date, pattern_type: str = 'all'):
     _print_results(results_by_params)
     best_params = _save_best_params(results_by_params)
 
-    if best_params:
+    if best_params and not test_mode:
         _export_track_record(best_params, all_data, trading_days, day_prices, ema_cache)
+
+
+def _detect_stock_surfer(args):
+    """Worker function: detect surfer signals for one stock across all days and combos."""
+    sym, df, all_days, combos, ema_cache = args
+    local: dict[int, list] = {i: [] for i in range(len(combos))}
+    seen: dict[int, dict] = {i: {} for i in range(len(combos))}
+    for day in all_days:
+        last_idx = df['_d'].searchsorted(day, side='right')
+        if last_idx < 60:
+            continue
+        sub = df.iloc[:last_idx]
+        for ci, combo in enumerate(combos):
+            params = {
+                'ema_periods': combo[0], 'min_above_pct': combo[1],
+                'min_bounces': combo[2], 'sl_pct': combo[3],
+                'entry_proximity': combo[4], 'hold_days': combo[5],
+            }
+            for sig in _detect_surfer_signals(sub, sym, day, params, ema_cache):
+                key = (sym, sig.pattern)
+                prev = seen[ci].get(key)
+                if prev and (day - prev).days <= 10:
+                    continue
+                seen[ci][key] = day
+                local[ci].append(sig)
+    return local
 
 
 def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, results_by_params):
@@ -399,36 +432,24 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
 
     all_days = train_days + test_days
     train_set = set(train_days)
-
-    # ── Key optimization: detect signals for ALL combos in one stock pass ──
-    # signals_by_combo[combo_idx] = list of Signal
     signals_by_combo: dict[int, list] = {i: [] for i in range(len(combos))}
-    seen_by_combo: dict[int, dict] = {i: {} for i in range(len(combos))}
 
-    total_stocks = len(all_data)
-    for stock_idx, (sym, df) in enumerate(all_data.items()):
-        if stock_idx % 500 == 0:
-            logger.info("  Surfer detection: %d/%d stocks", stock_idx, total_stocks)
-        for day in all_days:
-            last_idx = df['_d'].searchsorted(day, side='right')
-            if last_idx < 60:
-                continue
-            sub = df.iloc[:last_idx]
-            for ci, combo in enumerate(combos):
-                params = {
-                    'ema_periods': combo[0], 'min_above_pct': combo[1],
-                    'min_bounces': combo[2], 'sl_pct': combo[3],
-                    'entry_proximity': combo[4], 'hold_days': combo[5],
-                }
-                for sig in _detect_surfer_signals(sub, sym, day, params, ema_cache):
-                    key = (sym, sig.pattern)
-                    prev = seen_by_combo[ci].get(key)
-                    if prev and (day - prev).days <= 10:
-                        continue
-                    seen_by_combo[ci][key] = day
-                    signals_by_combo[ci].append(sig)
+    # Parallel detection — one worker per stock
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    import multiprocessing
+    workers = min(multiprocessing.cpu_count(), 4)
+    stock_items = list(all_data.items())
+    logger.info("  Surfer detection: %d stocks, %d workers", len(stock_items), workers)
 
-    # ── Evaluate outcomes and score each combo ──
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_detect_stock_surfer, (sym, df, all_days, combos, ema_cache))
+                   for sym, df in stock_items]
+        for i, future in enumerate(as_completed(futures)):
+            if i % 500 == 0:
+                logger.info("  Surfer detection: %d/%d done", i, len(stock_items))
+            for ci, sigs in future.result().items():
+                signals_by_combo[ci].extend(sigs)
+
     for ci, combo in enumerate(combos):
         params = {
             'ema_periods': combo[0], 'min_above_pct': combo[1],
@@ -694,6 +715,7 @@ if __name__ == "__main__":
     parser.add_argument("--end",     type=str, help="End date YYYY-MM-DD")
     parser.add_argument("--months",  type=int, help="Months back from today")
     parser.add_argument("--pattern", type=str, default='all', choices=['all', 'surfer', 'breakout'])
+    parser.add_argument("--test",    action="store_true", help="Quick test: 3 days, 50 stocks, no export")
     args = parser.parse_args()
 
     if args.months:
@@ -705,4 +727,4 @@ if __name__ == "__main__":
     else:
         parser.error("Provide --months or --start/--end")
 
-    optimize(start_date, end_date, args.pattern)
+    optimize(start_date, end_date, args.pattern, test_mode=args.test)
