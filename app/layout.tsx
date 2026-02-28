@@ -6,6 +6,7 @@ import { AdminLink } from './components/AdminLink'
 import { NavLinks } from './components/NavLinks'
 import { PrefsProvider } from './lib/prefs'
 import { SetupPopup } from './components/Preferences'
+import { NextAuthProvider } from './components/NextAuthProvider'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         `}} />
       </head>
       <body className={`${inter.className}`}>
+        <NextAuthProvider>
         <PrefsProvider>
           <AuthProvider>
             <nav className="h-[48px] border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-xl sticky top-0 z-50 flex items-center px-4 sm:px-6">
@@ -76,6 +78,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
           </AuthProvider>
         </PrefsProvider>
+        </NextAuthProvider>
       </body>
     </html>
   )

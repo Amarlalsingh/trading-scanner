@@ -18,7 +18,7 @@ export default function Admin() {
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) {
-        supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.href } })
+        import('next-auth/react').then(m => m.signIn('google'))
         return
       }
       setAuth(user.email === ADMIN_EMAIL ? 'ok' : 'denied')

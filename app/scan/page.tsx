@@ -81,7 +81,7 @@ function useWatchlist() {
   const toggle = useCallback(async (sym: string) => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+      import('next-auth/react').then(m => m.signIn('google'))
       return
     }
     setList(prev => {
