@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Refresh signal outcomes: check if OPEN signals hit target, SL, or expired.
 
-Runs daily after scanner. For each OPEN signal in signal_history:
-- Fetch price data after detected_on
-- If high >= target_price → TARGET_HIT
-- If low <= stop_loss → STOPPED_OUT
-- If > 30 days old → EXPIRED (record return at day 30)
-- Otherwise stays OPEN
+Exit strategies by pattern type:
+  Surfer signals  → EMA-trailing exit (Minervini style)
+    - Exit when close < EMA (trend broken) → TARGET_HIT if profitable, else STOPPED_OUT
+    - Hard initial SL still active (gap-down protection)
+    - Max hold: 40 days
+
+  Breakout/pattern signals → Fixed target + SL
+    - TARGET_HIT when high >= target
+    - STOPPED_OUT when low <= SL
+    - EXPIRED after hold period at close price
 """
 import os
 import sys
 import logging
+import numpy as np
 import pandas as pd
 from datetime import date, timedelta
 
@@ -38,8 +43,22 @@ HOLD_DAYS = {
 
 def _get_hold_days(pattern: str) -> int:
     base = pattern.replace(' (W)', '')
-    if base.startswith('Surfer'): return 20
+    if base.startswith('Surfer'): return 40
     return HOLD_DAYS.get(base, MAX_HOLD_DAYS)
+
+def _is_surfer(pattern: str) -> bool:
+    return (pattern or '').startswith('Surfer')
+
+def _compute_ema(closes: np.ndarray, period: int) -> np.ndarray:
+    ema = np.empty(len(closes))
+    ema[:] = np.nan
+    if len(closes) < period:
+        return ema
+    k = 2.0 / (period + 1)
+    ema[period - 1] = closes[:period].mean()
+    for i in range(period, len(closes)):
+        ema[i] = closes[i] * k + ema[i - 1] * (1 - k)
+    return ema
 
 
 def _read_prices(symbol: str) -> pd.DataFrame:
@@ -106,48 +125,103 @@ def refresh_outcomes():
             outcome_date = None
             actual_return = None
 
-            # Check day by day in order
-            for _, row in after.iterrows():
-                row_date = row['date'].date()
+            if _is_surfer(sig.get('pattern', '')):
+                # ── Surfer: EMA-trailing exit ──────────────────────────────────
+                ema_period = None
+                drawing = sig.get('drawing') or {}
+                if isinstance(drawing, dict):
+                    ema_period = drawing.get('ema_period')
+                # Fallback: parse from pattern name e.g. "Surfer 21 EMA" → 21
+                if not ema_period:
+                    import re
+                    m = re.search(r'(\d+)', sig.get('pattern', ''))
+                    if m:
+                        ema_period = int(m.group(1))
 
-                if is_buy:
-                    # BUY: target hit if high >= target, SL hit if low <= SL
-                    if target and row['high'] >= target:
-                        outcome = 'TARGET_HIT'
-                        actual_return = round((target - entry) / entry * 100, 1)
-                        outcome_date = row_date.isoformat()
-                        break
-                    if sl and row['low'] <= sl:
-                        outcome = 'STOPPED_OUT'
-                        actual_return = round((sl - entry) / entry * 100, 1)
-                        outcome_date = row_date.isoformat()
-                        break
-                else:
-                    # SELL: target hit if low <= target, SL hit if high >= SL
-                    if target and row['low'] <= target:
-                        outcome = 'TARGET_HIT'
-                        actual_return = round((entry - target) / entry * 100, 1)
-                        outcome_date = row_date.isoformat()
-                        break
-                    if sl and row['high'] >= sl:
-                        outcome = 'STOPPED_OUT'
-                        actual_return = round((entry - sl) / entry * 100, 1)
-                        outcome_date = row_date.isoformat()
-                        break
+                hard_sl = sig.get('stop_loss')
 
-            # Expired check
-            if not outcome and days_held > hold_days:
-                outcome = 'EXPIRED'
-                # Use close at day 30 (or latest available)
-                cutoff = detected + timedelta(days=hold_days)
-                at_expiry = after[after['date'].dt.date <= cutoff]
-                if not at_expiry.empty:
-                    exit_price = float(at_expiry['close'].iloc[-1])
+                # Compute EMA on full price history
+                ema_vals = None
+                if ema_period and len(df) >= ema_period:
+                    closes = df['close'].values.astype(float)
+                    ema_arr = _compute_ema(closes, ema_period)
+                    ema_vals = dict(zip(df['date'].dt.date, ema_arr))
+
+                for _, row in after.iterrows():
+                    row_date = row['date'].date()
+                    cl = float(row['close'])
+                    hi = float(row['high'])
+                    lo = float(row['low'])
+                    ema_today = ema_vals.get(row_date) if ema_vals else None
+
                     if is_buy:
-                        actual_return = round((exit_price - entry) / entry * 100, 1)
+                        if hard_sl and lo <= hard_sl:
+                            outcome = 'STOPPED_OUT'
+                            actual_return = round((hard_sl - entry) / entry * 100, 1)
+                            outcome_date = row_date.isoformat()
+                            break
+                        if ema_today and not np.isnan(ema_today) and cl < ema_today:
+                            actual_return = round((cl - entry) / entry * 100, 1)
+                            outcome = 'TARGET_HIT' if actual_return > 0 else 'STOPPED_OUT'
+                            outcome_date = row_date.isoformat()
+                            break
                     else:
-                        actual_return = round((entry - exit_price) / entry * 100, 1)
-                    outcome_date = at_expiry['date'].iloc[-1].date().isoformat()
+                        if hard_sl and hi >= hard_sl:
+                            outcome = 'STOPPED_OUT'
+                            actual_return = round((entry - hard_sl) / entry * 100, 1)
+                            outcome_date = row_date.isoformat()
+                            break
+                        if ema_today and not np.isnan(ema_today) and cl > ema_today:
+                            actual_return = round((entry - cl) / entry * 100, 1)
+                            outcome = 'TARGET_HIT' if actual_return > 0 else 'STOPPED_OUT'
+                            outcome_date = row_date.isoformat()
+                            break
+
+                if not outcome and days_held > hold_days:
+                    outcome = 'EXPIRED'
+                    cutoff = detected + timedelta(days=hold_days)
+                    at_expiry = after[after['date'].dt.date <= cutoff]
+                    if not at_expiry.empty:
+                        exit_price = float(at_expiry['close'].iloc[-1])
+                        actual_return = round(((exit_price - entry) / entry * 100 if is_buy else (entry - exit_price) / entry * 100), 1)
+                        outcome_date = at_expiry['date'].iloc[-1].date().isoformat()
+
+            else:
+                # ── Breakout/pattern: fixed target + SL ───────────────────────
+                for _, row in after.iterrows():
+                    row_date = row['date'].date()
+
+                    if is_buy:
+                        if target and row['high'] >= target:
+                            outcome = 'TARGET_HIT'
+                            actual_return = round((target - entry) / entry * 100, 1)
+                            outcome_date = row_date.isoformat()
+                            break
+                        if sl and row['low'] <= sl:
+                            outcome = 'STOPPED_OUT'
+                            actual_return = round((sl - entry) / entry * 100, 1)
+                            outcome_date = row_date.isoformat()
+                            break
+                    else:
+                        if target and row['low'] <= target:
+                            outcome = 'TARGET_HIT'
+                            actual_return = round((entry - target) / entry * 100, 1)
+                            outcome_date = row_date.isoformat()
+                            break
+                        if sl and row['high'] >= sl:
+                            outcome = 'STOPPED_OUT'
+                            actual_return = round((entry - sl) / entry * 100, 1)
+                            outcome_date = row_date.isoformat()
+                            break
+
+                if not outcome and days_held > hold_days:
+                    outcome = 'EXPIRED'
+                    cutoff = detected + timedelta(days=hold_days)
+                    at_expiry = after[after['date'].dt.date <= cutoff]
+                    if not at_expiry.empty:
+                        exit_price = float(at_expiry['close'].iloc[-1])
+                        actual_return = round(((exit_price - entry) / entry * 100 if is_buy else (entry - exit_price) / entry * 100), 1)
+                        outcome_date = at_expiry['date'].iloc[-1].date().isoformat()
 
             if outcome:
                 updates.append({

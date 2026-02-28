@@ -5,12 +5,20 @@ For each trading day in the date range:
 - Load candle data as-of that date (truncate future data)
 - Run the scanner with today's pattern detection logic
 - Collect signals, deduplicate (first detection only per symbol+pattern)
-- Evaluate outcomes (target hit / SL hit / expired)
-- Export results to signal_history + track_record.json
+- Evaluate outcomes using pattern-appropriate exit strategies:
 
-Deduplication: if the same symbol+pattern is detected on consecutive days,
-only the FIRST detection is kept. A signal is considered "same" if it's the
-same symbol + same pattern name within 10 trading days.
+  Surfer signals  → EMA-trailing exit (Minervini style)
+    - Trail SL to EMA value each day
+    - Exit when close < EMA (trend broken)
+    - Hard initial SL still active (protects against gap-downs)
+    - No fixed target — let winners run
+
+  Breakout signals (52W, chart patterns) → Fixed target + SL
+    - Exit when high >= target (TARGET_HIT)
+    - Exit when low <= SL (STOPPED_OUT)
+    - Expire after hold period at close price
+
+Deduplication: same symbol+pattern within 10 trading days = duplicate.
 
 Usage:
   python scripts/backtest.py --start 2025-12-01 --end 2026-02-26
@@ -20,6 +28,7 @@ import os
 import sys
 import logging
 import argparse
+import numpy as np
 import pandas as pd
 from datetime import date, timedelta
 from collections import defaultdict
@@ -38,41 +47,34 @@ from app.ingest import EOD2_DAILY_DIR, _read_eod2_csv, _adjust_splits
 from app.scanner import scan_symbol_pure
 
 MAX_HOLD_DAYS = 30
-DEDUP_WINDOW_DAYS = 10  # same symbol+pattern within 10 days = duplicate
+DEDUP_WINDOW_DAYS = 10
 
-# Pattern-specific hold periods (days)
 HOLD_DAYS = {
-    'Bull Flag': 15,
-    'Bear Flag': 15,
-    'Cup & Handle': 60,
-    'Descending Trendline': 30,
-    'Ascending Trendline': 30,
-    '52W Breakout': 45,
-    'Head & Shoulders': 45,
-    'Inverse Head & Shoulders': 45,
-    'Double Top': 30,
-    'Double Bottom': 30,
+    'Bull Flag': 15, 'Bear Flag': 15, 'Cup & Handle': 60,
+    'Descending Trendline': 30, 'Ascending Trendline': 30,
+    '52W Breakout': 45, 'Head & Shoulders': 45,
+    'Inverse Head & Shoulders': 45, 'Double Top': 30, 'Double Bottom': 30,
 }
 
 def _get_hold_days(pattern: str) -> int:
     base = pattern.replace(' (W)', '')
-    if base.startswith('Surfer'): return 20
+    if base.startswith('Surfer'): return 40  # longer hold — trailing exit, not fixed
     return HOLD_DAYS.get(base, MAX_HOLD_DAYS)
 
+def _is_surfer(pattern: str) -> bool:
+    return pattern.startswith('Surfer')
 
 def _get_trading_days(start: date, end: date) -> list[date]:
-    """Get list of trading days (weekdays) in range."""
     days = []
     d = start
     while d <= end:
-        if d.weekday() < 5:  # Mon-Fri
+        if d.weekday() < 5:
             days.append(d)
         d += timedelta(days=1)
     return days
 
 
 def _load_all_csvs() -> dict[str, pd.DataFrame]:
-    """Load all EOD2 CSVs into memory."""
     daily_dir = os.path.abspath(EOD2_DAILY_DIR)
     data = {}
     for fname in os.listdir(daily_dir):
@@ -96,56 +98,22 @@ def _load_all_csvs() -> dict[str, pd.DataFrame]:
     return data
 
 
-def _truncate_to_date(df: pd.DataFrame, as_of: date) -> pd.DataFrame:
-    """Return candle data up to and including as_of date. No copy — uses view."""
-    # Pre-computed date array avoids repeated .dt.date conversion
-    mask = df['_date_cache'] <= as_of
-    return df.loc[mask]
-
-
-def _evaluate_outcome(sig: dict, full_df: pd.DataFrame) -> dict:
-    """Check if signal hit target/SL/expired using searchsorted + numpy arrays."""
-    detected = pd.to_datetime(sig['detected_on']).date()
-    entry = sig.get('buy_price')
-    target = sig.get('target_price')
-    sl = sig.get('stop_loss')
-    is_buy = sig.get('signal_type') == 'BUY'
-    hold_days = _get_hold_days(sig.get('pattern', ''))
-
-    if not entry or entry <= 0:
-        return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
-
-    cache = full_df['_date_cache']
-    start_idx = cache.searchsorted(detected, side='right')
-    cutoff_date = detected + timedelta(days=hold_days)
-    end_idx = cache.searchsorted(cutoff_date, side='right')
-
-    if start_idx >= len(full_df):
-        return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
-
-    highs = full_df['high'].values[start_idx:end_idx]
-    lows = full_df['low'].values[start_idx:end_idx]
-    dates = cache.values[start_idx:end_idx]
-
-    for i in range(len(highs)):
-        if is_buy:
-            if target and highs[i] >= target:
-                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': str(dates[i])}
-            if sl and lows[i] <= sl:
-                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': str(dates[i])}
-        else:
-            if target and lows[i] <= target:
-                return {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': str(dates[i])}
-            if sl and highs[i] >= sl:
-                return {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * -100, 1), 'outcome_date': str(dates[i])}
-
-    # Expired
-    if (date.today() - detected).days > hold_days and len(highs) > 0:
-        exit_price = float(full_df['close'].values[start_idx + len(highs) - 1])
-        ret = round(((exit_price - entry) / entry * 100 if is_buy else (entry - exit_price) / entry * 100), 1)
-        return {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': str(dates[-1])}
-
-    return {'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None}
+def _precompute_emas(df: pd.DataFrame, periods: list[int]) -> dict[int, dict[date, float]]:
+    """Pre-compute EMA values for each period, keyed by date."""
+    closes = df['close'].values.astype(float)
+    dates = df['_date_cache'].values
+    result = {}
+    for period in periods:
+        if len(closes) < period:
+            continue
+        k = 2.0 / (period + 1)
+        ema = np.empty(len(closes))
+        ema[:period] = np.nan
+        ema[period - 1] = closes[:period].mean()
+        for i in range(period, len(closes)):
+            ema[i] = closes[i] * k + ema[i - 1] * (1 - k)
+        result[period] = {dates[i]: float(ema[i]) for i in range(period - 1, len(closes))}
+    return result
 
 
 def run_backtest(start: date, end: date):
@@ -153,27 +121,30 @@ def run_backtest(start: date, end: date):
     trading_days = _get_trading_days(start, end)
     logger.info("Backtesting %d trading days: %s to %s", len(trading_days), start, end)
 
-    # Pre-build per-day price lookup: {symbol: {date_idx: (high, low, close)}}
-    # This avoids repeated DataFrame access during outcome checks
+    # Pre-build OHLC lookup: {symbol: {date: (high, low, close)}}
     day_prices: dict[str, dict[date, tuple]] = {}
     for sym, df in all_data.items():
         dp = {}
         for i in range(len(df)):
-            dp[df['_date_cache'].iloc[i]] = (float(df['high'].values[i]), float(df['low'].values[i]), float(df['close'].values[i]))
+            dp[df['_date_cache'].iloc[i]] = (
+                float(df['high'].values[i]),
+                float(df['low'].values[i]),
+                float(df['close'].values[i]),
+            )
         day_prices[sym] = dp
 
-    # Dedup tracker: (symbol, pattern_base) -> last detected date
+    # Pre-compute EMA values for all surfer periods: {symbol: {period: {date: ema_value}}}
+    SURFER_PERIODS = [9, 21, 50, 63]
+    ema_cache: dict[str, dict[int, dict[date, float]]] = {}
+    for sym, df in all_data.items():
+        ema_cache[sym] = _precompute_emas(df, SURFER_PERIODS)
+
     last_detected: dict[tuple[str, str], date] = {}
-    # Open signals being tracked: list of dicts with detection info
     open_signals: list[dict] = []
-    # Completed signals
     all_signals: list[dict] = []
 
-    from concurrent.futures import ProcessPoolExecutor, as_completed
-    import multiprocessing
-
     for day_idx, day in enumerate(trading_days):
-        # ── Step 1: Check all open signals against today's price ──
+        # ── Check open signals against today's price ──────────────────────────
         still_open = []
         for sig in open_signals:
             sym = sig['symbol']
@@ -184,27 +155,68 @@ def run_backtest(start: date, end: date):
 
             hi, lo, cl = prices
             entry = sig['buy_price']
-            target = sig.get('target_price')
-            sl = sig.get('stop_loss')
             is_buy = sig['signal_type'] == 'BUY'
             hold_days = _get_hold_days(sig.get('pattern', ''))
             days_held = (day - date.fromisoformat(sig['detected_on'])).days
-
             outcome = None
-            if is_buy:
-                if target and hi >= target:
-                    outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
-                elif sl and lo <= sl:
-                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
-            else:
-                if target and lo <= target:
-                    outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': day.isoformat()}
-                elif sl and hi >= sl:
-                    outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * 100, 1), 'outcome_date': day.isoformat()}
 
-            if not outcome and days_held > hold_days:
-                ret = round(((cl - entry) / entry * 100 if is_buy else (entry - cl) / entry * 100), 1)
-                outcome = {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+            if _is_surfer(sig.get('pattern', '')):
+                # ── Surfer: EMA-trailing exit ──────────────────────────────────
+                ema_period = sig.get('drawing', {}).get('ema_period') or sig.get('ema_period')
+                hard_sl = sig.get('stop_loss')  # initial hard SL — never removed
+
+                # Get today's EMA value
+                ema_today = None
+                if ema_period and sym in ema_cache:
+                    ema_today = ema_cache[sym].get(ema_period, {}).get(day)
+
+                if is_buy:
+                    # Hard SL hit (gap-down protection)
+                    if hard_sl and lo <= hard_sl:
+                        ret = round((hard_sl - entry) / entry * 100, 1)
+                        outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+                    # EMA trailing exit: close below EMA = trend broken
+                    elif ema_today and cl < ema_today:
+                        ret = round((cl - entry) / entry * 100, 1)
+                        # Win if profitable, loss if not
+                        o = 'TARGET_HIT' if ret > 0 else 'STOPPED_OUT'
+                        outcome = {'outcome': o, 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+                    # Max hold expired
+                    elif days_held > hold_days:
+                        ret = round((cl - entry) / entry * 100, 1)
+                        outcome = {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+                else:
+                    # Short surfer (EXIT signal)
+                    if hard_sl and hi >= hard_sl:
+                        ret = round((entry - hard_sl) / entry * 100, 1)
+                        outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+                    elif ema_today and cl > ema_today:
+                        ret = round((entry - cl) / entry * 100, 1)
+                        o = 'TARGET_HIT' if ret > 0 else 'STOPPED_OUT'
+                        outcome = {'outcome': o, 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+                    elif days_held > hold_days:
+                        ret = round((entry - cl) / entry * 100, 1)
+                        outcome = {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
+
+            else:
+                # ── Breakout/pattern: fixed target + SL ───────────────────────
+                target = sig.get('target_price')
+                sl = sig.get('stop_loss')
+
+                if is_buy:
+                    if target and hi >= target:
+                        outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((target - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
+                    elif sl and lo <= sl:
+                        outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((sl - entry) / entry * 100, 1), 'outcome_date': day.isoformat()}
+                else:
+                    if target and lo <= target:
+                        outcome = {'outcome': 'TARGET_HIT', 'actual_return_pct': round((entry - target) / entry * 100, 1), 'outcome_date': day.isoformat()}
+                    elif sl and hi >= sl:
+                        outcome = {'outcome': 'STOPPED_OUT', 'actual_return_pct': round((entry - sl) / entry * 100, 1), 'outcome_date': day.isoformat()}
+
+                if not outcome and days_held > hold_days:
+                    ret = round(((cl - entry) / entry * 100 if is_buy else (entry - cl) / entry * 100), 1)
+                    outcome = {'outcome': 'EXPIRED', 'actual_return_pct': ret, 'outcome_date': day.isoformat()}
 
             if outcome:
                 all_signals.append({**sig, **outcome})
@@ -213,7 +225,7 @@ def run_backtest(start: date, end: date):
 
         open_signals = still_open
 
-        # ── Step 2: Detect new signals — sequential (faster than multiprocessing due to pickle overhead) ──
+        # ── Detect new signals ────────────────────────────────────────────────
         for symbol, full_df in all_data.items():
             last_idx = full_df['_date_cache'].searchsorted(day, side='right')
             if last_idx < 50:
@@ -240,14 +252,14 @@ def run_backtest(start: date, end: date):
         if (day_idx + 1) % 10 == 0:
             logger.info("Progress: %d/%d days (%d signals)", day_idx + 1, len(trading_days), len(all_signals))
 
-    # Remaining open signals — mark as OPEN
     for sig in open_signals:
         all_signals.append({**sig, 'outcome': 'OPEN', 'actual_return_pct': None, 'outcome_date': None})
 
     logger.info("Backtest complete: %d total signals (%d resolved, %d open)",
-                len(all_signals), sum(1 for s in all_signals if s.get('outcome') != 'OPEN'), len(open_signals))
+                len(all_signals),
+                sum(1 for s in all_signals if s.get('outcome') != 'OPEN'),
+                len(open_signals))
 
-    # Store results
     _store_and_export(all_signals)
 
 
