@@ -41,6 +41,7 @@ export default function TrackRecordPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'TARGET_HIT' | 'STOPPED_OUT' | 'OPEN'>('all')
   const [patternFilter, setPatternFilter] = useState<string>('all')
+  const [visibleCount, setVisibleCount] = useState(50)
 
   useEffect(() => {
     fetchCDN<TrackRecord>('api/track_record.json')
@@ -86,6 +87,8 @@ export default function TrackRecordPage() {
       return true
     })
     .sort((a, b) => b.detected_on.localeCompare(a.detected_on))
+
+  const visible = filtered.slice(0, visibleCount)
 
   return (
     <div className="w-full h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide"><div className="max-w-4xl mx-auto px-4 py-10">
@@ -148,11 +151,11 @@ export default function TrackRecordPage() {
 
       {/* Filters */}
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <input value={symbolSearch} onChange={e => setSymbolSearch(e.target.value)}
+        <input value={symbolSearch} onChange={e => { setSymbolSearch(e.target.value); setVisibleCount(50) }}
           placeholder="Search symbol..."
           className="px-2.5 py-1 rounded-lg text-label border border-[var(--border)] bg-[var(--surface)] focus:outline-none focus:border-accent w-32" />
         {(['all', 'OPEN', 'TARGET_HIT', 'STOPPED_OUT'] as const).map(f => (
-          <button key={f} onClick={() => setFilter(f)}
+          <button key={f} onClick={() => { setFilter(f); setVisibleCount(50) }}
             className={`px-2.5 py-1 rounded-lg text-label font-medium transition border ${
               filter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)]'
             }`}>{f === 'all' ? `All (${data.signals.length})` : `${OUTCOME_BADGE[f].label} (${data.signals.filter(s => s.outcome === f).length})`}</button>
@@ -168,7 +171,7 @@ export default function TrackRecordPage() {
       {/* Signal list */}
       <div className="text-label text-[var(--text-muted)] mb-2">{filtered.length} signals</div>
       <div className="space-y-1.5">
-        {filtered.map((sig, i) => {
+        {visible.map((sig, i) => {
           const badge = OUTCOME_BADGE[sig.outcome] || OUTCOME_BADGE['OPEN']
           const daysAgo = Math.round((Date.now() - new Date(sig.detected_on).getTime()) / 86400000)
           return (
@@ -178,7 +181,7 @@ export default function TrackRecordPage() {
                   <Link href={`/scan?symbol=${sig.symbol}`} className="text-body font-semibold hover:text-accent transition">{sig.symbol}</Link>
                   <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
                     sig.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'
-                  }`}>{sig.signal_type}</span>
+                  }`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                   <span className="text-label text-[var(--text-muted)]">{sig.pattern}</span>
                   <div className="flex-1" />
                   <span className={`px-1.5 py-0.5 rounded text-label font-bold ${badge.color}`}>{badge.label}</span>
@@ -201,6 +204,12 @@ export default function TrackRecordPage() {
         })}
         {filtered.length === 0 && (
           <div className="text-center py-12 text-[var(--text-muted)] text-body">No signals match this filter</div>
+        )}
+        {visibleCount < filtered.length && (
+          <button onClick={() => setVisibleCount(v => v + 50)}
+            className="w-full py-2 text-label text-[var(--text-muted)] border border-[var(--border)] rounded-xl hover:border-accent/30 hover:text-[var(--text)] transition">
+            Load more ({filtered.length - visibleCount} remaining)
+          </button>
         )}
       </div>
     </div>
