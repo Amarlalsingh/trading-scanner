@@ -32,35 +32,33 @@ GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = "gemini-2.5-flash-lite"
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 
-EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSON (no markdown fences):
+EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSON matching this EXACT schema (no markdown, no extra fields):
 {
   "quarter": "Q3 FY26",
   "guidance": [
     {"metric": "Revenue Growth", "target": "15-18%", "timeframe": "FY26"}
   ],
   "actuals": [
-    {"metric": "Revenue", "value": "₹X Cr", "yoy_change": "+12%"}
+    {"metric": "Revenue", "value": "₹1,234 Cr", "yoy_change": "+12%"}
   ],
   "prev_guidance_met": [
     {"metric": "Revenue Growth", "guided": "15%", "actual": "18%", "verdict": "beat"}
   ],
-  "key_highlights": ["one line each, max 5"],
+  "highlights": ["one line each, max 5"],
   "risks": ["one line each, max 3"],
   "tone": "confident",
-  "tone_reasoning": "why this tone"
+  "tone_reasoning": "one sentence"
 }
-Rules:
+STRICT RULES:
+- Use EXACTLY these field names. No variations.
 - guidance: forward-looking targets with SPECIFIC NUMBERS only. Max 5. Skip vague statements.
-- actuals: ONLY the 5 most important: Revenue, Profit/PAT, EBITDA/Operating Profit, Margins (OPM/EBITDA%), and one key business metric. Nothing else.
-- prev_guidance_met: if management mentions whether they met/beat/missed their OWN previous guidance, capture it. verdict = "beat"/"met"/"missed". Skip if not discussed.
-- tone: judge by SUBSTANCE not words:
-  * "confident" = raising guidance, beating previous targets, giving specific forward numbers
-  * "cautious" = lowering/maintaining guidance, hedging, wide ranges, emphasizing risks
-  * "defensive" = blaming external factors, avoiding Q&A answers, deflecting margin questions
-  * "neutral" = standard reporting, no strong signals either way
-  Most concalls should be "neutral". Truly confident or cautious is rare.
-- tone_reasoning: one sentence explaining why
-- Be concise. Return valid JSON only.'''
+- actuals: ONLY 5 most important metrics: Revenue, PAT/Profit, EBITDA/Operating Profit, Margin %, one key business KPI.
+- actuals.yoy_change: format as "+12%" or "-3%" or "stable". Empty string if unknown.
+- prev_guidance_met: only if management explicitly discusses meeting/missing their own previous guidance. verdict must be "beat", "met", or "missed".
+- tone: "confident" | "cautious" | "defensive" | "neutral". Most should be "neutral".
+- highlights: array of strings (not objects).
+- risks: array of strings (not objects).
+- Return ONLY the JSON object. No explanation, no markdown.'''
 
 
 def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
@@ -163,6 +161,33 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
         return None
 
 
+def _normalize_concall(data: dict) -> dict:
+    """Enforce strict schema — fixes inconsistent LLM output."""
+    def clean_list(val, keys):
+        """Ensure list of dicts with required keys."""
+        if not isinstance(val, list):
+            return []
+        result = []
+        for item in val:
+            if not isinstance(item, dict):
+                continue
+            # Keep only items that have at least the first required key
+            if keys[0] in item:
+                result.append({k: str(item.get(k, '')) for k in keys})
+        return result
+
+    return {
+        'quarter': str(data.get('quarter') or ''),
+        'tone': str(data.get('tone') or 'neutral').lower(),
+        'tone_reasoning': str(data.get('tone_reasoning') or ''),
+        'guidance': clean_list(data.get('guidance', []), ['metric', 'target', 'timeframe']),
+        'actuals': clean_list(data.get('actuals', []), ['metric', 'value', 'yoy_change']),
+        'prev_guidance_met': clean_list(data.get('prev_guidance_met', []), ['metric', 'guided', 'actual', 'verdict']),
+        'highlights': [str(h) for h in (data.get('key_highlights') or data.get('highlights') or []) if h][:5],
+        'risks': [str(r) for r in (data.get('risks') or []) if r][:3],
+    }
+
+
 def main():
     from app.supabase_client import get_supabase_client
 
@@ -215,19 +240,20 @@ def main():
             if guidance == 'RATE_LIMITED' or not guidance:
                 continue
 
-            quarter = guidance.get('quarter', 'Unknown')
+            guidance = _normalize_concall(guidance)
+            quarter = guidance['quarter'] or 'Unknown'
 
             sb.table('concall_guidance').upsert({
                 'symbol': symbol,
                 'quarter': quarter,
                 'transcript_url': link['url'],
-                'guidance': guidance.get('guidance', []),
-                'actuals': guidance.get('actuals', []),
-                'highlights': guidance.get('key_highlights', []),
-                'risks': guidance.get('risks', []),
-                'tone': guidance.get('tone', 'neutral'),
-                'tone_reasoning': guidance.get('tone_reasoning', ''),
-                'prev_guidance_met': guidance.get('prev_guidance_met', []),
+                'guidance': guidance['guidance'],
+                'actuals': guidance['actuals'],
+                'highlights': guidance['highlights'],
+                'risks': guidance['risks'],
+                'tone': guidance['tone'],
+                'tone_reasoning': guidance['tone_reasoning'],
+                'prev_guidance_met': guidance['prev_guidance_met'],
             }, on_conflict='symbol,quarter').execute()
 
             processed += 1

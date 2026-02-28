@@ -25,7 +25,7 @@ export default function PricingPage() {
   const price = billing === 'annual' ? ANNUAL_PRICE : MONTHLY_PRICE
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-10 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
+    <div className="max-w-4xl mx-auto px-4 py-10 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
       {/* Hero */}
       <div className="text-center mb-8">
         <h1 className="text-2xl font-bold mb-2">Free to use. Pro when you're ready.</h1>
