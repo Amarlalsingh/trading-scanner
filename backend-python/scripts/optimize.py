@@ -227,20 +227,20 @@ def _detect_surfer_signals(df: pd.DataFrame, symbol: str, day: date,
 
         # Quality filters
         if params.get('require_stage2') or params.get('require_rs_positive'):
-            closes = sub['close'].values.astype(float)
-            if len(closes) >= 200:
-                sma50  = closes[-50:].mean()
-                sma150 = closes[-150:].mean()
-                sma200 = closes[-200:].mean()
-                sma200_20ago = closes[-220:-20].mean() if len(closes) >= 220 else sma200
+            all_closes = df['close'].values.astype(float)
+            if len(all_closes) >= 200:
+                sma50  = all_closes[-50:].mean()
+                sma150 = all_closes[-150:].mean()
+                sma200 = all_closes[-200:].mean()
+                sma200_20ago = all_closes[-220:-20].mean() if len(all_closes) >= 220 else sma200
                 stage2 = (
-                    closes[-1] > sma150 and closes[-1] > sma200 and
-                    sma200 > sma200_20ago and  # 200 SMA rising
+                    all_closes[-1] > sma150 and all_closes[-1] > sma200 and
+                    sma200 > sma200_20ago and
                     sma50 > sma150 and sma50 > sma200
                 )
                 if params.get('require_stage2') and not stage2:
                     continue
-                if params.get('require_rs_positive') and closes[-1] < sma50:
+                if params.get('require_rs_positive') and all_closes[-1] < sma50:
                     continue
 
         signals.append(Signal(
