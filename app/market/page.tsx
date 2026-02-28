@@ -78,7 +78,21 @@ export default function Market() {
   const [loading, setLoading] = useState(true)
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
   const [stockPopup, setStockPopup] = useState<StockListPopup>(null)
+  const [leftWidth, setLeftWidth] = useState(440)
+  const dragging = useRef(false)
   const { prefs } = usePrefs()
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!dragging.current) return
+      const newW = Math.max(280, Math.min(700, e.clientX))
+      setLeftWidth(newW)
+    }
+    const onUp = () => { dragging.current = false; document.body.style.cursor = '' }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
+  }, [])
 
   useEffect(() => {
     supabase.from('watchlist').select('symbol').then(({ data }) => {
@@ -481,7 +495,8 @@ export default function Market() {
       )}
       {/* Desktop */}
       <div className="hidden md:flex h-full">
-        <div className="w-[400px] flex-shrink-0 border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide space-y-4">
+        <div className="flex-shrink-0 border-r border-[var(--border)] p-4 overflow-y-auto scrollbar-hide space-y-4"
+          style={{ width: leftWidth }}>
           {regimePanel}
           {rotationPanel}
           <div className="flex items-center gap-2">
@@ -496,6 +511,16 @@ export default function Market() {
             </div>
           </div>
           {sectorPanel}
+        </div>
+        {/* Drag handle */}
+        <div
+          onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
+          className="w-1 flex-shrink-0 cursor-col-resize hover:bg-accent/40 active:bg-accent/60 transition-colors relative group"
+          style={{ background: 'var(--border)' }}>
+          {/* Visible grip dots */}
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+            {[0,1,2].map(i => <div key={i} className="w-1 h-1 rounded-full bg-accent/60" />)}
+          </div>
         </div>
         <div className="flex-1 min-w-0 p-4 overflow-y-auto scrollbar-hide">
           <div className="max-w-3xl mx-auto">
