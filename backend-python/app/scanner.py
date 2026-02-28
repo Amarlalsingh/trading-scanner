@@ -574,7 +574,10 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
         })
 
     # ML scoring — score the stock once, attach probability to each signal
-    # Signals below threshold are kept in signals[] but excluded from actionable_signals
+    # Model predicts P(price hits +8% before -3% in 30 days) — trained on bullish patterns
+    # BUY signals:  show if ml_prob >= 0.65 (model confident stock goes up)
+    # SELL signals: show if ml_prob <= 0.35 (model says stock unlikely to go up = bearish)
+    # 0.35 < ml_prob < 0.65: uncertain, suppress both
     ml_prob = None
     try:
         from .ml_scorer import score_signal, THRESHOLD as ML_THRESHOLD
@@ -585,11 +588,11 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
     actionable = [s for s in signals if s.get('drawing', {}).get('status') in
                   ('BREAKOUT', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN')]
 
-    # Attach ML score to each signal
     if ml_prob is not None:
         for s in signals:
             s['ml_score'] = round(ml_prob, 3)
-        # Filter actionable signals by ML threshold (if model available)
-        actionable = [s for s in actionable if ml_prob >= ML_THRESHOLD]
+        actionable = [s for s in actionable if
+                      (s['signal_type'] == 'BUY'  and ml_prob >= ML_THRESHOLD) or
+                      (s['signal_type'] == 'SELL' and ml_prob <= 0.35)]
 
     return {'symbol': symbol, 'signals': signals, 'sr': sr, 'actionable_signals': actionable}
