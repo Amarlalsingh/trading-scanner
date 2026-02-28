@@ -473,22 +473,32 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
     all_days = train_days + test_days
     train_set = set(train_days)
     signals_by_combo: dict[int, list] = {i: [] for i in range(len(combos))}
+    seen_by_combo: dict[int, dict] = {i: {} for i in range(len(combos))}
 
-    # Parallel detection — one worker per stock
-    from concurrent.futures import ProcessPoolExecutor, as_completed
-    import multiprocessing
-    workers = min(multiprocessing.cpu_count(), 4)
-    stock_items = list(all_data.items())
-    logger.info("  Surfer detection: %d stocks, %d workers", len(stock_items), workers)
-
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(_detect_stock_surfer, (sym, df, all_days, combos, ema_cache))
-                   for sym, df in stock_items]
-        for i, future in enumerate(as_completed(futures)):
-            if i % 500 == 0:
-                logger.info("  Surfer detection: %d/%d done", i, len(stock_items))
-            for ci, sigs in future.result().items():
-                signals_by_combo[ci].extend(sigs)
+    # Sequential detection — parallelism was slower due to DataFrame pickle overhead
+    total = len(all_data)
+    for stock_idx, (sym, df) in enumerate(all_data.items()):
+        if stock_idx % 200 == 0:
+            logger.info("  Surfer detection: %d/%d stocks", stock_idx, total)
+        for day in all_days:
+            last_idx = df['_d'].searchsorted(day, side='right')
+            if last_idx < 60:
+                continue
+            sub = df.iloc[:last_idx]
+            for ci, combo in enumerate(combos):
+                params = {
+                    'ema_periods': combo[0], 'min_above_pct': combo[1],
+                    'min_bounces': combo[2], 'sl_pct': combo[3],
+                    'entry_proximity': combo[4], 'hold_days': combo[5],
+                    'require_stage2': combo[6], 'require_rs_positive': combo[7],
+                }
+                for sig in _detect_surfer_signals(sub, sym, day, params, ema_cache):
+                    key = (sym, sig.pattern)
+                    prev = seen_by_combo[ci].get(key)
+                    if prev and (day - prev).days <= 10:
+                        continue
+                    seen_by_combo[ci][key] = day
+                    signals_by_combo[ci].append(sig)
 
     for ci, combo in enumerate(combos):
         params = {
