@@ -962,7 +962,7 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
             </span>
           )}
         </div>
-        {/* Pattern name — more prominent than status label */}
+        {/* Pattern name — small muted text below symbol */}
         {stock.insight_code && (
           <div className="text-label text-[var(--text-muted)] truncate">
             {stock.insight_code.replace(' (W)', ' W')}
