@@ -1,5 +1,20 @@
 'use client'
-
+/**
+ * StockChart — interactive candlestick chart with overlays.
+ *
+ * Sub-modules (pure utilities, no React):
+ *   - chart/maUtils.ts    : MA computation (SMA/EMA), config persistence
+ *   - chart/candleData.ts : Candle fetching from R2/Supabase, aggregation
+ *
+ * This file handles:
+ *   - Chart lifecycle (create/destroy on symbol/horizon change)
+ *   - MA overlay rendering
+ *   - Pattern line drawing
+ *   - S/R level overlay
+ *   - Measure tool (click-to-measure price range)
+ *   - H-Line drawing tool
+ *   - Toolbar UI (interval, horizon, MA toggles, draw tools)
+ */
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { createChart, IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts'
 import { supabase } from '../lib/supabase'
