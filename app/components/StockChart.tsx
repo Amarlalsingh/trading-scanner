@@ -252,8 +252,9 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const surferEmaSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const userLineSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
   const [drawMode, setDrawMode] = useState<'none' | 'hline' | 'measure'>('none')
-  const [measurePoints, setMeasurePoints] = useState<{ price: number; time: string; idx: number }[]>([])
+  const [measurePoints, setMeasurePoints] = useState<{ price: number; time: string }[]>([])
   const [measureResult, setMeasureResult] = useState<string | null>(null)
+  const measureSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
   // Load/save user horizontal lines from localStorage
   const getUserLines = (sym: string): number[] => {
@@ -323,11 +324,41 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         setDrawMode('none')
       } else if (drawMode === 'measure') {
         setMeasurePoints(prev => {
-          if (prev.length === 0) return [{ price: roundedPrice, time: param.time as string, idx: 0 }]
+          const chart = chartRef.current
+          const candles = candlesRef.current
+          const newPoint = { price: roundedPrice, time: param.time as string }
+
+          if (prev.length === 0) {
+            // First click — draw a dashed line at this price
+            if (chart) {
+              measureSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+              measureSeriesRef.current = []
+              const s = chart.addLineSeries({ color: '#60a5fa', lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: true, title: `₹${roundedPrice}` })
+              s.setData(candles.map((c: any) => ({ time: c.ts, value: roundedPrice })))
+              measureSeriesRef.current.push(s)
+            }
+            return [newPoint]
+          }
+
+          // Second click — compute result and draw second line
           const a = prev[0].price, b = roundedPrice
+          const t1 = prev[0].time, t2 = param.time as string
           const diff = b - a
           const pct = ((b - a) / a * 100).toFixed(1)
-          setMeasureResult(`₹${a} → ₹${b} | ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} (${pct}%)`)
+
+          // Count bars between the two times
+          const idx1 = candles.findIndex((c: any) => c.ts >= t1)
+          const idx2 = candles.findIndex((c: any) => c.ts >= t2)
+          const bars = Math.abs(idx2 - idx1)
+
+          if (chart) {
+            // Draw second line
+            const s2 = chart.addLineSeries({ color: '#60a5fa', lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: true, title: `₹${roundedPrice}` })
+            s2.setData(candles.map((c: any) => ({ time: c.ts, value: roundedPrice })))
+            measureSeriesRef.current.push(s2)
+          }
+
+          setMeasureResult(`${diff >= 0 ? '+' : ''}${diff.toFixed(2)} (${diff >= 0 ? '+' : ''}${pct}%) · ${bars} bars`)
           setDrawMode('none')
           return []
         })
@@ -722,7 +753,14 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'hline' ? 'text-amber-400 bg-amber-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
             H-Line
           </button>
-          <button onClick={() => { setDrawMode(d => d === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setMeasureResult(null) }}
+          <button onClick={() => { 
+            setDrawMode(d => d === 'measure' ? 'none' : 'measure')
+            setMeasurePoints([])
+            setMeasureResult(null)
+            const chart = chartRef.current
+            if (chart) measureSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+            measureSeriesRef.current = []
+          }}
             title="Measure price range"
             className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
             Measure
@@ -748,8 +786,11 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
           </div>
         )}
         {drawMode === 'measure' && !measureResult && (
-          <div className="absolute top-2 right-3 z-[5] text-[10px] text-gray-500 bg-[#0b1120]/80 px-2 py-1 rounded pointer-events-none animate-pulse">
-            Click two points to measure
+          <div className="absolute top-2 right-3 z-[5] text-[10px] bg-[#0b1120]/80 border border-blue-500/20 px-2 py-1 rounded pointer-events-none">
+            {measurePoints.length === 0
+              ? <span className="text-gray-400">Click first point to measure</span>
+              : <span className="text-blue-400">₹{measurePoints[0].price} → click second point</span>
+            }
           </div>
         )}
         <div ref={containerRef} className="w-full h-full" />
