@@ -9,7 +9,18 @@ import FadeIn from '../components/FadeIn'
 interface ResultEntry { symbol: string; company: string; meeting_date: string }
 interface Reaction { date: string; change_pct: number; vol_ratio: number; week_after?: number }
 interface ResultHistory { reactions: Reaction[]; avg_move: number; bias: string; up_ratio: string; quarterly: any }
-interface ConcallQuarter { quarter: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; tone: string; tone_reasoning?: string; prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[] }
+interface ConcallQuarter {
+  quarter: string
+  tone: string
+  tone_reasoning?: string
+  key_quote?: string
+  guidance: { metric: string; target: string; timeframe: string }[]
+  actuals: { metric: string; value: string; yoy_change: string }[]
+  highlights: string[]
+  risks: string[]
+  analyst_concerns?: string[]
+  prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[]
+}
 interface PriceData { symbol: string; close: number; prev_close: number }
 interface SignalData { symbol: string; signal_type: string; pattern: string; confidence: number; drawing?: any; confirmations?: any }
 
@@ -201,9 +212,17 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
         }`}>{upCount}/{totalCount} up</span>
         {tone && (
           <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
-            tone === 'confident' ? 'bg-bull/10 text-bull' : tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : 'bg-bear/10 text-bear'
+            tone === 'confident' ? 'bg-bull/10 text-bull' : tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
           }`}>{tone}</span>
         )}
+        {/* Credibility badge in collapsed view */}
+        {cc?.prev_guidance_met && cc.prev_guidance_met.length > 0 && (() => {
+          const beats = cc.prev_guidance_met.filter((g: any) => g.verdict === 'beat').length
+          const total = cc.prev_guidance_met.length
+          return <span className={`text-label px-1.5 py-0.5 rounded hidden sm:inline ${beats / total >= 0.6 ? 'text-bull' : beats / total <= 0.3 ? 'text-bear' : 'text-yellow-400'}`}>
+            {beats === total ? '✓' : beats === 0 ? '✗' : '~'} {beats}/{total} guidance
+          </span>
+        })()}
         {/* Mini reaction badges */}
         <div className="hidden sm:flex gap-0.5 ml-1">
           {hist.reactions.slice(0, 4).map((r, j) => (
@@ -245,22 +264,40 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
           {/* Concall details */}
           {cc && (
             <div className="border-t border-[var(--border)] pt-3 space-y-3">
-              {/* Header */}
-              <div className="flex items-center gap-2">
+              {/* Header with credibility score */}
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-label font-semibold">Last Concall</span>
                 <span className="text-label text-[var(--text-muted)]">{cc.quarter}</span>
                 {cc.tone && <span className={`text-label px-1.5 py-0.5 rounded font-medium ml-auto ${
-                  cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : 'bg-bear/10 text-bear'
-                }`}>{cc.tone}</span>}
+                  cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : cc.tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+                }`}>{cc.tone}</span>
+                {/* Credibility score from prev_guidance_met */}
+                {cc.prev_guidance_met && cc.prev_guidance_met.length > 0 && (() => {
+                  const beats = cc.prev_guidance_met.filter(g => g.verdict === 'beat').length
+                  const total = cc.prev_guidance_met.length
+                  return (
+                    <span className={`text-label px-1.5 py-0.5 rounded font-medium ${beats / total >= 0.6 ? 'bg-bull/10 text-bull' : beats / total <= 0.3 ? 'bg-bear/10 text-bear' : 'bg-yellow-400/10 text-yellow-400'}`}>
+                      {beats === total ? '✓' : beats === 0 ? '✗' : '~'} Beat {beats}/{total} guidance
+                    </span>
+                  )
+                })()}
               </div>
-              {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)] italic leading-relaxed">{cc.tone_reasoning}</p>}
 
-              {/* Actuals — clean table, handle inconsistent formats */}
+              {/* Key quote — most important verbatim sentence */}
+              {cc.key_quote && (
+                <div className="border-l-2 border-accent/40 pl-3">
+                  <p className="text-label text-[var(--text-muted)] italic">"{cc.key_quote}"</p>
+                </div>
+              )}
+
+              {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)]">{cc.tone_reasoning}</p>}
+
+              {/* Actuals */}
               {cc.actuals?.length > 0 && (
                 <div>
                   <div className="text-label text-[var(--text-muted)] mb-1.5">Latest Numbers</div>
                   <div className="space-y-1">
-                    {cc.actuals.slice(0, 6).map((a: any, k: number) => (
+                    {cc.actuals.slice(0, 5).map((a: any, k: number) => (
                       <div key={k} className="flex items-baseline justify-between gap-3 text-label">
                         <span className="text-[var(--text-muted)] flex-1 min-w-0 truncate">{a.metric}</span>
                         <span className="font-mono flex-shrink-0">{a.value}</span>
@@ -276,7 +313,27 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
                 </div>
               )}
 
-              {/* Guidance */}
+              {/* Guidance vs Actual track record */}
+              {cc.prev_guidance_met && cc.prev_guidance_met.length > 0 && (
+                <div>
+                  <div className="text-label text-[var(--text-muted)] mb-1.5">Guidance Track Record</div>
+                  <div className="space-y-1">
+                    {cc.prev_guidance_met.map((g: any, k: number) => (
+                      <div key={k} className="flex items-center gap-2 text-label">
+                        <span className={`flex-shrink-0 ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-yellow-400'}`}>
+                          {g.verdict === 'beat' ? '✓' : g.verdict === 'missed' ? '✗' : '~'}
+                        </span>
+                        <span className="text-[var(--text-muted)] flex-1 truncate">{g.metric}</span>
+                        <span className="font-mono text-[var(--text-muted)]">guided {g.guided}</span>
+                        <span className="text-[var(--text-muted)]">→</span>
+                        <span className={`font-mono ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : ''}`}>{g.actual}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Forward guidance */}
               {cc.guidance?.length > 0 && (
                 <div>
                   <div className="text-label text-[var(--text-muted)] mb-1.5">Forward Guidance</div>
@@ -292,8 +349,18 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
                 </div>
               )}
 
-              {/* Highlights + Risks side by side */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Analyst concerns + Highlights + Risks */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {cc.analyst_concerns && cc.analyst_concerns.length > 0 && (
+                  <div>
+                    <div className="text-label text-[var(--text-muted)] mb-1">Analyst Concerns</div>
+                    {cc.analyst_concerns.map((c: string, k: number) => (
+                      <div key={k} className="text-label text-yellow-400/80 py-0.5 flex gap-1.5">
+                        <span className="flex-shrink-0">?</span>{c}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {cc.highlights?.length > 0 && (
                   <div>
                     <div className="text-label text-[var(--text-muted)] mb-1">Highlights</div>

@@ -46,6 +46,8 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
   ],
   "highlights": ["one line each, max 5"],
   "risks": ["one line each, max 3"],
+  "analyst_concerns": ["one line each, max 3 — topics analysts repeatedly questioned"],
+  "key_quote": "single most important verbatim sentence from management",
   "tone": "confident",
   "tone_reasoning": "one sentence"
 }
@@ -55,9 +57,12 @@ STRICT RULES:
 - actuals: ONLY 5 most important metrics: Revenue, PAT/Profit, EBITDA/Operating Profit, Margin %, one key business KPI.
 - actuals.yoy_change: format as "+12%" or "-3%" or "stable". Empty string if unknown.
 - prev_guidance_met: only if management explicitly discusses meeting/missing their own previous guidance. verdict must be "beat", "met", or "missed".
+- analyst_concerns: topics that multiple analysts asked about (e.g. "margin pressure", "debt levels", "competition"). Empty array if no clear pattern.
+- key_quote: the single most actionable/important verbatim sentence from management. Must be a direct quote.
 - tone: "confident" | "cautious" | "defensive" | "neutral". Most should be "neutral".
 - highlights: array of strings (not objects).
 - risks: array of strings (not objects).
+- Return ONLY the JSON object. No explanation, no markdown.'''
 - Return ONLY the JSON object. No explanation, no markdown.'''
 
 
@@ -180,11 +185,13 @@ def _normalize_concall(data: dict) -> dict:
         'quarter': str(data.get('quarter') or ''),
         'tone': str(data.get('tone') or 'neutral').lower(),
         'tone_reasoning': str(data.get('tone_reasoning') or ''),
+        'key_quote': str(data.get('key_quote') or ''),
         'guidance': clean_list(data.get('guidance', []), ['metric', 'target', 'timeframe']),
         'actuals': clean_list(data.get('actuals', []), ['metric', 'value', 'yoy_change']),
         'prev_guidance_met': clean_list(data.get('prev_guidance_met', []), ['metric', 'guided', 'actual', 'verdict']),
         'highlights': [str(h) for h in (data.get('key_highlights') or data.get('highlights') or []) if h][:5],
         'risks': [str(r) for r in (data.get('risks') or []) if r][:3],
+        'analyst_concerns': [str(c) for c in (data.get('analyst_concerns') or []) if c][:3],
     }
 
 
@@ -254,6 +261,8 @@ def main():
                 'tone': guidance['tone'],
                 'tone_reasoning': guidance['tone_reasoning'],
                 'prev_guidance_met': guidance['prev_guidance_met'],
+                'key_quote': guidance['key_quote'],
+                'analyst_concerns': guidance['analyst_concerns'],
             }, on_conflict='symbol,quarter').execute()
 
             processed += 1
