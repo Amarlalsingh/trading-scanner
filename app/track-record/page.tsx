@@ -42,6 +42,7 @@ export default function TrackRecordPage() {
   const [filter, setFilter] = useState<'all' | 'TARGET_HIT' | 'STOPPED_OUT' | 'OPEN'>('all')
   const [patternFilter, setPatternFilter] = useState<string>('all')
   const [visibleCount, setVisibleCount] = useState(50)
+  const [sortBy, setSortBy] = useState<'outcome_date' | 'detected_on' | 'return'>('outcome_date')
 
   useEffect(() => {
     fetchCDN<TrackRecord>('api/track_record.json')
@@ -86,7 +87,23 @@ export default function TrackRecordPage() {
       if (symbolSearch && !sig.symbol.toLowerCase().includes(symbolSearch.toLowerCase())) return false
       return true
     })
-    .sort((a, b) => b.detected_on.localeCompare(a.detected_on))
+    .sort((a, b) => {
+      if (sortBy === 'return') {
+        // Closed signals by return desc, open at bottom
+        if (a.actual_return_pct == null && b.actual_return_pct == null) return 0
+        if (a.actual_return_pct == null) return 1
+        if (b.actual_return_pct == null) return -1
+        return b.actual_return_pct - a.actual_return_pct
+      }
+      if (sortBy === 'outcome_date') {
+        // Closed signals by outcome date desc, open at bottom
+        if (!a.outcome_date && !b.outcome_date) return b.detected_on.localeCompare(a.detected_on)
+        if (!a.outcome_date) return 1
+        if (!b.outcome_date) return -1
+        return b.outcome_date.localeCompare(a.outcome_date)
+      }
+      return b.detected_on.localeCompare(a.detected_on)
+    })
 
   const visible = filtered.slice(0, visibleCount)
 
@@ -169,7 +186,15 @@ export default function TrackRecordPage() {
       </div>
 
       {/* Signal list */}
-      <div className="text-label text-[var(--text-muted)] mb-2">{filtered.length} signals</div>
+      <div className="flex items-center gap-2 mb-2">
+        <span className="text-label text-[var(--text-muted)] flex-1">{filtered.length} signals</span>
+        <select value={sortBy} onChange={e => { setSortBy(e.target.value as typeof sortBy); setVisibleCount(50) }}
+          className="px-2 py-1 rounded-lg text-label border border-[var(--border)] bg-[var(--surface)] focus:outline-none focus:border-accent">
+          <option value="outcome_date">Sort: Recent outcome</option>
+          <option value="detected_on">Sort: Detected date</option>
+          <option value="return">Sort: Best return</option>
+        </select>
+      </div>
       <div className="space-y-1.5">
         {visible.map((sig, i) => {
           const badge = OUTCOME_BADGE[sig.outcome] || OUTCOME_BADGE['OPEN']
