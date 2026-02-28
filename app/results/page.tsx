@@ -203,11 +203,8 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
   const pgm = cc?.prev_guidance_met || []
   const credBeats = pgm.filter((g: any) => g.verdict === 'beat').length
   const credTotal = pgm.length
-  let credColor = 'text-yellow-400'
-  if (credTotal > 0) {
-    if (credBeats / credTotal >= 0.6) credColor = 'text-bull'
-    else if (credBeats / credTotal <= 0.3) credColor = 'text-bear'
-  }
+  const credColor = credTotal === 0 ? 'text-yellow-400' : credBeats / credTotal >= 0.6 ? 'text-bull' : credBeats / credTotal <= 0.3 ? 'text-bear' : 'text-yellow-400'
+  const credIcon = credTotal === 0 ? '' : credBeats === credTotal ? 'beat all' : credBeats === 0 ? 'missed all' : ('beat ' + credBeats + '/' + credTotal)
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
       {/* Header — always visible */}
@@ -226,7 +223,7 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
         {/* Credibility badge in collapsed view */}
         {credTotal > 0 && (
           <span className={`text-label px-1.5 py-0.5 rounded hidden sm:inline ${credColor}`}>
-            {credBeats === credTotal ? '✓' : credBeats === 0 ? '✗' : '~'} {credBeats}/{credTotal} guidance
+            {credIcon} guidance
           </span>
         )}
         {/* Mini reaction badges */}
@@ -279,7 +276,7 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
                 }`}>{cc.tone}</span>
                 {credTotal > 0 && (
                   <span className={`text-label px-1.5 py-0.5 rounded font-medium ${credColor}`}>
-                    {credBeats === credTotal ? '✓' : credBeats === 0 ? '✗' : '~'} Beat {credBeats}/{credTotal} guidance
+                    {credIcon} guidance
                   </span>
                 )}
               </div>
