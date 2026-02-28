@@ -507,7 +507,8 @@ export default function Market() {
       <div className="md:hidden h-full overflow-y-auto scrollbar-hide p-4 space-y-4">
         {regimePanel}
         {rotationPanel}
-        <div className="flex justify-center">
+        <div className="flex items-center gap-2">
+          <span className="text-label text-[var(--text-muted)]">RS Period</span>
           <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
             {['1w','1m','3m','6m','1y'].map(p => (
               <button key={p} onClick={() => setRsPeriod(p)}

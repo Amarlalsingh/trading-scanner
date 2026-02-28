@@ -78,12 +78,14 @@ export default function TrackRecordPage() {
 
   const normalizePattern = (p: string) => p.endsWith(' (W)') ? p.slice(0, -4) : p
 
-  const filtered = data.signals.filter(sig => {
-    if (filter !== 'all' && sig.outcome !== filter) return false
-    if (patternFilter !== 'all' && normalizePattern(sig.pattern) !== patternFilter) return false
-    if (symbolSearch && !sig.symbol.toLowerCase().includes(symbolSearch.toLowerCase())) return false
-    return true
-  })
+  const filtered = data.signals
+    .filter(sig => {
+      if (filter !== 'all' && sig.outcome !== filter) return false
+      if (patternFilter !== 'all' && normalizePattern(sig.pattern) !== patternFilter) return false
+      if (symbolSearch && !sig.symbol.toLowerCase().includes(symbolSearch.toLowerCase())) return false
+      return true
+    })
+    .sort((a, b) => b.detected_on.localeCompare(a.detected_on))
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
