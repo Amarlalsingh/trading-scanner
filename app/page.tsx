@@ -434,10 +434,13 @@ export default function Landing() {
             {/* Brand */}
             <div className="col-span-2 md:col-span-1">
               <a href="/" className="flex items-center gap-2 mb-3">
-                <svg width="20" height="20" viewBox="0 0 22 22" fill="none">
-                  <rect width="22" height="22" rx="6" fill="currentColor" className="text-accent"/>
-                  <polyline points="4,15 8,9 12,12 18,5" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
-                  <circle cx="18" cy="5" r="2" fill="#22c55e"/>
+                <svg width="20" height="20" viewBox="0 0 120 120" fill="none">
+                  <rect width="120" height="120" rx="26" fill="#0f172a"/>
+                  <line x1="20" y1="75" x2="100" y2="75" stroke="#334155" strokeWidth="2.5"/>
+                  <rect x="48" y="42" width="24" height="33" rx="3" fill="#22c55e"/>
+                  <line x1="60" y1="42" x2="60" y2="20" stroke="#22c55e" strokeWidth="3" strokeLinecap="round"/>
+                  <polyline points="52,28 60,20 68,28" stroke="#22c55e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                  <line x1="60" y1="75" x2="60" y2="88" stroke="#22c55e" strokeWidth="3" strokeLinecap="round"/>
                 </svg>
                 <span className="text-sm font-bold">ScanBreakout</span>
               </a>

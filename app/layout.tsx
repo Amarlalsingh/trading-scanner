@@ -57,10 +57,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthProvider>
             <nav className="h-[48px] border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-xl sticky top-0 z-50 flex items-center px-4 sm:px-6">
               <a href="/" className="flex items-center gap-2 mr-3 sm:mr-6">
-                <svg width="22" height="22" viewBox="0 0 22 22" fill="none" className="flex-shrink-0">
-                  <rect width="22" height="22" rx="6" fill="currentColor" className="text-accent"/>
-                  <polyline points="4,15 8,9 12,12 18,5" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
-                  <circle cx="18" cy="5" r="2" fill="#22c55e"/>
+                <svg width="22" height="22" viewBox="0 0 120 120" fill="none" className="flex-shrink-0">
+                  <rect width="120" height="120" rx="26" fill="#0f172a"/>
+                  <line x1="20" y1="75" x2="100" y2="75" stroke="#334155" strokeWidth="2.5"/>
+                  <rect x="48" y="42" width="24" height="33" rx="3" fill="#22c55e"/>
+                  <line x1="60" y1="42" x2="60" y2="20" stroke="#22c55e" strokeWidth="3" strokeLinecap="round"/>
+                  <polyline points="52,28 60,20 68,28" stroke="#22c55e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                  <line x1="60" y1="75" x2="60" y2="88" stroke="#22c55e" strokeWidth="3" strokeLinecap="round"/>
+                  <line x1="20" y1="55" x2="38" y2="55" stroke="#334155" strokeWidth="2" strokeLinecap="round"/>
+                  <line x1="20" y1="65" x2="38" y2="65" stroke="#334155" strokeWidth="2" strokeLinecap="round"/>
+                  <line x1="82" y1="55" x2="100" y2="55" stroke="#334155" strokeWidth="2" strokeLinecap="round"/>
+                  <line x1="82" y1="65" x2="100" y2="65" stroke="#334155" strokeWidth="2" strokeLinecap="round"/>
                 </svg>
                 <span className="text-sm font-bold tracking-tight">ScanBreakout</span>
               </a>
