@@ -363,6 +363,42 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
         quality = pat.get('extra', {}).get('quality', 0.5)
         rr = pat.get('risk_reward', 0)
         status = pat.get('extra', {}).get('status', '')
+        is_buy = pat['signal_type'] == 'BUY'
+
+        # ── Hard quality filters (Minervini / IBD criteria) ──────────────────
+        # Only applied to actionable BUY signals (BREAKOUT, ENTRY)
+        # SELL/EXIT signals are not filtered — they're risk management
+        if is_buy and status in ('BREAKOUT', '52W_BREAKOUT', 'ENTRY'):
+
+            # 1. Stage 2 filter: stock must be above rising 200 SMA with 50 SMA > 200 SMA
+            #    Minervini: "Never buy a stock that is not in Stage 2"
+            rules = conf.get('trend_template_rules', {})
+            stage2 = (
+                rules.get('1_above_150_200') and   # price above 150 + 200 SMA
+                rules.get('3_200_trending_up') and  # 200 SMA rising
+                rules.get('4_50_above_150_200')     # 50 SMA > 150 + 200 SMA
+            )
+            if not stage2:
+                continue  # skip — not in Stage 2
+
+            # 2. Volume confirmation: breakout must have >1.5x average volume
+            #    Only enforce on breakout signals, not EMA retests (surfer ENTRY)
+            if status in ('BREAKOUT', '52W_BREAKOUT'):
+                vol_ratio = conf.get('volume_ratio', 0)
+                if vol_ratio < 1.5:
+                    continue  # skip — no volume confirmation
+
+            # 3. Relative strength filter: stock must be outperforming Nifty
+            #    RS > 0 means stock gained more (or lost less) than Nifty
+            rs = conf.get('rs') if conf.get('rs') is not None else conf.get('trend_template_rules', {}).get('rs')
+            # RS is stored in confirmations as part of trend template
+            # Fall back to checking sma50 vs price as proxy if RS not available
+            sma50 = conf.get('sma50')
+            price = float(df['close'].iloc[-1]) if len(df) else 0
+            above_50 = price > sma50 if sma50 else True  # if no data, don't filter
+            if not above_50:
+                continue  # skip — below 50 SMA, not showing relative strength
+        # ─────────────────────────────────────────────────────────────────────
 
         confidence = compute_confidence(quality, rr, conf, status=status, has_confluence=has_confluence)
 

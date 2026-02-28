@@ -53,17 +53,22 @@ SURFER_GRID = {
     'min_above_pct':     [70, 80],
     'min_bounces':       [2, 3, 4],
     'sl_pct':            [0.015, 0.02, 0.03],
-    'entry_proximity':   [0.015],          # fixed — marginal effect
+    'entry_proximity':   [0.015],
     'hold_days':         [30, 40],
+    # Quality filters — tested as on/off combinations
+    'require_stage2':    [False, True],   # 50 SMA > 200 SMA + 200 SMA rising
+    'require_rs_positive': [False, True], # stock above 50 SMA (RS proxy)
 }
 
 BREAKOUT_GRID = {
     'lookback_days':     [130, 260],
-    'min_volume_ratio':  [1.0, 1.5],
-    'max_dist_from_high':[0.01],           # fixed
+    'min_volume_ratio':  [1.0, 1.5, 2.0],  # added 2.0 — IBD requires heavy volume
+    'max_dist_from_high':[0.01],
     'sl_pct':            [0.05, 0.07, 0.10],
     'rr_target':         [1.5, 2.0, 2.5],
     'hold_days':         [30, 45],
+    # Quality filters
+    'require_stage2':    [False, True],
 }
 
 
@@ -220,6 +225,24 @@ def _detect_surfer_signals(df: pd.DataFrame, symbol: str, day: date,
         sl_price = round(ema_today * (1 - params['sl_pct']), 2)
         risk = (entry_price - sl_price) / entry_price
 
+        # Quality filters
+        if params.get('require_stage2') or params.get('require_rs_positive'):
+            closes = sub['close'].values.astype(float)
+            if len(closes) >= 200:
+                sma50  = closes[-50:].mean()
+                sma150 = closes[-150:].mean()
+                sma200 = closes[-200:].mean()
+                sma200_20ago = closes[-220:-20].mean() if len(closes) >= 220 else sma200
+                stage2 = (
+                    closes[-1] > sma150 and closes[-1] > sma200 and
+                    sma200 > sma200_20ago and  # 200 SMA rising
+                    sma50 > sma150 and sma50 > sma200
+                )
+                if params.get('require_stage2') and not stage2:
+                    continue
+                if params.get('require_rs_positive') and closes[-1] < sma50:
+                    continue
+
         signals.append(Signal(
             symbol=symbol, pattern=f"Surfer {period} EMA",
             signal_type='BUY', detected_on=day,
@@ -260,6 +283,20 @@ def _detect_breakout_signals(df: pd.DataFrame, symbol: str, day: date,
     sl = round(entry * (1 - params['sl_pct']), 2)
     risk = (entry - sl) / entry
     target = round(entry * (1 + risk * params['rr_target']), 2)
+
+    # Stage 2 filter for breakouts
+    if params.get('require_stage2') and len(closes) >= 200:
+        sma50  = closes[-50:].mean()
+        sma150 = closes[-150:].mean()
+        sma200 = closes[-200:].mean()
+        sma200_20ago = closes[-220:-20].mean() if len(closes) >= 220 else sma200
+        stage2 = (
+            current > sma150 and current > sma200 and
+            sma200 > sma200_20ago and
+            sma50 > sma150 and sma50 > sma200
+        )
+        if not stage2:
+            return []
 
     return [Signal(
         symbol=symbol, pattern='52W Breakout',
@@ -394,6 +431,7 @@ def optimize(start: date, end: date, pattern_type: str = 'all', test_mode: bool 
 
     if best_params and not test_mode:
         _export_track_record(best_params, all_data, trading_days, day_prices, ema_cache)
+        _save_signals_locally(best_params, all_data, trading_days, day_prices, ema_cache)
 
 
 def _detect_stock_surfer(args):
@@ -411,6 +449,7 @@ def _detect_stock_surfer(args):
                 'ema_periods': combo[0], 'min_above_pct': combo[1],
                 'min_bounces': combo[2], 'sl_pct': combo[3],
                 'entry_proximity': combo[4], 'hold_days': combo[5],
+                'require_stage2': combo[6], 'require_rs_positive': combo[7],
             }
             for sig in _detect_surfer_signals(sub, sym, day, params, ema_cache):
                 key = (sym, sig.pattern)
@@ -427,6 +466,7 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
     combos = list(itertools.product(
         grid['ema_periods'], grid['min_above_pct'], grid['min_bounces'],
         grid['sl_pct'], grid['entry_proximity'], grid['hold_days'],
+        grid['require_stage2'], grid['require_rs_positive'],
     ))
     logger.info("Surfer: testing %d parameter combinations", len(combos))
 
@@ -455,8 +495,9 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
             'ema_periods': combo[0], 'min_above_pct': combo[1],
             'min_bounces': combo[2], 'sl_pct': combo[3],
             'entry_proximity': combo[4], 'hold_days': combo[5],
+            'require_stage2': combo[6], 'require_rs_positive': combo[7],
         }
-        param_key = f"surfer|ema={'_'.join(map(str,params['ema_periods']))}|above={params['min_above_pct']}|bounces={params['min_bounces']}|sl={params['sl_pct']}|hold={params['hold_days']}"
+        param_key = f"surfer|ema={'_'.join(map(str,params['ema_periods']))}|above={params['min_above_pct']}|bounces={params['min_bounces']}|sl={params['sl_pct']}|hold={params['hold_days']}|s2={params['require_stage2']}|rs={params['require_rs_positive']}"
 
         train_results, test_results = [], []
         for sig in signals_by_combo[ci]:
@@ -482,6 +523,7 @@ def _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_p
     combos = list(itertools.product(
         grid['lookback_days'], grid['min_volume_ratio'], grid['max_dist_from_high'],
         grid['sl_pct'], grid['rr_target'], grid['hold_days'],
+        grid['require_stage2'],
     ))
     logger.info("Breakout: testing %d parameter combinations", len(combos))
 
@@ -506,6 +548,7 @@ def _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_p
                     'lookback_days': combo[0], 'min_volume_ratio': combo[1],
                     'max_dist_from_high': combo[2], 'sl_pct': combo[3],
                     'rr_target': combo[4], 'hold_days': combo[5],
+                    'require_stage2': combo[6],
                 }
                 for sig in _detect_breakout_signals(sub, sym, day, params):
                     key = (sym, sig.pattern)
@@ -520,8 +563,9 @@ def _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_p
             'lookback_days': combo[0], 'min_volume_ratio': combo[1],
             'max_dist_from_high': combo[2], 'sl_pct': combo[3],
             'rr_target': combo[4], 'hold_days': combo[5],
+            'require_stage2': combo[6],
         }
-        param_key = f"breakout|lb={params['lookback_days']}|vol={params['min_volume_ratio']}|sl={params['sl_pct']}|rr={params['rr_target']}|hold={params['hold_days']}"
+        param_key = f"breakout|lb={params['lookback_days']}|vol={params['min_volume_ratio']}|sl={params['sl_pct']}|rr={params['rr_target']}|hold={params['hold_days']}|s2={params['require_stage2']}"
 
         train_results, test_results = [], []
         for sig in signals_by_combo[ci]:
@@ -707,6 +751,60 @@ def _export_track_record(best_params: dict, all_data: dict, trading_days: list[d
 
     logger.info("Exporting %d signals to track record", len(all_signals))
     _store_and_export(all_signals)
+
+
+def _save_signals_locally(best_params, all_data, trading_days, day_prices, ema_cache):
+    """Save labeled signals to a local JSON file for ML feature extraction.
+    
+    Each record contains: symbol, pattern, detected_on, outcome, plus
+    a reference to pull the 60-day feature window from EOD2 CSVs.
+    """
+    import json
+    seen = {}
+    records = []
+
+    for day in trading_days:
+        for sym, df in all_data.items():
+            last_idx = df['_d'].searchsorted(day, side='right')
+            if last_idx < 60:
+                continue
+            sub = df.iloc[:last_idx]
+
+            new_sigs = []
+            if 'surfer' in best_params:
+                new_sigs += _detect_surfer_signals(sub, sym, day, best_params['surfer'], ema_cache)
+            if 'breakout' in best_params:
+                new_sigs += _detect_breakout_signals(sub, sym, day, best_params['breakout'])
+
+            for sig in new_sigs:
+                key = (sym, sig.pattern)
+                prev = seen.get(key)
+                if prev and (day - prev).days <= 10:
+                    continue
+                seen[key] = day
+
+                result = _evaluate(sig, day_prices, ema_cache, trading_days)
+                if not result or result.outcome == 'EXPIRED':
+                    continue  # skip expired — ambiguous label
+
+                records.append({
+                    'symbol': sig.symbol,
+                    'pattern': sig.pattern,
+                    'signal_type': sig.signal_type,
+                    'detected_on': sig.detected_on.isoformat(),
+                    'entry': sig.entry,
+                    'outcome': result.outcome,       # TARGET_HIT or STOPPED_OUT
+                    'return_pct': result.return_pct,
+                    'days_held': result.days_held,
+                    'label': 1 if result.outcome == 'TARGET_HIT' else 0,
+                })
+
+    out_path = os.path.join(ROOT, 'data', 'ml_signals.json')
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, 'w') as f:
+        json.dump(records, f)
+    logger.info("Saved %d labeled signals for ML training → %s", len(records), out_path)
+    print(f"\n📊 ML dataset: {len(records)} labeled signals saved to {out_path}")
 
 
 if __name__ == "__main__":
