@@ -1,5 +1,13 @@
 'use client'
-
+/**
+ * Market page — breadth, sector rotation, relative strength ranking.
+ *
+ * Sections (all share state — kept in one file intentionally):
+ *   - regimePanel   : Market regime + breadth stats + 52W highs/lows
+ *   - rotationPanel : Sector rotation chart (weekly RS bars)
+ *   - sectorPanel   : Sector performance list with sparklines
+ *   - stockList     : RS-ranked stock list with period selector
+ */
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { fetchCDN } from '../lib/cdn'

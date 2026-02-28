@@ -1,5 +1,11 @@
 'use client'
-
+/**
+ * Results page — upcoming earnings calendar + historical result reactions + concall analysis.
+ *
+ * Sections (share state — kept in one file intentionally):
+ *   - Left panel  : Upcoming results list / History list with symbol search
+ *   - Right panel : ResultDetail — reactions, QoQ tone, concall analysis, guidance track record
+ */
 import { useState, useEffect } from 'react'
 import { fetchCDN } from '../lib/cdn'
 import { supabase } from '../lib/supabase'

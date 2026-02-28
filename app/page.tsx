@@ -1,5 +1,14 @@
 'use client'
-
+/**
+ * Landing page — hero, signal preview, features, testimonials, FAQ, footer.
+ *
+ * Sections:
+ *   - Hero          : Headline, CTA, animated signal card preview
+ *   - Features      : Scanner, Market, Results feature highlights
+ *   - Testimonials  : Social proof cards
+ *   - FAQ           : Accordion with common questions
+ *   - Footer        : Nav links, legal disclaimer
+ */
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { fetchCDN } from './lib/cdn'
