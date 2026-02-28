@@ -191,6 +191,7 @@ function Dashboard() {
   }, [])
   const [patternFilter, setPatternFilter] = useState<string>('all')
   const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
+  const [panelOpen, setPanelOpen] = useState(true)
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
   const dragging = useRef(false)
