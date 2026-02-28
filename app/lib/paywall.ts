@@ -27,9 +27,16 @@ export const PRO_PRICE_INR = 299        // per month, billed annually
 export const PRO_PRICE_MONTHLY = 399   // per month, billed monthly
 export const RAZORPAY_KEY = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || ''
 
+// Emails that always get Pro access — founders, beta testers, friends
+const PRO_WHITELIST = new Set([
+  'amarlalsingh1503@gmail.com',
+  // add more: 'friend@gmail.com',
+])
+
 /** Check if a user has pro access */
 export function isPro(userEmail: string | null | undefined): boolean {
   if (!PAYWALL_ENABLED) return true  // launch mode: everyone is pro
+  if (userEmail && PRO_WHITELIST.has(userEmail.toLowerCase())) return true
   // TODO: check Supabase subscriptions table
   return false
 }
