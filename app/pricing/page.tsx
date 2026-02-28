@@ -124,10 +124,10 @@ export default function PricingPage() {
       <div className="space-y-2 mb-8">
         <div className="text-body font-semibold mb-3">Common questions</div>
         {[
-          { q: `Why ₹${ANNUAL_PRICE}/month?`, a: 'A single trade from our signals typically returns 5-15%. At this price, one good trade covers 6+ months of Pro.' },
-          { q: 'What\'s the difference between monthly and annual?', a: `Annual billing saves you ₹${ANNUAL_SAVINGS.toLocaleString()} per year. Same features, just billed upfront for 12 months.` },
-          { q: 'Can I cancel anytime?', a: 'Yes. Monthly plans cancel before next billing date. Annual plans are non-refundable after 14 days.' },
-          { q: 'What payment methods?', a: 'UPI, credit/debit cards, net banking — all via Razorpay.' },
+          { q: 'Why ₹299/month?', a: 'We priced Pro to be affordable for a serious swing trader. The scanner, market dashboard, and earnings intelligence are free — Pro is for traders who want more alerts and data.' },
+          { q: "What's the difference between monthly and annual?", a: 'Same features. Annual billing saves you ₹1,200 per year and is billed upfront for 12 months.' },
+          { q: 'Can I cancel anytime?', a: 'Yes. Cancel before your next billing date and you won\'t be charged again.' },
+          { q: 'What payment methods?', a: 'UPI, credit/debit cards, and net banking via Razorpay.' },
         ].map((f, i) => (
           <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="text-sm font-semibold mb-1">{f.q}</div>
