@@ -254,6 +254,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const [drawMode, setDrawMode] = useState<'none' | 'hline' | 'measure'>('none')
   const [measurePoints, setMeasurePoints] = useState<{ price: number; time: string }[]>([])
   const [measureResult, setMeasureResult] = useState<string | null>(null)
+  const [measureHover, setMeasureHover] = useState<{ pct: string; bars: number; y1: number; y2: number; x1: number; x2: number } | null>(null)
   const measureSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
   // Load/save user horizontal lines from localStorage
@@ -300,6 +301,71 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
       } catch {}
     }
   }, [activeSignalPattern, showPatterns])
+
+  // Escape key cancels draw/measure mode
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && drawMode !== 'none') {
+        setDrawMode('none')
+        setMeasurePoints([])
+        setMeasureResult(null)
+        setMeasureHover(null)
+        const chart = chartRef.current
+        if (chart) measureSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
+        measureSeriesRef.current = []
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [drawMode])
+
+  // Live mouse tracking for measure rectangle
+  useEffect(() => {
+    const chart = chartRef.current
+    const container = containerRef.current
+    if (!chart || !container || drawMode !== 'measure' || measurePoints.length === 0) {
+      setMeasureHover(null)
+      return
+    }
+    const cs = candleSeriesRef.current
+    if (!cs) return
+
+    const handler = (param: any) => {
+      if (!param.point) return
+      const hoverPrice = cs.coordinateToPrice(param.point.y)
+      if (hoverPrice === null || !isFinite(hoverPrice)) return
+
+      const anchorPrice = measurePoints[0].price
+      const anchorY = cs.priceToCoordinate(anchorPrice)
+      if (anchorY === null) return
+
+      const diff = hoverPrice - anchorPrice
+      const pct = (diff / anchorPrice * 100).toFixed(1)
+
+      // Count bars
+      const candles = candlesRef.current
+      const anchorTime = measurePoints[0].time
+      const idx1 = candles.findIndex((c: any) => c.ts >= anchorTime)
+      const idx2 = candles.findIndex((c: any) => c.ts >= (param.time as string))
+      const bars = Math.abs((idx2 >= 0 ? idx2 : candles.length - 1) - (idx1 >= 0 ? idx1 : 0))
+
+      // Get x coordinates from time scale
+      const x1 = chart.timeScale().timeToCoordinate(anchorTime as any) ?? param.point.x
+      const x2 = param.point.x
+
+      setMeasureHover({
+        pct: `${diff >= 0 ? '+' : ''}${pct}%`,
+        bars,
+        y1: anchorY,
+        y2: param.point.y,
+        x1,
+        x2,
+      })
+    }
+
+    chart.subscribeCrosshairMove(handler)
+    return () => chart.unsubscribeCrosshairMove(handler)
+  }, [drawMode, measurePoints])
 
   // Chart click handler for drawing tools
   useEffect(() => {
@@ -360,6 +426,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
           setMeasureResult(`${diff >= 0 ? '+' : ''}${diff.toFixed(2)} (${diff >= 0 ? '+' : ''}${pct}%) · ${bars} bars`)
           setDrawMode('none')
+          setMeasureHover(null)
           return []
         })
       }
@@ -791,6 +858,28 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
               ? <span className="text-gray-400">Click first point to measure</span>
               : <span className="text-blue-400">₹{measurePoints[0].price} → click second point</span>
             }
+          </div>
+        )}
+        {/* Measure rectangle overlay */}
+        {measureHover && drawMode === 'measure' && (
+          <div className="absolute inset-0 pointer-events-none z-[6]" style={{ overflow: 'hidden' }}>
+            {/* Shaded rectangle */}
+            <div className="absolute border border-blue-400/50 bg-blue-400/10"
+              style={{
+                left: Math.min(measureHover.x1, measureHover.x2),
+                top: Math.min(measureHover.y1, measureHover.y2),
+                width: Math.abs(measureHover.x2 - measureHover.x1),
+                height: Math.abs(measureHover.y2 - measureHover.y1),
+              }} />
+            {/* Label in center of rectangle */}
+            <div className="absolute text-[11px] font-mono text-blue-300 bg-[#0b1120]/90 border border-blue-500/30 px-1.5 py-0.5 rounded whitespace-nowrap"
+              style={{
+                left: (Math.min(measureHover.x1, measureHover.x2) + Math.abs(measureHover.x2 - measureHover.x1) / 2),
+                top: (Math.min(measureHover.y1, measureHover.y2) + Math.abs(measureHover.y2 - measureHover.y1) / 2),
+                transform: 'translate(-50%, -50%)',
+              }}>
+              {measureHover.pct} · {measureHover.bars}d
+            </div>
           </div>
         )}
         <div ref={containerRef} className="w-full h-full" />

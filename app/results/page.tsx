@@ -218,22 +218,25 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
 
       {/* Expanded: reaction bars + concall details */}
       {expanded && (
-        <div className="px-3 pb-3 border-t border-[var(--border)] space-y-3 pt-2">
-          {/* Reaction history */}
+        <div className="px-3 pb-3 border-t border-[var(--border)] pt-3 space-y-4">
+
+          {/* Reaction history — fixed columns */}
           <div>
-            <div className="text-label font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-1.5">Result Day History</div>
-            <div className="space-y-1">
+            <div className="text-label font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-2">Result Day History</div>
+            <div className="space-y-1.5">
               {hist.reactions.map((r, j) => (
-                <div key={j} className="flex items-center gap-2 text-label">
-                  <span className="text-[var(--text-muted)] w-[72px] font-mono flex-shrink-0">{r.date?.slice(0, 10)}</span>
-                  <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                <div key={j} className="grid text-label" style={{ gridTemplateColumns: '88px 1fr 52px 56px', gap: '8px', alignItems: 'center' }}>
+                  <span className="text-[var(--text-muted)] font-mono text-[10px]">{r.date?.slice(0, 10)}</span>
+                  <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
                     <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/60' : 'bg-bear/60'}`}
                       style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
                   </div>
-                  <span className={`font-mono w-[42px] text-right flex-shrink-0 ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                  <span className={`font-mono text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
                     {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
                   </span>
-                  {r.vol_ratio > 1.5 && <span className="text-label text-[var(--text-muted)]">{r.vol_ratio}x vol</span>}
+                  <span className="text-[var(--text-muted)] text-right text-[10px]">
+                    {r.vol_ratio > 1.5 ? `${r.vol_ratio}x vol` : ''}
+                  </span>
                 </div>
               ))}
             </div>
@@ -241,27 +244,31 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
 
           {/* Concall details */}
           {cc && (
-            <div className="border-t border-[var(--border)] pt-2 space-y-2">
+            <div className="border-t border-[var(--border)] pt-3 space-y-3">
+              {/* Header */}
               <div className="flex items-center gap-2">
-                <span className="text-label font-semibold text-[var(--text-muted)] uppercase tracking-wide">Last Concall — {cc.quarter}</span>
-                {cc.tone && <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
+                <span className="text-label font-semibold">Last Concall</span>
+                <span className="text-label text-[var(--text-muted)]">{cc.quarter}</span>
+                {cc.tone && <span className={`text-label px-1.5 py-0.5 rounded font-medium ml-auto ${
                   cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : 'bg-bear/10 text-bear'
                 }`}>{cc.tone}</span>}
               </div>
-              {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)] italic">{cc.tone_reasoning}</p>}
+              {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)] italic leading-relaxed">{cc.tone_reasoning}</p>}
 
-              {/* Key actuals */}
+              {/* Actuals — two-column table */}
               {cc.actuals?.length > 0 && (
                 <div>
-                  <div className="text-label text-[var(--text-muted)] mb-1">Latest Numbers</div>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
-                    {cc.actuals.slice(0, 4).map((a: any, k: number) => (
-                      <div key={k} className="flex justify-between text-label">
+                  <div className="text-label text-[var(--text-muted)] mb-1.5">Latest Numbers</div>
+                  <div className="space-y-1">
+                    {cc.actuals.slice(0, 5).map((a: any, k: number) => (
+                      <div key={k} className="grid text-label" style={{ gridTemplateColumns: '1fr auto auto', gap: '8px' }}>
                         <span className="text-[var(--text-muted)] truncate">{a.metric}</span>
-                        <span className="font-mono ml-2 flex-shrink-0">
-                          {a.value}
-                          {a.yoy_change && <span className={`ml-1 ${a.yoy_change.startsWith('+') ? 'text-bull' : a.yoy_change.startsWith('-') ? 'text-bear' : ''}`}>{a.yoy_change}</span>}
-                        </span>
+                        <span className="font-mono text-right">{a.value}</span>
+                        {a.yoy_change && (
+                          <span className={`font-mono text-right w-[48px] ${a.yoy_change.startsWith('+') ? 'text-bull' : a.yoy_change.startsWith('-') ? 'text-bear' : 'text-[var(--text-muted)]'}`}>
+                            {a.yoy_change}
+                          </span>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -271,36 +278,42 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
               {/* Guidance */}
               {cc.guidance?.length > 0 && (
                 <div>
-                  <div className="text-label text-[var(--text-muted)] mb-1">Forward Guidance</div>
-                  {cc.guidance.map((g: any, k: number) => (
-                    <div key={k} className="text-label flex gap-2">
-                      <span className="text-[var(--text-muted)]">{g.metric}</span>
-                      <span className="font-mono">{g.target}</span>
-                      {g.timeframe && <span className="text-[var(--text-muted)]">({g.timeframe})</span>}
-                    </div>
-                  ))}
+                  <div className="text-label text-[var(--text-muted)] mb-1.5">Forward Guidance</div>
+                  <div className="space-y-1">
+                    {cc.guidance.map((g: any, k: number) => (
+                      <div key={k} className="grid text-label" style={{ gridTemplateColumns: '1fr auto auto', gap: '8px' }}>
+                        <span className="text-[var(--text-muted)]">{g.metric}</span>
+                        <span className="font-mono">{g.target}</span>
+                        {g.timeframe && <span className="text-[var(--text-muted)] text-[10px]">{g.timeframe}</span>}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              {/* Highlights */}
-              {cc.highlights?.length > 0 && (
-                <div>
-                  <div className="text-label text-[var(--text-muted)] mb-1">Key Highlights</div>
-                  {cc.highlights.slice(0, 3).map((h: string, k: number) => (
-                    <div key={k} className="text-label text-[var(--text-muted)] py-0.5">• {h}</div>
-                  ))}
-                </div>
-              )}
-
-              {/* Risks */}
-              {cc.risks?.length > 0 && (
-                <div>
-                  <div className="text-label text-[var(--text-muted)] mb-1">Risks</div>
-                  {cc.risks.slice(0, 2).map((r: string, k: number) => (
-                    <div key={k} className="text-label text-bear/70 py-0.5">⚠ {r}</div>
-                  ))}
-                </div>
-              )}
+              {/* Highlights + Risks side by side */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {cc.highlights?.length > 0 && (
+                  <div>
+                    <div className="text-label text-[var(--text-muted)] mb-1">Highlights</div>
+                    {cc.highlights.slice(0, 3).map((h: string, k: number) => (
+                      <div key={k} className="text-label text-[var(--text-muted)] py-0.5 flex gap-1.5">
+                        <span className="text-bull flex-shrink-0">•</span>{h}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {cc.risks?.length > 0 && (
+                  <div>
+                    <div className="text-label text-[var(--text-muted)] mb-1">Risks</div>
+                    {cc.risks.slice(0, 3).map((r: string, k: number) => (
+                      <div key={k} className="text-label text-bear/70 py-0.5 flex gap-1.5">
+                        <span className="flex-shrink-0">⚠</span>{r}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
