@@ -1,0 +1,124 @@
+# ScanBreakout — LLM Context
+
+This file helps LLMs understand the ScanBreakout codebase quickly.
+
+## What is this?
+
+ScanBreakout (scanbreakout.com) is a stock scanner for NSE India.
+It detects chart patterns in 3000+ NSE stocks daily and delivers alerts via Telegram.
+Rule-based detection + LightGBM ML scoring. Not SEBI registered — educational tool only.
+
+## Tech Stack
+
+- Frontend: Next.js 14, TypeScript, Tailwind CSS, deployed on Vercel
+- Backend: Python 3.10, runs via GitHub Actions daily at 5 PM IST
+- Database: Supabase (PostgreSQL)
+- CDN: Cloudflare R2 (JSON snapshots, candle CSVs)
+- Auth: NextAuth.js v4 with Google OAuth
+- Payments: Razorpay (not yet live, PAYWALL_ENABLED=false)
+- ML: LightGBM trained on 2.47M labeled stock-days
+
+## Critical Context
+
+### India ISP Block
+Supabase.co is blocked by Indian ISPs. Solutions:
+- Frontend: uses Cloudflare Worker proxy at trading-scanner.amarlalsingh1503.workers.dev
+- Backend: runs on GitHub Actions (not blocked)
+- Auth: NextAuth (not Supabase Auth) — uses Google's servers
+
+### Paywall Status
+PAYWALL_ENABLED=false — everyone gets Pro until enabled.
+Set NEXT_PUBLIC_PAYWALL_ENABLED=true in Vercel to enable.
+
+### ML Model
+- File: backend-python/models/signal_scorer.pkl (LightGBM, 1.4MB)
+- AUC: 0.619, threshold: 0.65, win rate at threshold: 60.3%
+- Trained on: 5 years × 3000 NSE stocks × 28 features × 60-day windows
+- Top features: low_pct, bb_width, volume_ratio, log_volume, open_pct
+- Signals below threshold excluded from Telegram/track record but shown in UI
+
+### Disabled Patterns
+- Bull Flag: disabled (11% win rate)
+- Cup & Handle: disabled (0% win rate)
+- Symmetrical Triangle: disabled (unreliable)
+
+### Backtest Methodology
+- Surfer signals: EMA-trailing exit (exit when close < EMA) — NOT fixed target
+- Breakout signals: fixed target + SL
+- Entry price for Surfer: EMA value (not current price) — critical for accuracy
+
+### Optimizer
+- scripts/optimize.py: walk-forward grid search for best parameters
+- Saves to config/optimized_params.json
+- scanner.py reads this via strategy_params.py (falls back to defaults if missing)
+
+## Common Tasks
+
+### Run daily scan manually
+```bash
+cd backend-python && source ../.venv/bin/activate
+python scripts/daily_run.py --force
+```
+
+### Run backtest
+```bash
+python scripts/backtest.py --months 6
+```
+
+### Run optimizer
+```bash
+python scripts/optimize.py --months 12 2>&1 | tee optimize_results.log
+```
+
+### Generate ML training data
+```bash
+python scripts/label_data.py --months 60
+python scripts/extract_features.py
+# Then upload ml_chunks/ to Google Colab and run notebooks/train_model.ipynb
+```
+
+### Deploy frontend
+```bash
+git push  # Vercel auto-deploys from main branch
+```
+
+## File Map (most important files)
+
+```
+backend-python/app/scanner.py          — Pattern detection + ML scoring
+backend-python/app/ml_scorer.py        — LightGBM inference
+backend-python/app/surfer.py           — EMA surfer (entry at EMA value, not current price)
+backend-python/app/momentum.py         — 52W breakout
+backend-python/app/strategy_params.py  — Loads optimized params
+backend-python/scripts/daily_run.py    — Main pipeline (11 steps)
+backend-python/scripts/optimize.py     — Parameter optimizer
+backend-python/scripts/label_data.py   — ML label generation
+backend-python/scripts/extract_features.py — ML feature extraction
+
+app/scan/page.tsx                       — Scanner UI (953 lines, needs refactor)
+app/market/page.tsx                     — Market dashboard
+app/results/page.tsx                    — Earnings + concall
+app/track-record/page.tsx               — Track record
+app/lib/paywall.ts                      — Paywall config
+app/components/StockChart.tsx           — Chart with measure tool
+```
+
+## Known Issues / TODOs
+
+1. scan/page.tsx is 953 lines — components extracted to scan/components/ but not yet used
+2. Track record filter works correctly — OPEN signals are newest so appear at top in both views
+3. Market RS 6m/1y data exists in CDN but was previously not shown (now fixed)
+4. Optimizer sequential (not parallel) — multiprocessing caused pickle OOM
+5. Concall refresh needs GEMINI_API_KEY and runs via GitHub Actions (blocked locally)
+6. Fundamentals refresh blocked locally (NSE IP block) — runs via GitHub Actions
+
+## Telegram
+
+- Channel: @ScanToTrade
+- Bot: @ScanTradeBot
+- Alerts sent for signals with ml_score >= 0.65 only
+
+## Domain
+
+- Production: https://www.scanbreakout.com (Cloudflare → Vercel)
+- NEXTAUTH_URL must be https://www.scanbreakout.com (www version)

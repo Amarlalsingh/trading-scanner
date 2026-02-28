@@ -10,8 +10,8 @@ import { usePrefs } from '../lib/prefs'
 import StockChart from '../components/StockChart'
 import { StarIcon } from '@heroicons/react/24/solid'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
+import { SIGNAL_COLORS, STATUS_COLORS, STATUS_BORDER, patternDisplayName, signalGrade } from '../lib/constants'
 import AnimatedNumber from '../components/AnimatedNumber'
-import FadeIn from '../components/FadeIn'
 
 interface StockRow {
   symbol: string
@@ -751,7 +751,7 @@ function Dashboard() {
               )}
               {selectedStock.signal && (
                 <span className={`ml-auto px-1.5 py-0.5 rounded text-label font-bold ${
-                  selectedStock.signal === 'BUY' ? 'bg-bull/20 text-bull' : 'bg-bear/20 text-bear'
+                  selectedStock.signal === 'BUY' ? SIGNAL_COLORS.bullStrong : SIGNAL_COLORS.bearStrong
                 }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
               )}
               {(() => {
@@ -823,7 +823,7 @@ function Dashboard() {
                       })}
                         className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 text-title">
                         <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
-                          sig.signal_type === 'BUY' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'
+                          sig.signal_type === 'BUY' ? SIGNAL_COLORS.bull : SIGNAL_COLORS.bear
                         }`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
                         <span className="text-body text-[var(--text-muted)]">{sig.pattern}</span>
                         {(() => {
@@ -847,12 +847,10 @@ function Dashboard() {
                         })()}
                         {sig.risk_reward && <span className="text-[var(--text-muted)] text-body ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
                         {(() => {
-                          // Use ML score if available, fall back to confidence
                           const ml = (sig as any).ml_score
                           const c = ml ?? sig.confidence
                           if (c == null) return null
-                          const label = c >= 0.65 ? 'A' : c >= 0.5 ? 'B' : c >= 0.35 ? 'C' : 'D'
-                          const color = c >= 0.65 ? 'text-bull' : c >= 0.5 ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
+                          const { label, color } = signalGrade(c)
                           const title = ml != null ? `ML score: ${(ml*100).toFixed(0)}%` : `Confidence: ${(c*100).toFixed(0)}%`
                           return <span className={`text-body font-bold ${color}`} title={title}>{label}</span>
                         })()}
@@ -950,18 +948,8 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
     prevPrice.current = stock.price
   }, [stock.price])
 
-  const BORDER_COLOR: Record<string, string> = {
-    'BREAKOUT': 'border-bull', 'RETEST': 'border-bull',
-    'WATCH': 'border-[var(--text-muted)]',
-    'BREAKDOWN': 'border-bear',
-  }
-  const STATUS_COLOR: Record<string, string> = {
-    'BREAKOUT': 'text-bull', 'RETEST': 'text-bull',
-    'WATCH': 'text-[var(--text-muted)]',
-    'BREAKDOWN': 'text-bear',
-  }
-  const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
-  const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
+  const borderColor = STATUS_BORDER[stock.status || ''] || 'border-transparent'
+  const statusColor = STATUS_COLORS[stock.status || ''] || 'text-[var(--text-muted)]'
 
   return (
     <div data-symbol={stock.symbol} onClick={() => onSelect(stock.symbol)}
@@ -987,20 +975,12 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
         </div>
         {/* Row 2: Pattern name + Price + Change */}
         <div className="flex items-center gap-1.5">
-          {stock.insight_code && (() => {
-            const DISPLAY: Record<string, string> = {
-              'Supertrend Crossover': 'Supertrend',
-              'Bullish Engulfing': 'Engulfing ↑',
-              'Bearish Engulfing': 'Engulfing ↓',
-              'MACD Crossover': 'MACD Cross',
-              'RSI Divergence': 'RSI Div',
-              'Pivot R1 Breakout': 'Pivot R1',
-              'Pivot R2 Breakout': 'Pivot R2',
-            }
-            const name = stock.insight_code.replace(' (W)', ' W')
-            const display = DISPLAY[name] || (name.startsWith('Fibonacci') ? name.replace('Fibonacci ', 'Fib ').replace(' Bounce', '') : name)
-            return <span className="text-label text-[var(--text-muted)] truncate flex-1">{display}</span>
-          })()}
+        {/* Pattern name — primary pattern only, click stock to see all */}
+        {stock.insight_code && (
+          <span className="text-label text-[var(--text-muted)] truncate flex-1">
+            {patternDisplayName(stock.insight_code)}
+          </span>
+        )}
           <AnimatedNumber value={stock.price} className="text-label font-mono flex-shrink-0"
             format={n => `₹${Math.round(n).toLocaleString('en-IN')}`} />
           {stock.change_pct !== null && (
