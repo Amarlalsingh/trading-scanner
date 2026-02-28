@@ -166,6 +166,7 @@ export default function TrackRecordPage() {
       </div>
 
       {/* Signal list */}
+      <div className="text-label text-[var(--text-muted)] mb-2">{filtered.length} signals</div>
       <div className="space-y-1.5">
         {filtered.map((sig, i) => {
           const badge = OUTCOME_BADGE[sig.outcome] || OUTCOME_BADGE['OPEN']

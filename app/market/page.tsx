@@ -452,22 +452,22 @@ export default function Market() {
                 </div>
                 <div className="flex-1" />
                 {hasRS ? (
-                  <>
-                    {(['1w', '1m', '3m'] as const).map(period => {
-                      const pct = s.changes[period]
-                      const isActive = rsPeriod === period
+                  <div className="flex items-center gap-3 flex-shrink-0">
+                    {/* Show only the selected period's change */}
+                    {(() => {
+                      const pct = s.changes[rsPeriod as '1w'|'1m'|'3m'] ?? null
                       return pct != null ? (
-                        <div key={period} className={`text-right w-[38px] rounded px-0.5 ${isActive ? 'bg-accent/10' : ''}`}>
-                          <div className={`text-label uppercase ${isActive ? 'text-accent font-bold' : 'text-[var(--text-muted)]'}`}>{period}</div>
-                          <div className={`text-label font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct}%</div>
+                        <div className="text-right">
+                          <div className="text-label text-accent uppercase">{rsPeriod}</div>
+                          <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
                         </div>
                       ) : null
-                    })}
-                    <div className="text-right w-[40px]">
+                    })()}
+                    <div className="text-right">
                       <div className="text-label text-[var(--text-muted)]">RS</div>
-                      <div className={`text-title font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
+                      <div className={`text-body font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
                     </div>
-                  </>
+                  </div>
                 ) : (
                   <>
                     {s.price > 0 && <span className="font-mono text-body">₹{s.price.toLocaleString('en-IN')}</span>}
