@@ -846,11 +846,15 @@ function Dashboard() {
                           return <span className={`px-1.5 py-0.5 rounded text-label font-bold ${color}`}>S2 · {w}w</span>
                         })()}
                         {sig.risk_reward && <span className="text-[var(--text-muted)] text-body ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
-                        {sig.confidence != null && (() => {
-                          const c = sig.confidence
-                          const label = c >= 0.7 ? 'A' : c >= 0.5 ? 'B' : c >= 0.3 ? 'C' : 'D'
-                          const color = c >= 0.7 ? 'text-bull' : c >= 0.5 ? 'text-[var(--text)]' : c >= 0.3 ? 'text-[var(--text-muted)]' : 'text-[var(--text-muted)]'
-                          return <span className={`text-body font-bold ${color}`}>{label}</span>
+                        {(() => {
+                          // Use ML score if available, fall back to confidence
+                          const ml = (sig as any).ml_score
+                          const c = ml ?? sig.confidence
+                          if (c == null) return null
+                          const label = c >= 0.65 ? 'A' : c >= 0.5 ? 'B' : c >= 0.35 ? 'C' : 'D'
+                          const color = c >= 0.65 ? 'text-bull' : c >= 0.5 ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
+                          const title = ml != null ? `ML score: ${(ml*100).toFixed(0)}%` : `Confidence: ${(c*100).toFixed(0)}%`
+                          return <span className={`text-body font-bold ${color}`} title={title}>{label}</span>
                         })()}
                         <span className={`text-[var(--text-muted)] text-body transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
                       </div>
@@ -860,7 +864,22 @@ function Dashboard() {
                           {sig.target_price && <div><span className="text-[var(--text-muted)]">{sig.signal_type === 'BUY' ? 'Upside' : 'Downside'}</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}`}>₹{sig.target_price}</span></div>}
                           {sig.stop_loss && <div><span className="text-[var(--text-muted)]">Risk</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-[var(--text-muted)]">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
-                          {sig.confidence != null && <div><span className="text-[var(--text-muted)]">Score</span><br/><span className="font-mono">{(sig.confidence * 100).toFixed(0)}%</span>{confidenceSummary(sig.confirmations, sig.signal_type) && <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }} className="ml-1 text-[var(--text-muted)] hover:text-[var(--text)] text-label">ⓘ</button>}</div>}
+                          {(() => {
+                            const ml = (sig as any).ml_score
+                            const c = ml ?? sig.confidence
+                            if (c == null) return null
+                            const label = ml != null ? 'ML Score' : 'Score'
+                            return (
+                              <div>
+                                <span className="text-[var(--text-muted)]">{label}</span><br/>
+                                <span className="font-mono">{(c * 100).toFixed(0)}%</span>
+                                {!ml && confidenceSummary(sig.confirmations, sig.signal_type) && (
+                                  <button onClick={e => { e.stopPropagation(); setConfTip(confTip === i ? null : i) }}
+                                    className="ml-1 text-[var(--text-muted)] hover:text-[var(--text)] text-label">ⓘ</button>
+                                )}
+                              </div>
+                            )
+                          })()}
                           <div><span className="text-[var(--text-muted)]">Detected</span><br/><span>{(() => {
                             const d = new Date(sig.detected_on); const now = new Date(); now.setHours(0,0,0,0)
                             const days = Math.round((now.getTime() - d.getTime()) / 86400000)
