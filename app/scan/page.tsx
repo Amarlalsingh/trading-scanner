@@ -189,8 +189,8 @@ function Dashboard() {
     const tab = searchParams.get('tab')
     if (tab === 'ALL' || tab === 'INDICES') setFilter(tab)
   }, [])
+  const [patternFilter, setPatternFilter] = useState<string>('all')
   const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
-  const [panelOpen, setPanelOpen] = useState(true)
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [sidebarW, setSidebarW] = useState(288) // 18rem = 288px
   const dragging = useRef(false)
@@ -533,15 +533,27 @@ function Dashboard() {
   const isEtf = (s: string) => ETF_RE.test(s) || ETF_EXACT.has(s)
 
   // Filter + sort
+  // Unique patterns from loaded signals for filter chips
+  const availablePatterns = Array.from(new Set(
+    Array.from(cdnSignals.current.values()).flat()
+      .map(s => (s.pattern || '').replace(' (W)', ''))
+      .filter(Boolean)
+  )).sort()
+
   const filtered = (filter === 'INDICES' ? indices : stocks)
     .filter(s => {
       if (filter === 'INDICES') return true
       if (isEtf(s.symbol)) return false
       if (filter === 'WATCHLIST') return watchlist.has(s.symbol)
-      // ALL = stocks with signal + fundamental filter
       const mcapOk = minMcapRaw === 0 || (s.market_cap != null && s.market_cap >= minMcapRaw)
       const peOk = s.pe_ratio === null || s.pe_ratio > 0
       if (s.signal === null) return false
+      // Pattern filter
+      if (patternFilter !== 'all') {
+        const sigs = cdnSignals.current.get(s.symbol) || []
+        const hasPattern = sigs.some(sig => (sig.pattern || '').replace(' (W)', '') === patternFilter)
+        if (!hasPattern) return false
+      }
       return mcapOk && peOk
     })
 
@@ -666,6 +678,21 @@ function Dashboard() {
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M12 5v14M5 12h14"/></svg>
           </button>
         </div>
+        {/* Pattern filter chips — only shown in Signals tab */}
+        {filter === 'ALL' && availablePatterns.length > 0 && (
+          <div className="flex items-center gap-1 px-2 py-1 border-b border-[var(--border)] overflow-x-auto scrollbar-hide">
+            <button onClick={() => setPatternFilter('all')}
+              className={`flex-shrink-0 px-2 py-0.5 rounded-full text-label font-medium transition ${
+                patternFilter === 'all' ? 'bg-accent/20 text-accent' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}>All</button>
+            {availablePatterns.map(p => (
+              <button key={p} onClick={() => setPatternFilter(patternFilter === p ? 'all' : p)}
+                className={`flex-shrink-0 px-2 py-0.5 rounded-full text-label font-medium transition whitespace-nowrap ${
+                  patternFilter === p ? 'bg-accent/20 text-accent' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}>{p}</button>
+            ))}
+          </div>
+        )}
         <AddSymbolModal open={addModalOpen} onClose={() => setAddModalOpen(false)} onAdd={async (sym) => {
           await watchlist.toggle(sym)
           if (!stocks.find(s => s.symbol === sym)) {
@@ -935,6 +962,12 @@ function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resu
             </span>
           )}
         </div>
+        {/* Pattern name — more prominent than status label */}
+        {stock.insight_code && (
+          <div className="text-label text-[var(--text-muted)] truncate">
+            {stock.insight_code.replace(' (W)', ' W')}
+          </div>
+        )}
       </div>
 
       <div className="text-right flex-shrink-0">
