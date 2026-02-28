@@ -37,3 +37,4 @@ backend-python/data/ml_signals.json
 backend-python/data/ml_dataset.npz
 backend-python/data/ml_chunks/
 backend-python/data/ml_meta.json
+backend-python/models/*.pkl

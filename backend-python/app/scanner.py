@@ -573,6 +573,23 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
             },
         })
 
-    return {'symbol': symbol, 'signals': signals, 'sr': sr,
-            'actionable_signals': [s for s in signals if s.get('drawing', {}).get('status') in
-                                   ('BREAKOUT', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN')]}
+    # ML scoring — score the stock once, attach probability to each signal
+    # Signals below threshold are kept in signals[] but excluded from actionable_signals
+    ml_prob = None
+    try:
+        from .ml_scorer import score_signal, THRESHOLD as ML_THRESHOLD
+        ml_prob = score_signal(df)
+    except Exception:
+        pass
+
+    actionable = [s for s in signals if s.get('drawing', {}).get('status') in
+                  ('BREAKOUT', '52W_BREAKOUT', 'ENTRY', 'EXIT', 'BREAKDOWN')]
+
+    # Attach ML score to each signal
+    if ml_prob is not None:
+        for s in signals:
+            s['ml_score'] = round(ml_prob, 3)
+        # Filter actionable signals by ML threshold (if model available)
+        actionable = [s for s in actionable if ml_prob >= ML_THRESHOLD]
+
+    return {'symbol': symbol, 'signals': signals, 'sr': sr, 'actionable_signals': actionable}
