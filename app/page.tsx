@@ -20,6 +20,7 @@ interface Signal { symbol: string; pattern: string; signal_type: string; confide
 interface TrackRecord { summary: { total_signals: number; wins: number; losses: number; win_rate: number; closed: number; avg_win: number; avg_loss: number; avg_return: number }; by_pattern: Record<string, { total: number; win_rate: number }> }
 interface Breadth { above_50_pct: number; above_200_pct: number; new_52w_highs: number; new_52w_lows: number; hl_ratio: number }
 interface Sector { sector: string; data: any }
+interface Meta { telegram_subscribers?: number; scanned_stocks?: number }
 
 function regimeLabel(b: Breadth): { text: string; color: string } {
   const hl = b.hl_ratio ?? 0, p50 = b.above_50_pct
@@ -34,13 +35,15 @@ export default function Landing() {
   const [track, setTrack] = useState<TrackRecord | null>(null)
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [sectors, setSectors] = useState<any[]>([])
+  const [meta, setMeta] = useState<Meta>({})
 
   useEffect(() => {
     Promise.all([
       fetchCDN<Signal[]>('api/signals.json').catch(() => []),
       fetchCDN<TrackRecord>('api/track_record.json').catch(() => null),
       fetchCDN<Sector[]>('api/market.json').catch(() => []),
-    ]).then(([sigs, tr, market]) => {
+      fetchCDN<Meta>('api/meta.json').catch(() => ({})),
+    ]).then(([sigs, tr, market, mt]) => {
       // Show top breakout signals — one per pattern type, highest confidence
       const breakouts = sigs.filter(s => s.drawing?.status === 'BREAKOUT' || s.drawing?.status === '52W_BREAKOUT')
         .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
@@ -58,6 +61,7 @@ export default function Landing() {
       if (b) setBreadth(b.data)
       const sectorRows = market?.filter(r => !r.sector.startsWith('_')).map(r => r.data).sort((a: any, b: any) => (b.daily_change || 0) - (a.daily_change || 0))
       setSectors(sectorRows || [])
+      setMeta(mt || {})
     })
   }, [])
 
@@ -108,6 +112,25 @@ export default function Landing() {
                   Telegram Alerts
                 </a>
               </div>
+
+              {/* Social proof + ML badge */}
+              <div className="animate-slide-up stagger-4 flex flex-wrap items-center gap-3 mt-4">
+                {meta.telegram_subscribers && meta.telegram_subscribers > 0 && (
+                  <span className="text-label text-[var(--text-muted)] flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-accent" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+                    {meta.telegram_subscribers.toLocaleString('en-IN')} traders on Telegram
+                  </span>
+                )}
+                <span className="text-label text-[var(--text-muted)] flex items-center gap-1.5">
+                  <span className="text-accent">✦</span>
+                  Signals scored on 5 years of NSE data
+                </span>
+              </div>
+
+              {/* SEBI disclaimer */}
+              <p className="animate-slide-up stagger-4 text-label text-[var(--text-muted)] mt-4 max-w-md">
+                For educational purposes only. Not SEBI registered. Not investment advice. Past patterns do not guarantee future results.
+              </p>
             </div>
 
             {/* Right: LIVE signal cards — show the product */}
@@ -169,6 +192,28 @@ export default function Landing() {
                 <div className="text-label text-[var(--text-muted)]">Targets Hit</div>
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* ── HOW IT WORKS ── */}
+      <section className="px-4 py-14 border-t border-[var(--border)]">
+        <div className="max-w-4xl mx-auto text-center">
+          <FadeIn><h2 className="text-xl font-bold mb-10">How it works</h2></FadeIn>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+            {[
+              { step: '1', title: 'Market closes', desc: 'NSE closes at 3:30 PM. Price data is fetched automatically.' },
+              { step: '2', title: 'We scan 3,000 stocks', desc: 'Every NSE stock is checked for 10+ chart patterns. Each signal is scored on 5 years of historical data.' },
+              { step: '3', title: 'You get the setups', desc: 'Only high-probability signals reach you — with entry price, stop loss, and target. On Telegram by 5 PM.' },
+            ].map((s, i) => (
+              <FadeIn key={i} delay={i * 60}>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-left">
+                  <div className="w-7 h-7 rounded-full bg-accent/10 text-accent text-label font-bold flex items-center justify-center mb-3">{s.step}</div>
+                  <div className="text-sm font-semibold mb-1">{s.title}</div>
+                  <div className="text-label text-[var(--text-muted)] leading-relaxed">{s.desc}</div>
+                </div>
+              </FadeIn>
+            ))}
           </div>
         </div>
       </section>

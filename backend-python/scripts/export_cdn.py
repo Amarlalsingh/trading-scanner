@@ -118,5 +118,22 @@ def export_all(sb) -> None:
         upload_cache_version()
         logger.info("CDN: cache version bumped")
 
+        # meta.json — site stats (Telegram subscribers, scan count)
+        meta: dict = {'scanned_stocks': 3000}
+        try:
+            import requests
+            token = os.getenv('TELEGRAM_BOT_TOKEN')
+            channel = os.getenv('TELEGRAM_CHANNEL_ID', '@ScanToTrade')
+            if token:
+                r = requests.get(f'https://api.telegram.org/bot{token}/getChatMembersCount',
+                                 params={'chat_id': channel}, timeout=5)
+                count = r.json().get('result', 0)
+                if count > 0:
+                    meta['telegram_subscribers'] = count
+        except Exception:
+            pass
+        upload('api/meta.json', meta)
+        logger.info("CDN: meta.json %s", meta)
+
     except Exception:
         logger.exception("CDN export failed")
