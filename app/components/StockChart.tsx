@@ -705,11 +705,11 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
               return next
             })
           }} className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
-            Pat
+            Patterns
           </button>
           <button onClick={() => setShowSR(v => !v)}
             className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showSR ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
-            S/R
+            Support/Resist
           </button>
         </div>
 
@@ -718,14 +718,14 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         {/* Draw tools */}
         <div className="flex items-center gap-0.5">
           <button onClick={() => { setDrawMode(d => d === 'hline' ? 'none' : 'hline'); setMeasureResult(null) }}
-            title="Horizontal line"
+            title="Draw horizontal line"
             className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'hline' ? 'text-amber-400 bg-amber-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
-            ─
+            H-Line
           </button>
           <button onClick={() => { setDrawMode(d => d === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setMeasureResult(null) }}
-            title="Measure"
+            title="Measure price range"
             className={`px-1.5 py-0.5 rounded text-[11px] transition ${drawMode === 'measure' ? 'text-blue-400 bg-blue-500/20' : 'text-gray-600 hover:text-gray-400'}`}>
-            ↔
+            Measure
           </button>
           {getUserLines(symbol).length > 0 && (
             <button onClick={() => { saveUserLines(symbol, []); drawUserLines() }}

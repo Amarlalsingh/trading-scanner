@@ -169,26 +169,33 @@ export default function Results() {
             {historyEntries.map(([sym, hist], i) => (
               <FadeIn key={sym} delay={Math.min(i * 30, 300)}>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-                  <div className="flex items-center gap-3 mb-2">
+                  <div className="flex items-center gap-2 mb-2">
                     <Link href={`/scan?symbol=${sym}`} className="text-title font-semibold hover:text-accent transition">{sym}</Link>
                     <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
                       hist.bias === 'bullish' ? 'bg-bull/10 text-bull' : hist.bias === 'bearish' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
-                    }`}>{hist.bias}</span>
+                    }`}>{hist.bias} on results</span>
                     {concalls[sym]?.[0]?.tone && (
                       <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
                         concalls[sym][0].tone === 'confident' ? 'bg-bull/10 text-bull' :
                         concalls[sym][0].tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' :
                         'bg-bear/10 text-bear'
-                      }`}>{concalls[sym][0].tone}</span>
+                      }`}>mgmt: {concalls[sym][0].tone}</span>
                     )}
-                    <span className="text-label text-[var(--text-muted)] ml-auto">Avg ±{hist.avg_move}%</span>
-                    <span className="text-label text-[var(--text-muted)]">{hist.up_ratio} up</span>
+                    <span className="text-label text-[var(--text-muted)] ml-auto">avg ±{hist.avg_move}% · {hist.up_ratio} up</span>
                   </div>
-                  <div className="flex gap-1 flex-wrap">
-                    {hist.reactions.slice(0, 6).map((r, j) => (
-                      <span key={j} className={`text-label font-mono px-1.5 py-0.5 rounded ${
-                        r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'
-                      }`} title={r.date}>{r.change_pct >= 0 ? '+' : ''}{r.change_pct}%</span>
+                  {/* Reaction history with dates */}
+                  <div className="space-y-1">
+                    {hist.reactions.slice(0, 4).map((r, j) => (
+                      <div key={j} className="flex items-center gap-2 text-label">
+                        <span className="text-[var(--text-muted)] w-[72px] font-mono">{r.date?.slice(0, 10)}</span>
+                        <div className="flex-1 h-1 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/50' : 'bg-bear/50'}`}
+                            style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
+                        </div>
+                        <span className={`font-mono w-[42px] text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
+                          {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
+                        </span>
+                      </div>
                     ))}
                   </div>
                 </div>

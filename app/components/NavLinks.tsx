@@ -6,6 +6,7 @@ const links = [
   { href: '/market', label: 'Market' },
   { href: '/results', label: 'Results' },
   { href: '/track-record', label: 'Track Record' },
+  { href: '/pricing', label: 'Pricing' },
 ]
 
 export function NavLinks() {
