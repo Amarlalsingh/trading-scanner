@@ -23,7 +23,8 @@ export const PLANS = {
   },
 }
 
-export const PRO_PRICE_INR = 299  // per month
+export const PRO_PRICE_INR = 299        // per month, billed annually
+export const PRO_PRICE_MONTHLY = 399   // per month, billed monthly
 export const RAZORPAY_KEY = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || ''
 
 /** Check if a user has pro access */
