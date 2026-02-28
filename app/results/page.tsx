@@ -86,6 +86,7 @@ export default function Results() {
   // Sort by date, filter by watchlist
   const [view, setView] = useState<'upcoming' | 'history'>('upcoming')
   const [historySearch, setHistorySearch] = useState('')
+  const [selectedSym, setSelectedSym] = useState<string | null>(null)
 
   const sorted = results
     .map(r => ({ ...r, _date: parseDate(r.meeting_date), _days: daysUntil(parseDate(r.meeting_date)) }))
@@ -126,8 +127,10 @@ export default function Results() {
   </div>
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-5 h-[calc(100vh-48px)] overflow-y-auto scrollbar-hide">
-      <div className="flex items-center gap-3 mb-5 flex-wrap">
+    <div className="h-[calc(100vh-48px)] flex overflow-hidden">
+      {/* Left: list */}
+      <div className={`${selectedSym ? 'hidden md:flex' : 'flex'} flex-col w-full md:w-[340px] flex-shrink-0 border-r border-[var(--border)] overflow-y-auto scrollbar-hide`}>
+      <div className="px-3 py-3 border-b border-[var(--border)] flex items-center gap-2 flex-wrap flex-shrink-0">
         <h1 className="text-lg font-semibold tracking-tight">Results</h1>
         {/* View toggle */}
         <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
@@ -192,12 +195,30 @@ export default function Results() {
               const totalCount = hist.reactions.length
               return (
                 <FadeIn key={sym} delay={Math.min(i * 30, 300)}>
-                  <HistoryCard sym={sym} hist={hist} cc={cc} allConcalls={concalls[sym]} tone={tone} upCount={upCount} totalCount={totalCount} />
+                  <HistoryCard sym={sym} hist={hist} cc={cc} allConcalls={concalls[sym]} tone={tone} upCount={upCount} totalCount={totalCount}
+                    selected={selectedSym === sym} onSelect={() => setSelectedSym(sym === selectedSym ? null : sym)} />
                 </FadeIn>
               )
             })}
           </div>
         )
+      )}
+      </div>{/* end left panel */}
+
+      {/* Right: detail panel */}
+      {selectedSym ? (
+        <div className="flex-1 overflow-y-auto scrollbar-hide p-4">
+          <ResultDetail sym={selectedSym} hist={history[selectedSym]} concalls={concalls[selectedSym]}
+            price={prices.get(selectedSym)} sigs={signals.get(selectedSym)}
+            onClose={() => setSelectedSym(null)} />
+        </div>
+      ) : (
+        <div className="hidden md:flex flex-1 items-center justify-center text-[var(--text-muted)]">
+          <div className="text-center">
+            <div className="text-title mb-1">Select a stock</div>
+            <div className="text-label opacity-60">Click any stock to see full analysis</div>
+          </div>
+        </div>
       )}
     </div>
   )
@@ -213,213 +234,171 @@ function getCredibility(pgm: any[]) {
   return { beats, total, color, icon }
 }
 
-function HistoryCard({ sym, hist, cc, allConcalls, tone, upCount, totalCount }: {
+function HistoryCard({ sym, hist, cc, allConcalls, tone, upCount, totalCount, selected, onSelect }: {
   sym: string; hist: ResultHistory; cc?: ConcallQuarter; allConcalls?: ConcallQuarter[]; tone?: string
-  upCount: number; totalCount: number
+  upCount: number; totalCount: number; selected?: boolean; onSelect?: () => void
 }) {
-  const [expanded, setExpanded] = useState(false)
   const cred = getCredibility(cc?.prev_guidance_met || [])
+  const toneChange = allConcalls && allConcalls.length >= 2 ? (() => {
+    const sq = [...allConcalls].sort((a, b) => a.quarter.localeCompare(b.quarter))
+    const prev = sq[sq.length - 2], curr = sq[sq.length - 1]
+    return prev.tone !== curr.tone ? prev.tone + ' → ' + curr.tone : null
+  })() : null
+
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-      {/* Header — always visible */}
-      <div className="flex items-center gap-2 p-3 cursor-pointer hover:bg-[var(--surface-light)]/50 transition"
-        onClick={() => setExpanded(e => !e)}>
-        <Link href={`/scan?symbol=${sym}`} onClick={e => e.stopPropagation()}
-          className="text-title font-semibold hover:text-accent transition">{sym}</Link>
-        <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
-          hist.bias === 'bullish' ? 'bg-bull/10 text-bull' : hist.bias === 'bearish' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
-        }`}>{upCount}/{totalCount} up</span>
-        {tone && (
-          <span className={`text-label px-1.5 py-0.5 rounded font-medium ${
-            tone === 'confident' ? 'bg-bull/10 text-bull' : tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
-          }`}>{tone}</span>
-        )}
-        {/* Credibility badge in collapsed view */}
-        {cred.total > 0 && (
-          <span className={`text-label px-1.5 py-0.5 rounded hidden sm:inline ${cred.color}`}>
-            {cred.icon} guidance
-          </span>
-        )}
-        {/* Tone trend: Q2 cautious → Q3 confident */}
-        {allConcalls && allConcalls.length >= 2 && (() => {
-          const sorted = [...allConcalls].sort((a, b) => a.quarter.localeCompare(b.quarter))
-          const prev = sorted[sorted.length - 2]
-          const curr = sorted[sorted.length - 1]
-          if (prev.tone !== curr.tone) {
-            const arrow = '→'
-            return (
-              <span className="text-label text-[var(--text-muted)] hidden sm:inline">
-                {prev.quarter.replace('FY', 'FY').slice(-6)}: {prev.tone} {arrow} {curr.tone}
-              </span>
-            )
-          }
-          return null
-        })()}
-        <div className="hidden sm:flex gap-0.5 ml-1">
-          {hist.reactions.slice(0, 4).map((r, j) => (
-            <span key={j} className={`text-label font-mono px-1 rounded ${r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>
-              {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
-            </span>
-          ))}
+    <div onClick={onSelect}
+      className={`flex items-center gap-2 px-3 py-2.5 cursor-pointer border-l-2 transition ${
+        selected ? 'bg-[var(--surface-light)] border-accent' : 'border-transparent hover:bg-[var(--surface-light)]/50'
+      }`}>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="text-body font-semibold">{sym}</span>
+          {tone && <span className={`text-label px-1 rounded ${
+            tone === 'confident' ? 'bg-bull/10 text-bull' : tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : tone === 'defensive' ? 'bg-bear/10 text-bear' : 'text-[var(--text-muted)]'
+          }`}>{tone}</span>}
+          {cred.total > 0 && <span className={`text-label hidden sm:inline ${cred.color}`}>{cred.icon}</span>}
         </div>
-        <span className="text-label text-[var(--text-muted)] ml-auto">±{hist.avg_move}%</span>
-        <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ${expanded ? 'rotate-180' : ''}`}>▼</span>
+        {toneChange && <div className="text-label text-[var(--text-muted)] truncate">{toneChange}</div>}
       </div>
+      <div className="flex gap-0.5 flex-shrink-0">
+        {hist.reactions.slice(0, 3).map((r, j) => (
+          <span key={j} className={`text-label font-mono px-1 rounded ${r.change_pct >= 0 ? 'bg-bull/10 text-bull' : 'bg-bear/10 text-bear'}`}>
+            {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
+          </span>
+        ))}
+      </div>
+      <span className="text-label text-[var(--text-muted)] flex-shrink-0">±{hist.avg_move}%</span>
+    </div>
+  )
+}
 
-      {/* Expanded: reaction bars + concall details */}
-      {expanded && (
-        <div className="px-3 pb-3 border-t border-[var(--border)] pt-3 space-y-4">
-
-          {/* Reaction history — fixed columns */}
-          <div>
-            <div className="text-label font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-2">Result Day History</div>
-            <div className="space-y-1.5">
-              {hist.reactions.map((r, j) => (
-                <div key={j} className="grid text-label" style={{ gridTemplateColumns: '88px 1fr 52px 56px', gap: '8px', alignItems: 'center' }}>
-                  <span className="text-[var(--text-muted)] font-mono text-[10px]">{r.date?.slice(0, 10)}</span>
-                  <div className="h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/60' : 'bg-bear/60'}`}
-                      style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
-                  </div>
-                  <span className={`font-mono text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>
-                    {r.change_pct >= 0 ? '+' : ''}{r.change_pct}%
-                  </span>
-                  <span className="text-[var(--text-muted)] text-right text-[10px]">
-                    {r.vol_ratio > 1.5 ? `${r.vol_ratio}x vol` : ''}
-                  </span>
+function ResultDetail({ sym, hist, concalls, price, sigs, onClose }: {
+  sym: string; hist?: ResultHistory; concalls?: ConcallQuarter[]
+  price?: PriceData; sigs?: SignalData[]; onClose: () => void
+}) {
+  const cc = concalls?.[0]
+  const cred = getCredibility(cc?.prev_guidance_met || [])
+  const changePct = price?.prev_close ? Math.round((price.close - price.prev_close) / price.prev_close * 1000) / 10 : null
+  const topSignal = sigs?.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))?.[0]
+  return (
+    <div className="max-w-2xl">
+      <div className="flex items-center gap-3 mb-5">
+        <button onClick={onClose} className="md:hidden text-[var(--text-muted)] hover:text-[var(--text)] mr-1">←</button>
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-bold">{sym}</h2>
+            {price && <span className="font-mono text-body">₹{price.close.toLocaleString('en-IN')}</span>}
+            {changePct != null && <span className={`font-mono text-label ${changePct >= 0 ? 'text-bull' : 'text-bear'}`}>{changePct >= 0 ? '+' : ''}{changePct}%</span>}
+          </div>
+          {topSignal && <div className="text-label text-[var(--text-muted)]">Pattern: <span className={topSignal.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}>{topSignal.pattern}</span><Link href={'/scan?symbol=' + sym} className="ml-2 text-accent hover:underline">View chart →</Link></div>}
+        </div>
+      </div>
+      {hist && hist.reactions.length > 0 && (
+        <div className="mb-5">
+          <div className="text-label font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-2">Result Day History · {hist.bias} bias · avg ±{hist.avg_move}% · {hist.up_ratio} up</div>
+          <div className="space-y-1.5">
+            {hist.reactions.map((r, j) => (
+              <div key={j} className="grid text-label" style={{ gridTemplateColumns: '88px 1fr 52px 56px', gap: '8px', alignItems: 'center' }}>
+                <span className="text-[var(--text-muted)] font-mono text-[10px]">{r.date?.slice(0, 10)}</span>
+                <div className="h-2 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/60' : 'bg-bear/60'}`} style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(hist.avg_move * 2, 1) * 100, 100)}%` }} />
+                </div>
+                <span className={`font-mono text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>{r.change_pct >= 0 ? '+' : ''}{r.change_pct}%</span>
+                <span className="text-[var(--text-muted)] text-right text-[10px]">{r.vol_ratio > 1.5 ? r.vol_ratio + 'x vol' : ''}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {concalls && concalls.length >= 2 && (
+        <div className="mb-5">
+          <div className="text-label font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-2">Management Tone Trend</div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {[...concalls].sort((a, b) => a.quarter.localeCompare(b.quarter)).map((q, i, arr) => (
+              <div key={i} className="flex items-center gap-2">
+                <div className="text-center">
+                  <div className={`text-label px-2 py-1 rounded font-medium ${q.tone === 'confident' ? 'bg-bull/10 text-bull' : q.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : q.tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'}`}>{q.tone}</div>
+                  <div className="text-label text-[var(--text-muted)] mt-0.5">{q.quarter}</div>
+                </div>
+                {i < arr.length - 1 && <span className="text-[var(--text-muted)]">→</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {cc && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-label font-semibold">Last Concall — {cc.quarter}</span>
+            {cc.transcript_url && <a href={cc.transcript_url} target="_blank" rel="noopener" className="text-label text-accent hover:underline">PDF ↗</a>}
+            <span className={`text-label px-1.5 py-0.5 rounded font-medium ml-auto ${cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : cc.tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'}`}>{cc.tone}</span>
+            {cred.total > 0 && <span className={`text-label px-1.5 py-0.5 rounded font-medium ${cred.color}`}>{cred.icon} guidance</span>}
+          </div>
+          {cc.key_quote && <div className="border-l-2 border-accent/40 pl-3"><p className="text-label text-[var(--text-muted)] italic">"{cc.key_quote}"</p></div>}
+          {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)]">{cc.tone_reasoning}</p>}
+          {cc.actuals?.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] mb-1.5">Latest Numbers</div>
+              {cc.actuals.map((a: any, k: number) => (
+                <div key={k} className="flex items-baseline justify-between gap-3 text-label py-0.5">
+                  <span className="text-[var(--text-muted)] flex-1 truncate">{a.metric}</span>
+                  <span className="font-mono">{a.value}</span>
+                  {a.yoy_change && <span className={`font-mono text-[10px] ${String(a.yoy_change).startsWith('+') ? 'text-bull' : String(a.yoy_change).startsWith('-') ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{a.yoy_change}</span>}
                 </div>
               ))}
             </div>
-          </div>
-
-          {/* Concall details */}
-          {cc && (
-            <div className="border-t border-[var(--border)] pt-3 space-y-3">
-              {/* Header with credibility score */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-label font-semibold">Last Concall</span>
-                <span className="text-label text-[var(--text-muted)]">{cc.quarter}</span>
-                {cc.transcript_url && (
-                  <a href={cc.transcript_url} target="_blank" rel="noopener"
-                    className="text-label text-accent hover:underline flex-shrink-0">PDF ↗</a>
-                )}
-                {cc.tone && <span className={`text-label px-1.5 py-0.5 rounded font-medium ml-auto ${
-                  cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : cc.tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
-                }`}>{cc.tone}</span>}
-                {cred.total > 0 && (
-                  <span className={`text-label px-1.5 py-0.5 rounded font-medium ${cred.color}`}>
-                    {cred.icon} guidance
-                  </span>
-                )}
-              </div>
-
-              {/* Key quote — most important verbatim sentence */}
-              {cc.key_quote && (
-                <div className="border-l-2 border-accent/40 pl-3">
-                  <p className="text-label text-[var(--text-muted)] italic">"{cc.key_quote}"</p>
+          )}
+          {cc.prev_guidance_met && cc.prev_guidance_met.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] mb-1.5">Guidance Track Record</div>
+              {cc.prev_guidance_met.map((g: any, k: number) => (
+                <div key={k} className="flex items-center gap-2 text-label py-0.5">
+                  <span className={g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-yellow-400'}>{g.verdict === 'beat' ? '✓' : g.verdict === 'missed' ? '✗' : '~'}</span>
+                  <span className="text-[var(--text-muted)] flex-1 truncate">{g.metric}</span>
+                  <span className="font-mono text-[var(--text-muted)]">guided {g.guided}</span>
+                  <span className="text-[var(--text-muted)]">→</span>
+                  <span className={`font-mono ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : ''}`}>{g.actual}</span>
                 </div>
-              )}
-
-              {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)]">{cc.tone_reasoning}</p>}
-
-              {/* Actuals */}
-              {cc.actuals?.length > 0 && (
-                <div>
-                  <div className="text-label text-[var(--text-muted)] mb-1.5">Latest Numbers</div>
-                  <div className="space-y-1">
-                    {cc.actuals.slice(0, 5).map((a: any, k: number) => (
-                      <div key={k} className="flex items-baseline justify-between gap-3 text-label">
-                        <span className="text-[var(--text-muted)] flex-1 min-w-0 truncate">{a.metric}</span>
-                        <span className="font-mono flex-shrink-0">{a.value}</span>
-                        {a.yoy_change && (
-                          <span className={`font-mono text-[10px] flex-shrink-0 ${
-                            String(a.yoy_change).startsWith('+') ? 'text-bull' :
-                            String(a.yoy_change).startsWith('-') ? 'text-bear' : 'text-[var(--text-muted)]'
-                          }`}>{a.yoy_change}</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Guidance vs Actual track record */}
-              {cc.prev_guidance_met && cc.prev_guidance_met.length > 0 && (
-                <div>
-                  <div className="text-label text-[var(--text-muted)] mb-1.5">Guidance Track Record</div>
-                  <div className="space-y-1">
-                    {cc.prev_guidance_met.map((g: any, k: number) => (
-                      <div key={k} className="flex items-center gap-2 text-label">
-                        <span className={`flex-shrink-0 ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-yellow-400'}`}>
-                          {g.verdict === 'beat' ? '✓' : g.verdict === 'missed' ? '✗' : '~'}
-                        </span>
-                        <span className="text-[var(--text-muted)] flex-1 truncate">{g.metric}</span>
-                        <span className="font-mono text-[var(--text-muted)]">guided {g.guided}</span>
-                        <span className="text-[var(--text-muted)]">→</span>
-                        <span className={`font-mono ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : ''}`}>{g.actual}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Forward guidance */}
-              {cc.guidance?.length > 0 && (
-                <div>
-                  <div className="text-label text-[var(--text-muted)] mb-1.5">Forward Guidance</div>
-                  <div className="space-y-1">
-                    {cc.guidance.map((g: any, k: number) => (
-                      <div key={k} className="grid text-label" style={{ gridTemplateColumns: '1fr auto auto', gap: '8px' }}>
-                        <span className="text-[var(--text-muted)]">{g.metric}</span>
-                        <span className="font-mono">{g.target}</span>
-                        {g.timeframe && <span className="text-[var(--text-muted)] text-[10px]">{g.timeframe}</span>}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Analyst concerns + Highlights + Risks */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {cc.analyst_concerns && cc.analyst_concerns.length > 0 && (
-                  <div>
-                    <div className="text-label text-[var(--text-muted)] mb-1">Analyst Concerns</div>
-                    {cc.analyst_concerns.map((c: string, k: number) => (
-                      <div key={k} className="text-label text-yellow-400/80 py-0.5 flex gap-1.5">
-                        <span className="flex-shrink-0">?</span>{c}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {cc.highlights?.length > 0 && (
-                  <div>
-                    <div className="text-label text-[var(--text-muted)] mb-1">Highlights</div>
-                    {cc.highlights.slice(0, 3).map((h: string, k: number) => (
-                      <div key={k} className="text-label text-[var(--text-muted)] py-0.5 flex gap-1.5">
-                        <span className="text-bull flex-shrink-0">•</span>{h}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {cc.risks?.length > 0 && (
-                  <div>
-                    <div className="text-label text-[var(--text-muted)] mb-1">Risks</div>
-                    {cc.risks.slice(0, 3).map((r: string, k: number) => (
-                      <div key={k} className="text-label text-bear/70 py-0.5 flex gap-1.5">
-                        <span className="flex-shrink-0">⚠</span>{r}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              ))}
             </div>
           )}
+          {cc.guidance?.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] mb-1.5">Forward Guidance</div>
+              {cc.guidance.map((g: any, k: number) => (
+                <div key={k} className="flex gap-3 text-label py-0.5">
+                  <span className="text-[var(--text-muted)] flex-1">{g.metric}</span>
+                  <span className="font-mono">{g.target}</span>
+                  {g.timeframe && <span className="text-[var(--text-muted)] text-[10px]">{g.timeframe}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {cc.analyst_concerns && cc.analyst_concerns.length > 0 && (
+              <div>
+                <div className="text-label text-[var(--text-muted)] mb-1">Analyst Concerns</div>
+                {cc.analyst_concerns.map((c: string, k: number) => <div key={k} className="text-label text-yellow-400/80 py-0.5 flex gap-1.5"><span>?</span>{c}</div>)}
+              </div>
+            )}
+            {cc.highlights?.length > 0 && (
+              <div>
+                <div className="text-label text-[var(--text-muted)] mb-1">Highlights</div>
+                {cc.highlights.slice(0, 3).map((h: string, k: number) => <div key={k} className="text-label text-[var(--text-muted)] py-0.5 flex gap-1.5"><span className="text-bull">•</span>{h}</div>)}
+              </div>
+            )}
+            {cc.risks?.length > 0 && (
+              <div>
+                <div className="text-label text-[var(--text-muted)] mb-1">Risks</div>
+                {cc.risks.slice(0, 3).map((r: string, k: number) => <div key={k} className="text-label text-bear/70 py-0.5 flex gap-1.5"><span>⚠</span>{r}</div>)}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
   )
 }
-
 function ResultSection({ label, sublabel, dot, entries, history, concalls, prices, signals }: {
   label: string; sublabel?: string; dot?: string
   entries: (ResultEntry & { _days: number })[]
