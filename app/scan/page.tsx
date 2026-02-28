@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense, Component, ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { PAYWALL_ENABLED, PLANS } from '../lib/paywall'
 import { supabase } from '../lib/supabase'
 import { fetchCDN } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
@@ -89,7 +90,6 @@ function useWatchlist() {
         return prev.filter(s => s !== sym)
       }
       // Paywall: limit watchlist size for free users
-      const { PAYWALL_ENABLED, PLANS } = require('../lib/paywall')
       if (PAYWALL_ENABLED && prev.length >= PLANS.free.watchlistLimit) {
         alert(`Free plan allows up to ${PLANS.free.watchlistLimit} watchlist stocks. Upgrade to Pro for unlimited.`)
         return prev
