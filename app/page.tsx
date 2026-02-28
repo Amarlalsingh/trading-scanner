@@ -32,10 +32,18 @@ export default function Landing() {
       fetchCDN<TrackRecord>('api/track_record.json').catch(() => null),
       fetchCDN<Sector[]>('api/market.json').catch(() => []),
     ]).then(([sigs, tr, market]) => {
-      // Show top breakout signals
+      // Show top breakout signals — one per pattern type, highest confidence
       const breakouts = sigs.filter(s => s.drawing?.status === 'BREAKOUT' || s.drawing?.status === '52W_BREAKOUT')
         .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
-      setSignals(breakouts)  // keep all, display top 8
+      // Pick best signal per pattern (deduplicate by pattern base name)
+      const seen = new Set<string>()
+      const diverse = breakouts.filter(s => {
+        const base = (s.pattern || '').replace(' (W)', '').replace(/\s+\d+\s+EMA/, ' EMA')
+        if (seen.has(base)) return false
+        seen.add(base)
+        return true
+      })
+      setSignals(diverse.length >= 4 ? diverse : breakouts)  // fall back to top signals if not enough diversity
       if (tr) setTrack(tr)
       const b = market?.find(r => r.sector === '_breadth')
       if (b) setBreadth(b.data)
