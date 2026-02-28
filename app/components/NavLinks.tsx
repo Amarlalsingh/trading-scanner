@@ -6,8 +6,12 @@ const links = [
   { href: '/market', label: 'Market' },
   { href: '/results', label: 'Results' },
   { href: '/track-record', label: 'Track Record' },
-  { href: '/pricing', label: 'Pricing' },
 ]
+
+// Only show Pricing when paywall is enabled
+if (process.env.NEXT_PUBLIC_PAYWALL_ENABLED === 'true') {
+  links.push({ href: '/pricing', label: 'Pricing' })
+}
 
 export function NavLinks() {
   const pathname = usePathname()

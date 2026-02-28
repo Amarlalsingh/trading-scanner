@@ -447,7 +447,7 @@ export default function Landing() {
             <div>
               <div className="text-label font-semibold mb-3">Product</div>
               <div className="space-y-2">
-                {[['Scanner', '/scan'], ['Market', '/market'], ['Results', '/results'], ['Track Record', '/track-record'], ['Pricing', '/pricing']].map(([l, h]) => (
+                {[['Scanner', '/scan'], ['Market', '/market'], ['Results', '/results'], ['Track Record', '/track-record']].map(([l, h]) => (
                   <div key={l}><Link href={h} className="text-label text-[var(--text-muted)] hover:text-[var(--text)] transition">{l}</Link></div>
                 ))}
               </div>
