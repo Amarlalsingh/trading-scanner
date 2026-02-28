@@ -99,22 +99,22 @@ export default function PricingPage() {
       {/* Comparison table */}
       <div className="rounded-xl border border-[var(--border)] overflow-hidden mb-8">
         <div className="grid grid-cols-3 px-4 py-2.5 bg-[var(--surface)] border-b border-[var(--border)]">
-          <div className="text-label font-semibold text-[var(--text-muted)]">Feature</div>
-          <div className="text-label font-semibold text-center text-[var(--text-muted)]">Free</div>
-          <div className="text-label font-semibold text-center text-accent">Pro</div>
+          <div className="text-body font-semibold text-[var(--text-muted)]">Feature</div>
+          <div className="text-body font-semibold text-center text-[var(--text-muted)]">Free</div>
+          <div className="text-body font-semibold text-center text-accent">Pro</div>
         </div>
         {COMPARE.map((row, i) => (
-          <div key={i} className={`grid grid-cols-3 px-4 py-2.5 text-label border-b border-[var(--border)]/40 last:border-0 ${i % 2 === 0 ? '' : 'bg-[var(--surface)]/40'}`}>
+          <div key={i} className={`grid grid-cols-3 px-4 py-2.5 text-body border-b border-[var(--border)]/40 last:border-0 ${i % 2 === 0 ? '' : 'bg-[var(--surface)]/40'}`}>
             <div className="text-[var(--text-muted)] pr-3">{row.feature}</div>
             <div className="text-center">
               {row.free === true ? <span className="text-bull">✓</span>
                 : row.free === false ? <span className="text-[var(--text-muted)] opacity-30">—</span>
-                : <span className="text-[var(--text-muted)] text-[10px]">{row.free}</span>}
+                : <span className="text-[var(--text-muted)] text-label">{row.free}</span>}
             </div>
             <div className="text-center">
               {row.pro === true ? <span className="text-bull">✓</span>
                 : row.pro === false ? <span className="text-[var(--text-muted)] opacity-30">—</span>
-                : <span className="text-accent font-medium text-[10px]">{row.pro}</span>}
+                : <span className="text-accent font-medium text-label">{row.pro}</span>}
             </div>
           </div>
         ))}
@@ -131,7 +131,7 @@ export default function PricingPage() {
         ].map((f, i) => (
           <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="text-sm font-semibold mb-1">{f.q}</div>
-            <div className="text-label text-[var(--text-muted)]">{f.a}</div>
+            <div className="text-body text-[var(--text-muted)]">{f.a}</div>
           </div>
         ))}
       </div>
