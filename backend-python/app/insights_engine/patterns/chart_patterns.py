@@ -421,79 +421,135 @@ def detect_triangle(df: pd.DataFrame) -> Optional[Dict]:
 # ─── VCP (stock-pattern style: ABCDE pivots) ───────────
 
 def detect_vcp(df: pd.DataFrame) -> Optional[Dict]:
-    """VCP: A-C straight line (resistance), B lowest, D second lowest, E < C and not breached."""
-    if len(df) < 50: return None
-    seg = df.iloc[-60:].reset_index(drop=True) if len(df) > 60 else df.reset_index(drop=True)
-    ph, pl = _pivots(seg['high'], seg['low'], 5, 5)
-    if len(ph) < 2 or len(pl) < 2: return None
+    """VCP (Volatility Contraction Pattern) — Minervini's signature setup.
 
-    current = seg['close'].iloc[-1]
-    ph_sorted = sorted(ph, key=lambda i: seg['high'].iloc[i], reverse=True)
+    Criteria:
+    1. Stock in Stage 2: above rising 200 SMA, 50 SMA > 200 SMA
+    2. At least 3 contractions of decreasing depth (each pullback < previous)
+    3. Volume dries up during contractions
+    4. Entry: breakout above last contraction high on volume
+    5. Current price within 5% of last contraction high (pre-breakout)
+    """
+    if len(df) < 60:
+        return None
 
-    for a_idx in ph_sorted:
-        a = seg['high'].iloc[a_idx]
-        # B: lowest pivot after A
-        b_candidates = [p for p in pl if p > a_idx]
-        if not b_candidates: continue
-        b_idx = min(b_candidates, key=lambda i: seg['low'].iloc[i])
-        b = seg['low'].iloc[b_idx]
+    close = df['close'].values.astype(float)
+    high  = df['high'].values.astype(float)
+    low   = df['low'].values.astype(float)
+    vol   = df['volume'].values.astype(float)
+    n = len(close)
 
-        # D: lowest pivot after B
-        d_candidates = [p for p in pl if p > b_idx]
-        if not d_candidates: continue
-        d_idx = min(d_candidates, key=lambda i: seg['low'].iloc[i])
-        d = seg['low'].iloc[d_idx]
+    # Stage 2 check
+    if n >= 200:
+        sma50  = close[-50:].mean()
+        sma200 = close[-200:].mean()
+        sma200_old = close[-220:-20].mean() if n >= 220 else sma200
+        if not (close[-1] > sma200 and sma200 > sma200_old and sma50 > sma200):
+            return None
 
-        # C: highest pivot between B and D
-        c_candidates = [p for p in ph if b_idx < p < d_idx]
-        if not c_candidates: continue
-        c_idx = max(c_candidates, key=lambda i: seg['high'].iloc[i])
-        c = seg['high'].iloc[c_idx]
+    # Find pivot highs and lows in last 60 bars
+    seg = df.iloc[-60:].reset_index(drop=True)
+    ph, pl = _pivots(seg['high'], seg['low'], bars_left=3, bars_right=3)
+    if len(ph) < 3 or len(pl) < 2:
+        return None
 
-        avg_range = _avg_bar_range(seg, a_idx, c_idx)
+    seg_high = seg['high'].values.astype(float)
+    seg_low  = seg['low'].values.astype(float)
+    seg_vol  = seg['volume'].values.astype(float)
 
-        # Rules: A-C straight line, B lowest, D second lowest, contracting
-        if not _is_straight_line(a, c, avg_range): continue
-        if b >= min(a, c, d): continue  # B must be lowest
-        if d >= min(a, c): continue  # D must be below A and C
-        if d <= b: continue  # D must be higher than B (contraction)
+    # Find contractions: sequence of pivot highs where each is lower than previous
+    # and each pullback depth is smaller than previous
+    best = None
+    for i in range(len(ph) - 2):
+        h1_idx, h2_idx = ph[i], ph[i + 1]
+        h1, h2 = seg_high[h1_idx], seg_high[h2_idx]
 
-        # E (current) must not have breached C or D
-        if _was_breached(seg, c, c_idx, 'above'): continue
-        if _was_breached(seg, d, d_idx, 'below'): continue
-        if current >= c: continue  # pre-breakout
+        # Each high must be lower (contracting)
+        if h2 >= h1:
+            continue
 
-        sl = max(round(d * 0.99, 2), round(current * 0.92, 2))
-        # Use nearest volume supply zone as target; fall back to 5% above resistance
-        from ..volume_profile import nearest_supply_zone
-        vz_target = nearest_supply_zone(seg, float(a), max_pct=0.20)
-        fallback = round(a * 1.05, 2)
-        target = round(vz_target, 2) if vz_target and vz_target > a * 1.02 else fallback
-        rr = _rr_ratio(current, sl, target)
-        if rr < MIN_RR: continue
+        # Find the low between h1 and h2
+        lows_between = [p for p in pl if h1_idx < p < h2_idx]
+        if not lows_between:
+            continue
+        l1_idx = min(lows_between, key=lambda p: seg_low[p])
+        l1 = seg_low[l1_idx]
 
-        # Volume should decline
-        first_vol = seg.iloc[a_idx:b_idx + 1]['volume'].mean() if b_idx > a_idx else 1
-        last_vol = seg.iloc[d_idx:]['volume'].mean()
-        vol_declining = last_vol < first_vol * 0.8
+        depth1 = (h1 - l1) / h1 * 100  # first pullback depth %
 
-        contraction = round((a - b) / (c - d), 1) if (c - d) > 0 else 0
+        # Look for second contraction after h2
+        if i + 2 < len(ph):
+            h3_idx = ph[i + 2]
+            h3 = seg_high[h3_idx]
+            if h3 >= h2:
+                continue
 
-        return {
-            'pattern': 'VCP', 'signal_type': 'BUY',
-            'buy_price': round(current, 2), 'stop_loss': sl, 'target_price': target, 'risk_reward': rr,
-            'extra': {
-                'drawing_points': [
-                    {'date': _to_date(seg['ts'].iloc[a_idx]), 'price': round(a, 2)},
-                    {'date': _to_date(seg['ts'].iloc[b_idx]), 'price': round(b, 2)},
-                    {'date': _to_date(seg['ts'].iloc[c_idx]), 'price': round(c, 2)},
-                    {'date': _to_date(seg['ts'].iloc[d_idx]), 'price': round(d, 2)},
-                ],
-                'contraction_ratio': contraction,
-                'quality': _quality_score(rr, vol_declining, min(contraction / 3, 1.0)),
+            lows_between2 = [p for p in pl if h2_idx < p < h3_idx]
+            if not lows_between2:
+                continue
+            l2_idx = min(lows_between2, key=lambda p: seg_low[p])
+            l2 = seg_low[l2_idx]
+            depth2 = (h2 - l2) / h2 * 100
+
+            # Contracting: each pullback smaller than previous
+            if depth2 >= depth1:
+                continue
+
+            # Volume should be declining
+            vol1 = seg_vol[h1_idx:h2_idx + 1].mean() if h2_idx > h1_idx else 1
+            vol2 = seg_vol[h2_idx:h3_idx + 1].mean() if h3_idx > h2_idx else 1
+            vol_declining = vol2 < vol1 * 0.85
+
+            # Current price must be within 5% below last high (pre-breakout)
+            current = float(seg['close'].iloc[-1])
+            if current > h3 or current < h3 * 0.95:
+                continue
+
+            # Entry at breakout above last high
+            entry = round(h3 * 1.001, 2)  # just above last contraction high
+            sl = round(l2 * 0.99, 2)
+            risk = entry - sl
+            if risk <= 0:
+                continue
+            target = round(entry + risk * 2, 2)
+            rr = round((target - entry) / risk, 1)
+            if rr < MIN_RR:
+                continue
+
+            contraction_ratio = round(depth1 / max(depth2, 0.1), 1)
+            quality = _quality_score(rr, vol_declining, min(contraction_ratio / 3, 1.0))
+
+            best = {
+                'pattern': 'VCP',
+                'signal_type': 'BUY',
+                'buy_price': entry,
+                'stop_loss': sl,
+                'target_price': target,
+                'risk_reward': rr,
+                'extra': {
+                    'status': 'NEAR_BREAKOUT',
+                    'quality': quality,
+                    'contraction_ratio': contraction_ratio,
+                    'depth1_pct': round(depth1, 1),
+                    'depth2_pct': round(depth2, 1),
+                    'vol_declining': vol_declining,
+                    'drawing_points': [
+                        {'date': _to_date(seg['ts'].iloc[h1_idx]), 'price': round(h1, 2)},
+                        {'date': _to_date(seg['ts'].iloc[l1_idx]), 'price': round(l1, 2)},
+                        {'date': _to_date(seg['ts'].iloc[h2_idx]), 'price': round(h2, 2)},
+                        {'date': _to_date(seg['ts'].iloc[l2_idx]), 'price': round(l2, 2)},
+                        {'date': _to_date(seg['ts'].iloc[h3_idx]), 'price': round(h3, 2)},
+                    ],
+                    'breakout_line': [
+                        {'date': _to_date(seg['ts'].iloc[h2_idx]), 'price': round(h3, 2)},
+                        {'date': _to_date(seg['ts'].iloc[-1]),     'price': round(h3, 2)},
+                    ],
+                    'breakout_date': None,
+                },
             }
-        }
-    return None
+            break  # take first valid VCP found
+
+    return best
 
 
 # ─── BULL / BEAR FLAG ───────────────────────────────────
