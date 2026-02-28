@@ -200,6 +200,11 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
   upCount: number; totalCount: number
 }) {
   const [expanded, setExpanded] = useState(false)
+  const credibility = cc?.prev_guidance_met?.length ? (() => {
+    const beats = cc.prev_guidance_met!.filter((g: any) => g.verdict === 'beat').length
+    const total = cc.prev_guidance_met!.length
+    return { beats, total, color: beats / total >= 0.6 ? 'text-bull' : beats / total <= 0.3 ? 'text-bear' : 'text-yellow-400' }
+  })() : null
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
       {/* Header — always visible */}
@@ -216,13 +221,11 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
           }`}>{tone}</span>
         )}
         {/* Credibility badge in collapsed view */}
-        {cc?.prev_guidance_met && cc.prev_guidance_met.length > 0 && (() => {
-          const beats = cc.prev_guidance_met.filter((g: any) => g.verdict === 'beat').length
-          const total = cc.prev_guidance_met.length
-          return <span className={`text-label px-1.5 py-0.5 rounded hidden sm:inline ${beats / total >= 0.6 ? 'text-bull' : beats / total <= 0.3 ? 'text-bear' : 'text-yellow-400'}`}>
-            {beats === total ? '✓' : beats === 0 ? '✗' : '~'} {beats}/{total} guidance
+        {credibility && (
+          <span className={`text-label px-1.5 py-0.5 rounded hidden sm:inline ${credibility.color}`}>
+            {credibility.beats === credibility.total ? '✓' : credibility.beats === 0 ? '✗' : '~'} {credibility.beats}/{credibility.total} guidance
           </span>
-        })()}
+        )}
         {/* Mini reaction badges */}
         <div className="hidden sm:flex gap-0.5 ml-1">
           {hist.reactions.slice(0, 4).map((r, j) => (
@@ -271,16 +274,11 @@ function HistoryCard({ sym, hist, cc, tone, upCount, totalCount }: {
                 {cc.tone && <span className={`text-label px-1.5 py-0.5 rounded font-medium ml-auto ${
                   cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : cc.tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
                 }`}>{cc.tone}</span>
-                {/* Credibility score from prev_guidance_met */}
-                {cc.prev_guidance_met && cc.prev_guidance_met.length > 0 && (() => {
-                  const beats = cc.prev_guidance_met.filter(g => g.verdict === 'beat').length
-                  const total = cc.prev_guidance_met.length
-                  return (
-                    <span className={`text-label px-1.5 py-0.5 rounded font-medium ${beats / total >= 0.6 ? 'bg-bull/10 text-bull' : beats / total <= 0.3 ? 'bg-bear/10 text-bear' : 'bg-yellow-400/10 text-yellow-400'}`}>
-                      {beats === total ? '✓' : beats === 0 ? '✗' : '~'} Beat {beats}/{total} guidance
-                    </span>
-                  )
-                })()}
+                {credibility && (
+                  <span className={`text-label px-1.5 py-0.5 rounded font-medium ${credibility.color}`}>
+                    {credibility.beats === credibility.total ? '✓' : credibility.beats === 0 ? '✗' : '~'} Beat {credibility.beats}/{credibility.total} guidance
+                  </span>
+                )}
               </div>
 
               {/* Key quote — most important verbatim sentence */}
