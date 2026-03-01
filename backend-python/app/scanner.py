@@ -575,9 +575,9 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
 
     # ML scoring — score the stock once, attach probability to each signal
     # Model predicts P(price hits +8% before -3% in 30 days) — trained on bullish patterns
-    # BUY signals:  show if ml_prob >= 0.65 (model confident stock goes up)
+    # BUY signals:  show if ml_prob >= THRESHOLD (model confident stock goes up)
     # SELL signals: show if ml_prob <= 0.35 (model says stock unlikely to go up = bearish)
-    # 0.35 < ml_prob < 0.65: uncertain, suppress both
+    # Price Action: if ml_prob >= 0.85 and no actionable patterns, generate a pure PA signal
     ml_prob = None
     try:
         from .ml_scorer import score_signal, THRESHOLD as ML_THRESHOLD
@@ -594,5 +594,31 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
         actionable = [s for s in actionable if
                       (s['signal_type'] == 'BUY'  and ml_prob >= ML_THRESHOLD) or
                       (s['signal_type'] == 'SELL' and ml_prob <= 0.35)]
+
+        # Price Action signal — high ML score but no pattern-based actionable signal
+        PA_THRESHOLD = 0.85
+        has_buy_actionable = any(s['signal_type'] == 'BUY' for s in actionable)
+        if ml_prob >= PA_THRESHOLD and not has_buy_actionable:
+            entry = float(df['close'].iloc[-1])
+            sl    = float(df['low'].iloc[-10:].min())
+            risk  = entry - sl
+            if risk > 0:
+                target = round(entry + risk * 2, 2)
+                pa_signal = {
+                    'symbol': symbol,
+                    'pattern': 'Price Action',
+                    'signal_type': 'BUY',
+                    'detected_on': target_date,
+                    'confidence': round(ml_prob, 3),
+                    'ml_score': round(ml_prob, 3),
+                    'buy_price': round(entry, 2),
+                    'stop_loss': round(sl, 2),
+                    'target_price': target,
+                    'risk_reward': 2.0,
+                    'confirmations': buy_conf,
+                    'drawing': {'status': 'ENTRY'},
+                }
+                signals.append(pa_signal)
+                actionable.append(pa_signal)
 
     return {'symbol': symbol, 'signals': signals, 'sr': sr, 'actionable_signals': actionable}

@@ -19,7 +19,7 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), '..', 'models', 'signal_scorer.pkl')
-THRESHOLD = 0.65  # 60.3% win rate at this threshold
+THRESHOLD = 0.75  # 67.3% win rate | was 0.65 (60.3%)
 
 _model_cache = None
 
