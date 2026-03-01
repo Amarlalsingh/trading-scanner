@@ -29,21 +29,26 @@ DEFAULTS = {
         'rr_target':          2.0,
         'hold_days':          45,
     },
+    'MACD Crossover': {
+        'fast': 12, 'slow': 26, 'signal': 9, 'hold_days': 20,
+    },
+    'Supertrend': {
+        'period': 10, 'multiplier': 3.0, 'hold_days': 20,
+    },
+    'RSI Divergence': {
+        'period': 14, 'oversold': 40, 'diverge_min': 3, 'hold_days': 20,
+    },
 }
 
 _cache: dict | None = None
 
 
 def get_params(pattern_type: str) -> dict:
-    """Return optimized params for pattern_type ('surfer' or 'breakout').
-    
-    Falls back to defaults if no optimized params exist.
-    Cached after first load.
-    """
+    """Return optimized params for a pattern type. Falls back to defaults."""
     global _cache
     if _cache is None:
         _cache = _load()
-    return _cache.get(pattern_type, DEFAULTS[pattern_type])
+    return _cache.get(pattern_type, DEFAULTS.get(pattern_type, {}))
 
 
 def _load() -> dict:

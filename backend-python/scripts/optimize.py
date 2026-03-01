@@ -62,13 +62,32 @@ SURFER_GRID = {
 
 BREAKOUT_GRID = {
     'lookback_days':     [130, 260],
-    'min_volume_ratio':  [1.0, 1.5, 2.0],  # added 2.0 — IBD requires heavy volume
+    'min_volume_ratio':  [1.0, 1.5, 2.0],
     'max_dist_from_high':[0.01],
     'sl_pct':            [0.05, 0.07, 0.10],
     'rr_target':         [1.5, 2.0, 2.5],
     'hold_days':         [30, 45],
-    # Quality filters
     'require_stage2':    [False, True],
+}
+
+MACD_GRID = {
+    'fast':    [8, 12],
+    'slow':    [21, 26],
+    'signal':  [7, 9],
+    'hold_days': [20, 30],
+}
+
+SUPERTREND_GRID = {
+    'period':     [7, 10, 14],
+    'multiplier': [2.0, 3.0, 4.0],
+    'hold_days':  [20, 30],
+}
+
+RSI_GRID = {
+    'period':      [10, 14],
+    'oversold':    [35, 40],
+    'diverge_min': [3, 5],
+    'hold_days':   [20, 30],
 }
 
 
@@ -425,9 +444,12 @@ def optimize(start: date, end: date, pattern_type: str = 'all', test_mode: bool 
         logger.info("Optimizing Breakout parameters...")
         _optimize_breakout(all_data, train_days, test_days, day_prices, results_by_params)
 
+    if pattern_type in ('all', 'indicators'):
+        logger.info("Optimizing MACD/Supertrend/RSI parameters...")
+        _optimize_indicators(all_data, train_days, test_days, day_prices, results_by_params)
+
     _print_results(results_by_params)
     best_params = _save_best_params(results_by_params)
-
     if best_params and not test_mode:
         _export_track_record(best_params, all_data, trading_days, day_prices, ema_cache)
         _save_signals_locally(best_params, all_data, trading_days, day_prices, ema_cache)
@@ -636,6 +658,180 @@ def _summarize(results: list[Result]) -> dict:
         'avg_loss': round(sum(r.return_pct for r in losses) / len(losses), 2) if losses else 0,
         'avg_days': round(sum(r.days_held for r in results) / len(results), 1),
     }
+
+
+# ── MACD / RSI / Supertrend optimization ─────────────────────────────────────
+
+def _ema_np(arr: np.ndarray, period: int) -> np.ndarray:
+    out = np.full(len(arr), np.nan)
+    if len(arr) < period:
+        return out
+    k = 2.0 / (period + 1)
+    out[period - 1] = arr[:period].mean()
+    for i in range(period, len(arr)):
+        out[i] = arr[i] * k + out[i - 1] * (1 - k)
+    return out
+
+
+def _rsi_np(arr: np.ndarray, period: int) -> np.ndarray:
+    out = np.full(len(arr), np.nan)
+    if len(arr) < period + 1:
+        return out
+    d = np.diff(arr)
+    g = np.where(d > 0, d, 0.0)
+    l = np.where(d < 0, -d, 0.0)
+    ag, al = g[:period].mean(), l[:period].mean()
+    for i in range(period, len(arr)):
+        ag = (ag * (period - 1) + g[i - 1]) / period
+        al = (al * (period - 1) + l[i - 1]) / period
+        rs = ag / al if al > 0 else 100
+        out[i] = 100 - 100 / (1 + rs)
+    return out
+
+
+def _optimize_indicator(pattern_name: str, grid: dict, detect_fn,
+                        all_data: dict, train_days: list, test_days: list,
+                        day_prices: dict, results_by_params: dict) -> None:
+    combos = list(itertools.product(*grid.values()))
+    keys = list(grid.keys())
+    logger.info("%s: testing %d combinations", pattern_name, len(combos))
+
+    for combo in combos:
+        params = dict(zip(keys, combo))
+        key = f"{pattern_name}|" + "|".join(f"{k}={v}" for k, v in params.items())
+        train_results, test_results = [], []
+
+        for sym, df in all_data.items():
+            closes = df['close'].values.astype(float)
+            highs  = df['high'].values.astype(float)
+            lows   = df['low'].values.astype(float)
+            dates  = df['_d'].values
+
+            for all_days, bucket in [(train_days, train_results), (test_days, test_results)]:
+                seen = {}
+                for day in all_days:
+                    idx = int(np.searchsorted(dates, day, side='right'))
+                    if idx < 60:
+                        continue
+                    sig = detect_fn(closes[:idx], highs[:idx], lows[:idx], params)
+                    if sig is None:
+                        continue
+                    sig_key = (sym, pattern_name)
+                    prev = seen.get(sig_key)
+                    if prev and (day - prev).days <= 10:
+                        continue
+                    seen[sig_key] = day
+                    entry, sl, target = sig['entry'], sig['sl'], sig['target']
+                    hold = params['hold_days']
+                    outcome, ret, days_held = 'EXPIRED', 0.0, hold
+                    dp = day_prices.get(sym, {})
+                    for d in range(1, hold + 1):
+                        future = day + timedelta(days=d)
+                        if future not in dp:
+                            continue
+                        h, l, _ = dp[future]
+                        if l <= sl:
+                            outcome, ret, days_held = 'STOPPED_OUT', (sl - entry) / entry * 100, d
+                            break
+                        if h >= target:
+                            outcome, ret, days_held = 'TARGET_HIT', (target - entry) / entry * 100, d
+                            break
+                    bucket.append(Result(sym, pattern_name, day, entry, sl, target, outcome, ret, days_held))
+
+        train_score = _score(train_results)
+        if train_score <= 0:
+            continue
+        test_score = _score(test_results)
+        results_by_params[key] = {
+            'pattern': pattern_name, 'params': params,
+            'train': _summarize(train_results), 'test': _summarize(test_results),
+            'train_score': train_score, 'test_score': test_score,
+            'combined_score': (train_score + test_score) / 2,
+        }
+
+
+def _detect_macd(closes, highs, lows, params):
+    fast, slow, sig_p = params['fast'], params['slow'], params['signal']
+    if len(closes) < slow + sig_p + 5:
+        return None
+    macd = _ema_np(closes, fast) - _ema_np(closes, slow)
+    signal = _ema_np(macd, sig_p)
+    if np.isnan(macd[-1]) or np.isnan(signal[-1]):
+        return None
+    if not (macd[-2] < signal[-2] and macd[-1] > signal[-1]):
+        return None
+    if macd[-1] < 0:
+        return None
+    entry = closes[-1]
+    sl = float(lows[-10:].min())
+    risk = entry - sl
+    if risk <= 0:
+        return None
+    return {'entry': entry, 'sl': sl, 'target': entry + risk * 2}
+
+
+def _detect_supertrend(closes, highs, lows, params):
+    period, mult = params['period'], params['multiplier']
+    if len(closes) < period + 10:
+        return None
+    tr = np.maximum(highs[1:] - lows[1:],
+         np.maximum(abs(highs[1:] - closes[:-1]), abs(lows[1:] - closes[:-1])))
+    atr = np.full(len(closes), np.nan)
+    atr[period] = tr[:period].mean()
+    for i in range(period + 1, len(closes)):
+        atr[i] = (atr[i-1] * (period - 1) + tr[i-1]) / period
+    hl2 = (highs + lows) / 2
+    upper = hl2 + mult * atr
+    lower = hl2 - mult * atr
+    direction = np.zeros(len(closes))
+    for i in range(period + 1, len(closes)):
+        if np.isnan(atr[i]):
+            continue
+        upper[i] = min(upper[i], upper[i-1]) if closes[i-1] <= upper[i-1] else upper[i]
+        lower[i] = max(lower[i], lower[i-1]) if closes[i-1] >= lower[i-1] else lower[i]
+        direction[i] = 1 if closes[i] > upper[i-1] else (-1 if closes[i] < lower[i-1] else direction[i-1])
+    if not (direction[-2] <= 0 and direction[-1] == 1):
+        return None
+    entry = closes[-1]
+    sl = float(lows[-period:].min())
+    risk = entry - sl
+    if risk <= 0:
+        return None
+    return {'entry': entry, 'sl': sl, 'target': entry + risk * 2}
+
+
+def _detect_rsi_opt(closes, highs, lows, params):
+    period, oversold, div_min = params['period'], params['oversold'], params['diverge_min']
+    if len(closes) < 30:
+        return None
+    rsi = _rsi_np(closes, period)
+    lows_30 = lows[-30:]
+    rsi_30  = rsi[-30:]
+    if np.any(np.isnan(rsi_30)):
+        return None
+    idx1 = int(np.argmin(lows_30[:-5]))
+    idx2 = int(np.argmin(lows_30[idx1+3:]) + idx1 + 3)
+    if idx2 >= len(lows_30) or idx1 >= idx2:
+        return None
+    if not (lows_30[idx2] < lows_30[idx1] * 0.99 and rsi_30[idx2] > rsi_30[idx1] + div_min):
+        return None
+    if rsi_30[idx2] > oversold:
+        return None
+    entry = closes[-1]
+    sl = float(lows_30[idx2]) * 0.99
+    risk = entry - sl
+    if risk <= 0:
+        return None
+    return {'entry': entry, 'sl': sl, 'target': entry + risk * 2}
+
+
+def _optimize_indicators(all_data, train_days, test_days, day_prices, results_by_params):
+    _optimize_indicator('MACD Crossover', MACD_GRID, _detect_macd,
+                        all_data, train_days, test_days, day_prices, results_by_params)
+    _optimize_indicator('Supertrend', SUPERTREND_GRID, _detect_supertrend,
+                        all_data, train_days, test_days, day_prices, results_by_params)
+    _optimize_indicator('RSI Divergence', RSI_GRID, _detect_rsi_opt,
+                        all_data, train_days, test_days, day_prices, results_by_params)
 
 
 def _print_results(results_by_params: dict):

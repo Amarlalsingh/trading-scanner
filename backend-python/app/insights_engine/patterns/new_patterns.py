@@ -166,6 +166,10 @@ def detect_engulfing(df: pd.DataFrame) -> Optional[Dict]:
 
 def detect_supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 3.0) -> Optional[Dict]:
     """Supertrend crossover — most popular indicator in Indian retail trading."""
+    from app.strategy_params import get_params
+    p = get_params('Supertrend')
+    period = p.get('period', period)
+    multiplier = p.get('multiplier', multiplier)
     if len(df) < period + 5:
         return None
 
@@ -267,12 +271,15 @@ def detect_supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 3.
 
 def detect_macd_crossover(df: pd.DataFrame) -> Optional[Dict]:
     """MACD line crosses above signal line while histogram turns positive."""
-    if len(df) < 35:
+    from app.strategy_params import get_params
+    p = get_params('MACD Crossover')
+    fast, slow, sig_p = p.get('fast', 12), p.get('slow', 26), p.get('signal', 9)
+    if len(df) < slow + sig_p + 5:
         return None
 
     close = df['close']
-    macd_line = _ema(close, 12) - _ema(close, 26)
-    signal_line = _ema(macd_line, 9)
+    macd_line = _ema(close, fast) - _ema(close, slow)
+    signal_line = _ema(macd_line, sig_p)
     hist = macd_line - signal_line
 
     # Crossover: MACD crossed above signal today
@@ -320,34 +327,34 @@ def detect_macd_crossover(df: pd.DataFrame) -> Optional[Dict]:
 
 def detect_rsi_divergence(df: pd.DataFrame) -> Optional[Dict]:
     """Bullish divergence: price makes lower low but RSI makes higher low."""
+    from app.strategy_params import get_params
+    p = get_params('RSI Divergence')
+    rsi_period = p.get('period', 14)
+    oversold    = p.get('oversold', 40)
+    div_min     = p.get('diverge_min', 3)
     if len(df) < 30:
         return None
 
     close = df['close']
-    rsi = _rsi(close)
+    rsi = _rsi(close, rsi_period)
 
     # Find two recent lows in price (last 30 bars)
     lows = df['low'].iloc[-30:].values
     rsi_vals = rsi.iloc[-30:].values
 
-    # Find the two lowest price points
-    idx1 = int(np.argmin(lows[:-5]))          # first low (earlier)
-    idx2 = int(np.argmin(lows[idx1+3:]) + idx1 + 3)  # second low (later)
+    idx1 = int(np.argmin(lows[:-5]))
+    idx2 = int(np.argmin(lows[idx1+3:]) + idx1 + 3)
 
     if idx2 >= len(lows) or idx1 >= idx2:
         return None
 
-    price_low1 = lows[idx1]
-    price_low2 = lows[idx2]
-    rsi_low1 = rsi_vals[idx1]
-    rsi_low2 = rsi_vals[idx2]
+    price_low1, price_low2 = lows[idx1], lows[idx2]
+    rsi_low1,   rsi_low2   = rsi_vals[idx1], rsi_vals[idx2]
 
-    # Bullish divergence: price lower low + RSI higher low
-    if not (price_low2 < price_low1 * 0.99 and rsi_low2 > rsi_low1 + 3):
+    if not (price_low2 < price_low1 * 0.99 and rsi_low2 > rsi_low1 + div_min):
         return None
 
-    # RSI must be oversold at second low (< 40)
-    if rsi_low2 > 40:
+    if rsi_low2 > oversold:
         return None
 
     # Current price must be recovering (above second low)
