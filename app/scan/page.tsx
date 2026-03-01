@@ -845,7 +845,12 @@ function Dashboard() {
                           const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
                           return <span className={`px-1.5 py-0.5 rounded text-label font-bold ${color}`}>S2 · {w}w</span>
                         })()}
-                        {sig.risk_reward && <span className="text-[var(--text-muted)] text-body ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
+                        {sig.risk_reward && (
+                          <span className="text-[var(--text-muted)] text-body ml-auto"
+                            title={`Risk:Reward — for every ₹1 risked, potential gain is ₹${sig.risk_reward.toFixed(1)}`}>
+                            R:R {sig.risk_reward.toFixed(1)}
+                          </span>
+                        )}
                         {(() => {
                           const ml = (sig as any).ml_score
                           const c = ml ?? sig.confidence
@@ -869,8 +874,11 @@ function Dashboard() {
                             const c = ml ?? sig.confidence
                             if (c == null) return null
                             const label = ml != null ? 'ML Score' : 'Score'
+                            const tip = ml != null
+                              ? `Probability this stock hits +8% before -3% in 30 days, based on 5 years of NSE data. ≥80% = high confidence.`
+                              : `Signal confidence based on volume, trend, and pattern quality.`
                             return (
-                              <div>
+                              <div title={tip}>
                                 <span className="text-[var(--text-muted)]">{label}</span><br/>
                                 <span className="font-mono">{(c * 100).toFixed(0)}%</span>
                                 {!ml && confidenceSummary(sig.confirmations, sig.signal_type) && (
@@ -885,7 +893,12 @@ function Dashboard() {
                             const days = Math.round((now.getTime() - d.getTime()) / 86400000)
                             return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d ago`
                           })()}</span></div>
-                          {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-[var(--text-muted)]">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
+                          {sig.confirmations?.stage2_weeks > 0 && (
+                            <div title="Stock is above all major moving averages in a confirmed uptrend (Minervini Stage 2)">
+                              <span className="text-[var(--text-muted)]">Stage 2</span><br/>
+                              <span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span>
+                            </div>
+                          )}
                           {sig.confirmations?.tight_stars > 0 && (
                             <div title={`Held intraday lows for ${sig.confirmations.tight_days} of last 60 days — sign of institutional accumulation`}>
                               <span className="text-[var(--text-muted)]">Tightness</span><br/>
