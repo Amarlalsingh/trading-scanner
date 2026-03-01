@@ -358,21 +358,20 @@ def _evaluate(sig: Signal, day_prices: dict, ema_cache: dict,
 
 def _score(results: list[Result]) -> float:
     """Score a parameter set. Higher = better.
-    
-    Formula: avg_return × win_rate × log(n + 1)
-    - Rewards positive avg return
-    - Rewards high win rate  
-    - Penalizes low sample size (log dampening)
-    - Returns 0 if fewer than 10 signals (not enough data)
+
+    Formula: avg_return × win_rate
+    - Pure quality metric — not influenced by signal volume
+    - Volume only used as minimum threshold (≥30 signals required)
+    - This prevents high-frequency low-quality params from dominating
     """
-    if len(results) < 10:
+    if len(results) < 30:
         return 0.0
     wins = [r for r in results if r.outcome == 'TARGET_HIT']
     win_rate = len(wins) / len(results)
     avg_ret = sum(r.return_pct for r in results) / len(results)
     if avg_ret <= 0:
         return 0.0
-    return round(avg_ret * win_rate * math.log(len(results) + 1), 4)
+    return round(avg_ret * win_rate, 4)
 
 
 # ── Main optimizer ────────────────────────────────────────────────────────────

@@ -1,0 +1,21 @@
+{
+  "surfer": {
+    "ema_periods": [9, 21, 50, 63],
+    "min_above_pct": 70,
+    "min_bounces": 2,
+    "sl_pct": 0.03,
+    "entry_proximity": 0.015,
+    "hold_days": 40,
+    "require_stage2": true,
+    "require_rs_positive": true
+  },
+  "breakout": {
+    "lookback_days": 260,
+    "min_volume_ratio": 1.0,
+    "max_dist_from_high": 0.01,
+    "sl_pct": 0.1,
+    "rr_target": 1.5,
+    "hold_days": 45,
+    "require_stage2": false
+  }
+}
