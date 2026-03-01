@@ -886,6 +886,15 @@ function Dashboard() {
                             return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d ago`
                           })()}</span></div>
                           {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-[var(--text-muted)]">Stage 2</span><br/><span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` (since ${sig.confirmations.stage2_since})` : ''}</span></div>}
+                          {sig.confirmations?.tight_stars > 0 && (
+                            <div title={`Held intraday lows for ${sig.confirmations.tight_days} of last 60 days — sign of institutional accumulation`}>
+                              <span className="text-[var(--text-muted)]">Tightness</span><br/>
+                              <span className="font-mono text-bull">
+                                {'★'.repeat(sig.confirmations.tight_stars)}{'☆'.repeat(3 - sig.confirmations.tight_stars)}
+                                <span className="text-[var(--text-muted)] ml-1 text-label">{sig.confirmations.tight_days}d</span>
+                              </span>
+                            </div>
+                          )}
                           {confTip === i && confidenceSummary(sig.confirmations, sig.signal_type) && <div className="col-span-2 sm:col-span-4 text-label text-[var(--text-muted)] bg-[var(--surface-light)] rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>}
                         </div>
                       )}

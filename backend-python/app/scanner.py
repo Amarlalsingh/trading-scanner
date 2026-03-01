@@ -87,6 +87,19 @@ def compute_confirmations(df: pd.DataFrame, signal_type: str, symbol: str = '') 
         conf['stage2_weeks'] = s2['weeks']
         conf['stage2_since'] = s2['since']
 
+    # Tightness — count days in last 60 where intraday low stayed within 0.4% of prev close
+    # ≥40 days = ★★★ institutional accumulation, ≥30 days = ★★ steady, <30 = nothing shown
+    if len(df) >= 61:
+        closes = df['close'].values.astype(float)
+        lows   = df['low'].values.astype(float)
+        tight_days = 0
+        for i in range(len(df) - 60, len(df)):
+            prev_close = closes[i - 1]
+            if prev_close > 0 and (lows[i] - prev_close) / prev_close >= -0.004:
+                tight_days += 1
+        conf['tight_days'] = tight_days
+        conf['tight_stars'] = 3 if tight_days >= 40 else 2 if tight_days >= 30 else 0
+
     return conf
 
 
