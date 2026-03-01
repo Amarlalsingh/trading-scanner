@@ -30,14 +30,17 @@ def _send_telegram(today_signals: list, adjusted_data: dict, sb) -> None:
 
     today = date.today().isoformat()
 
-    # 1. Signal alerts (breakouts, retests)
+    # 1. Signal alerts — top 5 by ml_score, then by confidence
     actionable = [
         s for s in today_signals
         if s.get('drawing', {}).get('status') in ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY')
     ]
+    # Rank by ml_score first, confidence second — send only top 5
+    actionable.sort(key=lambda s: (s.get('ml_score', 0), s.get('confidence', 0)), reverse=True)
+    actionable = actionable[:5]
     if actionable:
         send_signal_alerts(actionable)
-        logger.info("Telegram: %d signal alerts sent", len(actionable))
+        logger.info("Telegram: %d signal alerts sent (top 5 by ML score)", len(actionable))
         _send_chart_images(actionable, adjusted_data)
         _send_signal_of_the_day(actionable)
 

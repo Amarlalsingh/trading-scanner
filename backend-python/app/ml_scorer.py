@@ -19,7 +19,8 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), '..', 'models', 'signal_scorer.pkl')
-THRESHOLD = 0.75  # 67.3% win rate | was 0.65 (60.3%)
+THRESHOLD = 0.80      # stored in DB + shown in scan page (~56-60% realistic win rate)
+PA_THRESHOLD = 0.90  # Price Action signals — only very high confidence
 
 _model_cache = None
 

@@ -580,9 +580,10 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
     # Price Action: if ml_prob >= 0.85 and no actionable patterns, generate a pure PA signal
     ml_prob = None
     try:
-        from .ml_scorer import score_signal, THRESHOLD as ML_THRESHOLD
+        from .ml_scorer import score_signal, THRESHOLD as ML_THRESHOLD, PA_THRESHOLD
         ml_prob = score_signal(df)
     except Exception:
+        PA_THRESHOLD = 0.90
         pass
 
     actionable = [s for s in signals if s.get('drawing', {}).get('status') in
@@ -596,7 +597,6 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
                       (s['signal_type'] == 'SELL' and ml_prob <= 0.35)]
 
         # Price Action signal — high ML score but no pattern-based actionable signal
-        PA_THRESHOLD = 0.85
         has_buy_actionable = any(s['signal_type'] == 'BUY' for s in actionable)
         if ml_prob >= PA_THRESHOLD and not has_buy_actionable:
             entry = float(df['close'].iloc[-1])
