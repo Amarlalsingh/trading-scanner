@@ -12,6 +12,7 @@ import { StarIcon } from '@heroicons/react/24/solid'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
 import { SIGNAL_COLORS, STATUS_COLORS, STATUS_BORDER, patternDisplayName, signalGrade } from '../lib/constants'
 import AnimatedNumber from '../components/AnimatedNumber'
+import FadeIn from '../components/FadeIn'
 
 interface StockRow {
   symbol: string
