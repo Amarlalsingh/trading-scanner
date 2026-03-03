@@ -39,6 +39,9 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
     for ema_period, label, style in EMA_CONFIGS:
         if ema_period not in active_periods:
             continue
+        
+        ema = df['close'].ewm(span=ema_period, adjust=False).mean()
+        
         if ema.isna().iloc[-1]:
             continue
 
