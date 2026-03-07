@@ -777,28 +777,22 @@ function Dashboard() {
               </div>
               {/* Expanded details panel */}
               {showFundPopup && (
-                <div className="border-t border-[var(--border)]/50 px-3 py-2 space-y-2">
-                  {/* Key metrics row */}
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-label">
-                    {selectedStock.market_cap != null && <span className="font-mono text-[var(--text-muted)]">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span>}
-                    {selectedStock.pe_ratio != null && <span className="font-mono text-[var(--text-muted)]">PE {selectedStock.pe_ratio}</span>}
-                    {selectedStock.fundamental_score != null && <span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : ''}`}>F{selectedStock.fundamental_score}</span>}
-                    {signals[0]?.confirmations?.stage2_weeks > 0 && <span className="font-mono text-bull">S2 {signals[0].confirmations.stage2_weeks}w</span>}
-                    {signals[0]?.confirmations?.tight_stars > 0 && <span className="font-mono text-bull">{'★'.repeat(signals[0].confirmations.tight_stars)}</span>}
-                    {selectedFund?.sector && <span className="text-[var(--text-muted)]">{selectedFund.sector}</span>}
+                <div className="border-t border-[var(--border)]/50 px-3 py-2">
+                  <div className="grid grid-cols-3 md:grid-cols-4 gap-x-4 gap-y-1.5 text-body">
+                    {selectedStock.market_cap != null && <div><span className="text-[var(--text-muted)] text-label">Market Cap</span><br/><span className="font-mono">₹{(selectedStock.market_cap / 10000000).toLocaleString('en-IN', {maximumFractionDigits: 0})} Cr</span></div>}
+                    {selectedStock.pe_ratio != null && <div><span className="text-[var(--text-muted)] text-label">PE Ratio</span><br/><span className="font-mono">{selectedStock.pe_ratio}</span></div>}
+                    {selectedStock.fundamental_score != null && selectedStock.fundamental_score > 0 && <div><span className="text-[var(--text-muted)] text-label">F-Score</span><br/><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : ''}`}>{selectedStock.fundamental_score}/5</span></div>}
+                    {signals[0]?.confirmations?.stage2_weeks > 0 && <div><span className="text-[var(--text-muted)] text-label">Stage 2</span><br/><span className="font-mono text-bull">{signals[0].confirmations.stage2_weeks}w</span></div>}
+                    {signals[0]?.confirmations?.tight_stars > 0 && <div><span className="text-[var(--text-muted)] text-label">Tightness</span><br/><span className="font-mono text-bull">{'★'.repeat(signals[0].confirmations.tight_stars)}{'☆'.repeat(3 - signals[0].confirmations.tight_stars)}</span></div>}
+                    {selectedFund?.sector && <div><span className="text-[var(--text-muted)] text-label">Sector</span><br/><span>{selectedFund.sector}</span></div>}
+                    {selectedFund?.sales_growth_ttm != null && <div><span className="text-[var(--text-muted)] text-label">Sales TTM</span><br/><span className={`font-mono ${selectedFund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.sales_growth_ttm}%</span></div>}
+                    {selectedFund?.profit_growth_ttm != null && <div><span className="text-[var(--text-muted)] text-label">Profit TTM</span><br/><span className={`font-mono ${selectedFund.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.profit_growth_ttm}%</span></div>}
+                    {selectedFund?.opm_latest != null && <div><span className="text-[var(--text-muted)] text-label">OPM</span><br/><span className="font-mono">{selectedFund.opm_latest}%{selectedFund.opm_expanding ? ' ↑' : ''}</span></div>}
+                    {selectedFund?.roe_latest != null && <div><span className="text-[var(--text-muted)] text-label">RoE</span><br/><span className="font-mono">{selectedFund.roe_latest}%{selectedFund.roe_improving ? ' ↑' : ''}</span></div>}
+                    {selectedFund?.sales_growth_3y != null && <div><span className="text-[var(--text-muted)] text-label">Sales 3Y</span><br/><span className="font-mono">{selectedFund.sales_growth_3y}%</span></div>}
+                    {selectedFund?.profit_growth_3y != null && <div><span className="text-[var(--text-muted)] text-label">Profit 3Y</span><br/><span className="font-mono">{selectedFund.profit_growth_3y}%</span></div>}
+                    {selectedFund?.eps && <div><span className="text-[var(--text-muted)] text-label">EPS</span><br/><span className="font-mono">₹{selectedFund.eps}</span></div>}
                   </div>
-                  {/* Fundamentals grid */}
-                  {selectedFund && (
-                    <div className="grid grid-cols-3 md:grid-cols-4 gap-x-4 gap-y-1.5 text-body">
-                      {selectedFund.sales_growth_ttm != null && <div><span className="text-[var(--text-muted)] text-label">Sales TTM</span><br/><span className={`font-mono ${selectedFund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.sales_growth_ttm}%</span></div>}
-                      {selectedFund.profit_growth_ttm != null && <div><span className="text-[var(--text-muted)] text-label">Profit TTM</span><br/><span className={`font-mono ${selectedFund.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.profit_growth_ttm}%</span></div>}
-                      {selectedFund.opm_latest != null && <div><span className="text-[var(--text-muted)] text-label">OPM</span><br/><span className="font-mono">{selectedFund.opm_latest}%{selectedFund.opm_expanding ? ' ↑' : ''}</span></div>}
-                      {selectedFund.roe_latest != null && <div><span className="text-[var(--text-muted)] text-label">RoE</span><br/><span className="font-mono">{selectedFund.roe_latest}%{selectedFund.roe_improving ? ' ↑' : ''}</span></div>}
-                      {selectedFund.sales_growth_3y != null && <div><span className="text-[var(--text-muted)] text-label">Sales 3Y</span><br/><span className="font-mono">{selectedFund.sales_growth_3y}%</span></div>}
-                      {selectedFund.profit_growth_3y != null && <div><span className="text-[var(--text-muted)] text-label">Profit 3Y</span><br/><span className="font-mono">{selectedFund.profit_growth_3y}%</span></div>}
-                      {selectedFund.eps && <div><span className="text-[var(--text-muted)] text-label">EPS</span><br/><span className="font-mono">₹{selectedFund.eps}</span></div>}
-                    </div>
-                  )}
                 </div>
               )}
             </div>
