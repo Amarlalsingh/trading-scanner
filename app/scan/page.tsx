@@ -182,6 +182,7 @@ function Dashboard() {
   const [selected, setSelected] = useState<string | null>(() => searchParams.get('symbol'))
   const [signals, setSignals] = useState<SignalDetail[]>([])
   const [activeSignals, setActiveSignals] = useState<Set<number>>(new Set())
+  const [showFundPopup, setShowFundPopup] = useState(false)
   // confTip removed — confidence summary shown inline
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
@@ -290,7 +291,7 @@ function Dashboard() {
   }, [watchlist.loaded, watchlist.list])
 
   useEffect(() => {
-    if (selected) { setActiveSignals(new Set()); fetchSignals(selected) }
+    if (selected) { setActiveSignals(new Set()); setShowFundPopup(false); fetchSignals(selected) }
   }, [selected])
 
   const getSignalSymbols = async () => {
@@ -526,8 +527,8 @@ function Dashboard() {
     }
     const sigs = Array.from(seen.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
     setSignals(sigs)
-    // Auto-expand first signal if only 1-2 signals
-    if (sigs.length <= 2) setActiveSignals(new Set([0]))
+    // Auto-expand first signal if only 1 signal
+    if (sigs.length === 1) setActiveSignals(new Set([0]))
     // Fetch full fundamentals for selected stock
     const { data: fund } = await supabase.from('fundamentals')
       .select('*').eq('symbol', sym).limit(1)
@@ -747,7 +748,7 @@ function Dashboard() {
         {selected && selectedStock ? (
           <>
             {/* Stock info bar + fundamentals */}
-            <div className="border-b border-[var(--border)] bg-[var(--surface)] flex-shrink-0">
+            <div className="relative border-b border-[var(--border)] bg-[var(--surface)] flex-shrink-0">
               <div className="flex items-center gap-2 px-3 py-1.5">
                 <button onClick={() => watchlist.toggle(selected!)} className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
                   {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
@@ -773,26 +774,38 @@ function Dashboard() {
                 })()}
                 {selectedStock.market_cap != null && <span className="text-[var(--text-muted)] text-label ml-auto font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span>}
                 {selectedStock.pe_ratio != null && <span className="text-[var(--text-muted)] text-label font-mono">PE {selectedStock.pe_ratio}</span>}
-                {selectedStock.fundamental_score != null && <span className={`text-label font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : ''}`}>F{selectedStock.fundamental_score}</span>}
+                {selectedStock.fundamental_score != null && (
+                  <button onClick={() => setShowFundPopup(v => !v)} className={`text-label font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : ''} hover:underline cursor-pointer`}>
+                    F{selectedStock.fundamental_score} ▾
+                  </button>
+                )}
                 {signals[0]?.confirmations?.stage2_weeks > 0 && <span className="text-label font-mono text-bull">S2 {signals[0].confirmations.stage2_weeks}w</span>}
                 {signals[0]?.confirmations?.tight_stars > 0 && <span className="text-label font-mono text-bull">{'★'.repeat(signals[0].confirmations.tight_stars)}</span>}
               </div>
-              {/* Scrollable fundamentals row */}
-              {selectedFund && (selectedFund.sales_growth_ttm != null || selectedFund.roe_latest != null) && (
-                <div className="overflow-x-auto scrollbar-thin border-t border-[var(--border)]/30">
-                  <div className="flex gap-4 px-3 py-1 text-label min-w-max">
-                    {selectedFund?.sales_growth_ttm != null && <span className={`font-mono ${selectedFund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>Sales {selectedFund.sales_growth_ttm}%</span>}
-                    {selectedFund?.profit_growth_ttm != null && <span className={`font-mono ${selectedFund.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>Profit {selectedFund.profit_growth_ttm}%</span>}
-                    {selectedFund?.opm_latest != null && <span className="font-mono text-[var(--text-muted)]">OPM {selectedFund.opm_latest}%{selectedFund.opm_expanding ? ' ↑' : ''}</span>}
-                    {selectedFund?.roe_latest != null && <span className="font-mono text-[var(--text-muted)]">RoE {selectedFund.roe_latest}%{selectedFund.roe_improving ? ' ↑' : ''}</span>}
-                    {selectedFund?.sales_growth_3y != null && <span className="font-mono text-[var(--text-muted)]">Sales 3Y {selectedFund.sales_growth_3y}%</span>}
-                    {selectedFund?.sector && <span className="text-[var(--text-muted)]">{selectedFund.sector}</span>}
+              {/* Fundamentals popup */}
+              {showFundPopup && selectedFund && (
+                <div className="absolute z-50 top-full left-0 right-0 md:left-auto md:right-2 md:w-80 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-xl p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-body font-semibold">Fundamentals</span>
+                    <button onClick={() => setShowFundPopup(false)} className="text-[var(--text-muted)] hover:text-[var(--text)] text-label">✕</button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-body">
+                    {selectedFund.market_cap && <div><span className="text-[var(--text-muted)] text-label">Market Cap</span><br/><span className="font-mono">₹{(selectedFund.market_cap / 10000000).toFixed(0)} Cr</span></div>}
+                    {selectedFund.pe_ratio && <div><span className="text-[var(--text-muted)] text-label">PE Ratio</span><br/><span className="font-mono">{selectedFund.pe_ratio}</span></div>}
+                    {selectedFund.sales_growth_ttm != null && <div><span className="text-[var(--text-muted)] text-label">Sales Growth (TTM)</span><br/><span className={`font-mono ${selectedFund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.sales_growth_ttm}%</span></div>}
+                    {selectedFund.profit_growth_ttm != null && <div><span className="text-[var(--text-muted)] text-label">Profit Growth (TTM)</span><br/><span className={`font-mono ${selectedFund.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.profit_growth_ttm}%</span></div>}
+                    {selectedFund.opm_latest != null && <div><span className="text-[var(--text-muted)] text-label">OPM</span><br/><span className="font-mono">{selectedFund.opm_latest}%{selectedFund.opm_expanding ? ' ↑' : ''}</span></div>}
+                    {selectedFund.roe_latest != null && <div><span className="text-[var(--text-muted)] text-label">RoE</span><br/><span className="font-mono">{selectedFund.roe_latest}%{selectedFund.roe_improving ? ' ↑' : ''}</span></div>}
+                    {selectedFund.sales_growth_3y != null && <div><span className="text-[var(--text-muted)] text-label">Sales Growth (3Y)</span><br/><span className="font-mono">{selectedFund.sales_growth_3y}%</span></div>}
+                    {selectedFund.profit_growth_3y != null && <div><span className="text-[var(--text-muted)] text-label">Profit Growth (3Y)</span><br/><span className="font-mono">{selectedFund.profit_growth_3y}%</span></div>}
+                    {selectedFund.eps && <div><span className="text-[var(--text-muted)] text-label">EPS</span><br/><span className="font-mono">₹{selectedFund.eps}</span></div>}
+                    {selectedFund.sector && <div><span className="text-[var(--text-muted)] text-label">Sector</span><br/><span>{selectedFund.sector}</span></div>}
                   </div>
                 </div>
               )}
             </div>
             {/* Chart */}
-            <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
+            <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }} onClick={() => showFundPopup && setShowFundPopup(false)}>
               <ChartErrorBoundary symbol={selected}>
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
