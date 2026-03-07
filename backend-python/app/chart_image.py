@@ -87,12 +87,13 @@ def generate_signal_chart(symbol: str, signal: dict, candle_df: pd.DataFrame, da
         if status:
             title += f" ({status})"
 
-        fig, axes = mpf.plot(
-            df, type='candle', style=DARK_STYLE, volume=True,
-            addplot=add_plots if add_plots else None,
+        plot_kwargs = dict(type='candle', style=DARK_STYLE, volume=True,
             title=title, figsize=(10, 5.5), returnfig=True,
-            tight_layout=True, **hline_kwargs,
-        )
+            tight_layout=True, **hline_kwargs)
+        if add_plots:
+            plot_kwargs['addplot'] = add_plots
+
+        fig, axes = mpf.plot(df, **plot_kwargs)
 
         # Add signal type badge
         ax = axes[0]
