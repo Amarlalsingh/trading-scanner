@@ -56,20 +56,16 @@ def fetch_result_dates(symbol: str) -> list[str]:
 
 
 def compute_reactions(symbol: str, result_dates: list[str]) -> list[dict]:
-    """Compute price reaction on each result date using EOD2 data."""
+    """Compute price reaction on each result date using candle data."""
     import pandas as pd
-    from app.ingest import EOD2_DAILY_DIR
+    from app.supabase_client import get_candles_for_symbol
 
-    eod2_dir = os.path.abspath(EOD2_DAILY_DIR)
-    csv_path = os.path.join(eod2_dir, f"{symbol.lower()}.csv")
-    if not os.path.isfile(csv_path):
-        csv_path = os.path.join(eod2_dir, f"{symbol}.csv")
-    if not os.path.isfile(csv_path):
+    candles = get_candles_for_symbol(symbol, days=500)
+    if not candles:
         return []
 
-    df = pd.read_csv(csv_path)
-    df.columns = [c.strip().lower() for c in df.columns]
-    df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
+    df = pd.DataFrame(candles)
+    df['date'] = df['ts'].astype(str).str[:10]
     df = df.sort_values('date').reset_index(drop=True)
 
     reactions = []

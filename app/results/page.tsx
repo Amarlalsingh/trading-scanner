@@ -111,12 +111,12 @@ export default function Results() {
       return bDate.localeCompare(aDate)
     })
 
-  // Auto-switch to history if no upcoming results
+  // Auto-switch to 'all' filter if watchlist has no results
   useEffect(() => {
-    if (!loading && sorted.length === 0 && historyEntries.length > 0) {
-      setView('history')
+    if (!loading && sorted.length === 0 && historyEntries.length === 0 && filter === 'watchlist') {
+      setFilter('all')
     }
-  }, [loading, sorted.length, historyEntries.length])
+  }, [loading])
   const imminent = sorted.filter(r => r._days <= 3)
   const upcoming = sorted.filter(r => r._days > 3 && r._days <= 14)
   const later = sorted.filter(r => r._days > 14)
