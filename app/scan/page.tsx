@@ -774,6 +774,8 @@ function Dashboard() {
                 {selectedStock.market_cap != null && <span className="text-[var(--text-muted)] text-label ml-auto font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span>}
                 {selectedStock.pe_ratio != null && <span className="text-[var(--text-muted)] text-label font-mono">PE {selectedStock.pe_ratio}</span>}
                 {selectedStock.fundamental_score != null && <span className={`text-label font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : ''}`}>F{selectedStock.fundamental_score}</span>}
+                {signals[0]?.confirmations?.stage2_weeks > 0 && <span className="text-label font-mono text-bull">S2 {signals[0].confirmations.stage2_weeks}w</span>}
+                {signals[0]?.confirmations?.tight_stars > 0 && <span className="text-label font-mono text-bull">{'★'.repeat(signals[0].confirmations.tight_stars)}</span>}
               </div>
               {/* Scrollable fundamentals row */}
               {selectedFund && (selectedFund.sales_growth_ttm != null || selectedFund.roe_latest != null) && (
@@ -806,7 +808,7 @@ function Dashboard() {
 
             {/* Signal details */}
             {(signals.length > 0 || selectedFund) && (
-              <div className="border-t border-[var(--border)] bg-[var(--surface)] flex-shrink-0 overflow-y-auto" style={{ maxHeight: '45vh', minHeight: '120px' }}>
+              <div className="border-t border-[var(--border)] bg-[var(--surface)] flex-shrink-0 overflow-y-auto" style={{ maxHeight: '35vh' }}>
                 <div className="flex flex-col divide-y divide-[var(--border)]">
                   {signals.map((sig, i) => (
                     <div key={i}>
@@ -848,13 +850,22 @@ function Dashboard() {
                         <span className={`text-[var(--text-muted)] text-body transition ${activeSignals.has(i) ? 'rotate-180' : ''}`}>▼</span>
                       </div>
                       {activeSignals.has(i) && (
-                        <div className="px-4 py-3 bg-[var(--surface-light)]/50 space-y-3 text-body">
-                          {/* Trade Setup */}
+                        <div className="px-4 py-2 bg-[var(--surface-light)]/50 text-body">
                           <div className="grid grid-cols-4 gap-3">
                             {sig.buy_price && <div><span className="text-[var(--text-muted)] text-label">Entry</span><br/><span className="font-mono">₹{sig.buy_price}</span></div>}
                             {sig.target_price && <div><span className="text-[var(--text-muted)] text-label">{sig.signal_type === 'BUY' ? 'Target' : 'Downside'}</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}`}>₹{sig.target_price}</span></div>}
                             {sig.stop_loss && <div><span className="text-[var(--text-muted)] text-label">Stop Loss</span><br/><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
+                            {(() => {
+                              const ml = (sig as any).ml_score; const c = ml ?? sig.confidence
+                              if (c == null) return null
+                              return <div><span className="text-[var(--text-muted)] text-label">{ml != null ? 'ML' : 'Score'}</span><br/><span className="font-mono">{(c * 100).toFixed(0)}%</span></div>
+                            })()}
                             {sig.drawing?.distance_pct != null && <div><span className="text-[var(--text-muted)] text-label">From Line</span><br/><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
+                            <div><span className="text-[var(--text-muted)] text-label">Detected</span><br/><span>{(() => {
+                              const d = new Date(sig.detected_on); const now = new Date(); now.setHours(0,0,0,0)
+                              const days = Math.round((now.getTime() - d.getTime()) / 86400000)
+                              return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d ago`
+                            })()}</span></div>
                             {sig.confirmations?.pivot && <div><span className="text-[var(--text-muted)] text-label">Pivot</span><br/><span className="font-mono">₹{sig.confirmations.pivot}</span></div>}
                             {sig.confirmations?.r1 && <div><span className="text-[var(--text-muted)] text-label">R1</span><br/><span className="font-mono">₹{sig.confirmations.r1}</span></div>}
                             {sig.confirmations?.r2 && <div><span className="text-[var(--text-muted)] text-label">R2</span><br/><span className="font-mono">₹{sig.confirmations.r2}</span></div>}
@@ -866,37 +877,6 @@ function Dashboard() {
                               </>
                             )}
                           </div>
-                          {/* Technicals */}
-                          <div className="grid grid-cols-4 gap-3 pt-2 border-t border-[var(--border)]/30">
-                            {(() => {
-                              const ml = (sig as any).ml_score; const c = ml ?? sig.confidence
-                              if (c == null) return null
-                              return <div title={ml != null ? 'ML probability of +8% in 30d' : 'Signal confidence'}>
-                                <span className="text-[var(--text-muted)] text-label">{ml != null ? 'ML Score' : 'Score'}</span><br/>
-                                <span className="font-mono">{(c * 100).toFixed(0)}%</span>
-                              </div>
-                            })()}
-                            <div><span className="text-[var(--text-muted)] text-label">Detected</span><br/><span>{(() => {
-                              const d = new Date(sig.detected_on); const now = new Date(); now.setHours(0,0,0,0)
-                              const days = Math.round((now.getTime() - d.getTime()) / 86400000)
-                              return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d ago`
-                            })()}</span></div>
-                            {sig.confirmations?.stage2_weeks > 0 && (
-                              <div title="Minervini Stage 2 uptrend">
-                                <span className="text-[var(--text-muted)] text-label">Stage 2</span><br/>
-                                <span className="font-mono">{sig.confirmations.stage2_weeks}w{sig.confirmations.stage2_since ? ` · ${sig.confirmations.stage2_since}` : ''}</span>
-                              </div>
-                            )}
-                            {sig.confirmations?.tight_stars > 0 && (
-                              <div title={`Tight action: ${sig.confirmations.tight_days}d`}>
-                                <span className="text-[var(--text-muted)] text-label">Tightness</span><br/>
-                                <span className="font-mono text-bull">{'★'.repeat(sig.confirmations.tight_stars)}{'☆'.repeat(3 - sig.confirmations.tight_stars)}</span>
-                              </div>
-                            )}
-                          </div>
-                          {confidenceSummary(sig.confirmations, sig.signal_type) && (
-                            <div className="text-label text-[var(--text-muted)] bg-[var(--surface-light)] rounded px-2 py-1">{confidenceSummary(sig.confirmations, sig.signal_type)}</div>
-                          )}
                         </div>
                       )}
                     </div>
