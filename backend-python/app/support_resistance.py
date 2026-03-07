@@ -81,6 +81,20 @@ def detect_sr_levels(df: pd.DataFrame, max_levels: int = 6) -> List[Dict]:
     # Keep top N with mix of support and resistance
     supports = [l for l in levels if l['type'] == 'support'][:max_levels // 2]
     resistances = [l for l in levels if l['type'] == 'resistance'][:max_levels // 2]
+
+    # Add 52-week high as resistance if no resistance found above current price
+    high_52w = float(df.tail(250)['high'].max()) if len(df) >= 50 else float(high.max())
+    if high_52w > current * 1.005:  # at least 0.5% above
+        already_has = any(abs(r['price'] - high_52w) / high_52w < 0.015 for r in resistances)
+        if not already_has:
+            high_52w_date = str(df.loc[df['high'] == df.tail(250)['high'].max(), 'ts'].iloc[-1])[:10] if len(df) >= 50 else str(recent['ts'].iloc[0])[:10]
+            resistances.append({
+                'price': round(high_52w, 2),
+                'type': 'resistance',
+                'strength': 1,
+                'origin': high_52w_date,
+            })
+
     result = supports + resistances
     # Remove internal score key
     for l in result:

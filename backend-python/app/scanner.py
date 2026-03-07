@@ -430,7 +430,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
             'target_price': pat.get('target_price'),
             'risk_reward': rr,
             'confirmations': {**conf, **{k: v for k, v in pat.get('extra', {}).items() if k in ('pivot', 'r1', 'r2') and v is not None}},
-            'drawing': {
+            'drawing': pat.get('drawing') if pat.get('drawing', {}).get('type') == 'harmonic' else {
                 'points': pat.get('extra', {}).get('drawing_points'),
                 'breakout_line': pat.get('extra', {}).get('breakout_line'),
                 'breakout_date': pat.get('extra', {}).get('breakout_date'),
@@ -576,7 +576,7 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
             'buy_price': pat.get('buy_price'), 'stop_loss': pat.get('stop_loss'),
             'target_price': pat.get('target_price'), 'risk_reward': rr,
             'confirmations': conf,
-            'drawing': {
+            'drawing': pat.get('drawing') if pat.get('drawing', {}).get('type') == 'harmonic' else {
                 'points': pat.get('extra', {}).get('drawing_points'),
                 'breakout_line': pat.get('extra', {}).get('breakout_line'),
                 'breakout_date': pat.get('extra', {}).get('breakout_date'),

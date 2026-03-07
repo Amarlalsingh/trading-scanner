@@ -493,11 +493,13 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             .filter((c: any) => c.ts >= originDate)
             .map((c: any) => ({ time: c.ts, value: level.price }))
           if (!lineData.length) continue
+          const isSupport = level.type === 'support'
           const s = chart.addLineSeries({
-            color: level.type === 'support' ? '#22c55e88' : '#ef444488',
-            lineWidth: 1, lineStyle: LineStyle.Dotted,
+            color: isSupport ? '#22c55e88' : '#ef444488',
+            lineWidth: level.strength >= 3 ? 2 : 1,
+            lineStyle: level.strength >= 3 ? LineStyle.Dashed : LineStyle.Dotted,
             priceLineVisible: false, lastValueVisible: true,
-            title: level.type === 'support' ? 'S' : 'R',
+            title: `${isSupport ? 'S' : 'R'} ₹${Math.round(level.price)}`,
             crosshairMarkerVisible: false,
             autoscaleInfoProvider: () => null,
           })
@@ -733,12 +735,33 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         for (const s of sigs) {
           try {
             const patName = (s as any).pattern || ''
+            const drawingType = s.drawing?.type
             // Pattern curve (cup shape, triangle edges, etc.)
             const rawPts = Array.isArray(s.drawing) ? s.drawing : s.drawing?.points
             const pts = cleanPts(rawPts || [])
             if (pts?.length >= 2) {
-              addPatternLine(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })),
-                { color: s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7', lineWidth: 2 }, patName)
+              const isHarmonic = drawingType === 'harmonic'
+              const line = chart.addLineSeries({
+                color: isHarmonic ? '#e879f9' : (s.signal_type === 'BUY' ? '#f59e0b' : '#a855f7'),
+                lineWidth: 2, priceLineVisible: false, lastValueVisible: false, visible: showPatterns,
+                autoscaleInfoProvider: () => null,
+              })
+              line.setData(pts.map((p: any) => ({ time: p.date.slice(0, 10), value: p.price })))
+              patternSeriesRef.current.push({series: line, pattern: patName})
+
+              // Add XABCD labels as markers for harmonic patterns
+              if (isHarmonic && rawPts?.length >= 4) {
+                const markers = rawPts
+                  .filter((p: any) => p.label && p.date && p.price)
+                  .map((p: any) => ({
+                    time: p.date.slice(0, 10),
+                    position: p.price > (rawPts[0]?.price + rawPts[1]?.price) / 2 ? 'aboveBar' as const : 'belowBar' as const,
+                    color: '#e879f9',
+                    shape: 'circle' as const,
+                    text: p.label,
+                  }))
+                if (markers.length) line.setMarkers(markers)
+              }
             }
 
             // Breakout/trendline/resistance line — bold for 52W Breakout

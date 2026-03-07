@@ -90,6 +90,13 @@ export function SignalPanel({ signals, patternStats, activeSignals, onToggleSign
               {sig.confirmations?.pivot && <div><span className="text-[var(--text-muted)]">Pivot</span><br /><span className="font-mono">₹{sig.confirmations.pivot}</span></div>}
               {sig.confirmations?.r1 && <div><span className="text-[var(--text-muted)]">R1</span><br /><span className="font-mono">₹{sig.confirmations.r1}</span></div>}
               {sig.confirmations?.r2 && <div><span className="text-[var(--text-muted)]">R2</span><br /><span className="font-mono">₹{sig.confirmations.r2}</span></div>}
+              {sig.drawing?.type === 'harmonic' && sig.drawing.xb_ratio != null && (
+                <>
+                  <div><span className="text-[var(--text-muted)]">XB</span><br /><span className="font-mono">{sig.drawing.xb_ratio}</span></div>
+                  <div><span className="text-[var(--text-muted)]">BC</span><br /><span className="font-mono">{sig.drawing.bc_ratio}</span></div>
+                  <div><span className="text-[var(--text-muted)]">XD</span><br /><span className="font-mono">{sig.drawing.xd_ratio}</span></div>
+                </>
+              )}
               {sig.confidence != null && (
                 <div>
                   <span className="text-[var(--text-muted)]">Score</span><br />

@@ -567,10 +567,6 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
         if pole_gain < 0.12: continue
 
         flag = seg.iloc[pole_start + pole_len:]
-        if len(flag) < 5: continue
-        
-        # Flag must be consolidating for at least 5 bars
-        # Reject if flag just started (less than 5 bars of actual consolidation)
         if len(flag) < 8: continue
 
         flag_range = flag['high'].max() - flag['low'].min()
@@ -578,11 +574,15 @@ def detect_bull_flag(df: pd.DataFrame) -> Optional[Dict]:
         if flag_range > pole_range * 0.5: continue
         if pole_range < flag_range * 2: continue  # pole must be >= 2x flag height
 
+        # Flag must be shorter than pole (pause, not a new trend)
+        if len(flag) > pole_len * 3: continue
+
         flag_drift = (flag['close'].iloc[-1] - flag['close'].iloc[0]) / flag['close'].iloc[0]
-        if flag_drift > 0.02: continue
-        
-        # Flag must slope DOWN (not flat consolidation) — require at least -1% drift
+        # Flag must drift slightly down but NOT retrace more than 38% of pole
         if flag_drift > -0.01: continue
+        pole_move = pole['close'].iloc[-1] - pole['close'].iloc[0]
+        flag_retrace = pole['close'].iloc[-1] - flag['close'].iloc[-1]
+        if pole_move > 0 and flag_retrace / pole_move > 0.38: continue
 
         current = seg['close'].iloc[-1]
         breakout_level = pole['close'].iloc[-1]  # Top of pole
@@ -633,20 +633,23 @@ def detect_bear_flag(df: pd.DataFrame) -> Optional[Dict]:
         if pole_drop < 0.12: continue
 
         flag = seg.iloc[pole_start + pole_len:]
-        if len(flag) < 5: continue
-        
-        # Flag must be consolidating for at least 8 bars
         if len(flag) < 8: continue
 
         flag_range = flag['high'].max() - flag['low'].min()
         pole_range = pole['high'].max() - pole['low'].min()
+
+        # Flag range must be less than 50% of pole range (tight consolidation)
         if flag_range > pole_range * 0.5: continue
 
+        # Flag must be shorter than pole (pause, not a new trend)
+        if len(flag) > pole_len * 3: continue
+
         flag_drift = (flag['close'].iloc[-1] - flag['close'].iloc[0]) / flag['close'].iloc[0]
-        if flag_drift < -0.02: continue
-        
-        # Flag must slope UP (not flat consolidation) — require at least +1% drift
+        # Flag must drift slightly up (counter-trend) but NOT retrace more than 38% of pole
         if flag_drift < 0.01: continue
+        pole_move = pole['close'].iloc[0] - pole['close'].iloc[-1]
+        flag_retrace = flag['close'].iloc[-1] - flag['close'].iloc[0]
+        if pole_move > 0 and flag_retrace / pole_move > 0.38: continue
 
         current = seg['close'].iloc[-1]
         breakdown_level = pole['close'].iloc[-1]  # Bottom of pole
