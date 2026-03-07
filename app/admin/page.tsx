@@ -16,12 +16,10 @@ export default function Admin() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://trading-scanner-api.onrender.com'
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) {
-        import('next-auth/react').then(m => m.signIn('google'))
-        return
-      }
-      setAuth(user.email === ADMIN_EMAIL ? 'ok' : 'denied')
+    import('next-auth/react').then(async ({ getSession, signIn }) => {
+      const session = await getSession()
+      if (!session?.user) { signIn('google'); return }
+      setAuth(session.user.email === ADMIN_EMAIL ? 'ok' : 'denied')
     })
   }, [])
 

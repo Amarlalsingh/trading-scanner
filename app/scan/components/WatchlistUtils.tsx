@@ -15,21 +15,22 @@ export function useWatchlist(PAYWALL_ENABLED: boolean, PLANS: any) {
   }, [])
 
   const toggle = async (sym: string) => {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
+    const { getSession } = await import('next-auth/react')
+    const session = await getSession()
+    if (!session?.user) {
       import('next-auth/react').then(m => m.signIn('google'))
       return
     }
     setList(prev => {
       if (prev.includes(sym)) {
-        supabase.from('watchlist').delete().eq('symbol', sym).eq('user_id', user.id).then()
+        supabase.from('watchlist').delete().eq('symbol', sym).then()
         return prev.filter(s => s !== sym)
       }
       if (PAYWALL_ENABLED && prev.length >= PLANS.free.watchlistLimit) {
         alert(`Free plan allows up to ${PLANS.free.watchlistLimit} watchlist stocks. Upgrade to Pro for unlimited.`)
         return prev
       }
-      supabase.from('watchlist').upsert({ symbol: sym, user_id: user.id }).then()
+      supabase.from('watchlist').upsert({ symbol: sym }).then()
       return [...prev, sym]
     })
   }
