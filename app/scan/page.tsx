@@ -524,7 +524,10 @@ function Dashboard() {
     for (const s of data || []) {
       if (!seen.has(s.pattern)) seen.set(s.pattern, s)
     }
-    setSignals(Array.from(seen.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0)))
+    const sigs = Array.from(seen.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+    setSignals(sigs)
+    // Auto-expand first signal if only 1-2 signals
+    if (sigs.length <= 2) setActiveSignals(new Set([0]))
     // Fetch full fundamentals for selected stock
     const { data: fund } = await supabase.from('fundamentals')
       .select('*').eq('symbol', sym).limit(1)
@@ -736,77 +739,56 @@ function Dashboard() {
           )}
         </div>
 
-        {/* Bottom info bar */}
-        {selectedStock && (
-          <div className="border-t border-[var(--border)] bg-[var(--surface)]">
-            <div className="flex items-center gap-2 px-3 py-2">
-              <button onClick={() => watchlist.toggle(selected!)} className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
-                {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
-              </button>
-              <span className="font-semibold text-body">{selectedStock.symbol}</span>
-              {selectedStock.price && <AnimatedNumber value={selectedStock.price} className="font-mono text-body"
-                format={n => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 1 })}`} />}
-              {selectedStock.change_pct !== null && (
-                <AnimatedNumber value={selectedStock.change_pct}
-                  className={`font-mono text-body ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}
-                  format={n => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`} />
-              )}
-              {selectedStock.signal && (
-                <span className={`ml-auto px-1.5 py-0.5 rounded text-label font-bold ${
-                  selectedStock.signal === 'BUY' ? SIGNAL_COLORS.bullStrong : SIGNAL_COLORS.bearStrong
-                }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-              )}
-              {(() => {
-                const rd = cdnResults.current.get(selectedStock.symbol)
-                return rd ? <Link href="/results" className="px-1.5 py-0.5 rounded text-label font-bold bg-yellow-400/15 text-yellow-400 hover:bg-yellow-400/25 transition">
-                  Results {rd.days === 0 ? 'today' : rd.days === 1 ? 'tomorrow' : `in ${rd.days}d`}
-                </Link> : null
-              })()}
-            </div>
-            <details className="group" open>
-              <summary className="flex items-center gap-2 px-3 py-1 cursor-pointer text-label text-[var(--text-muted)] hover:text-[var(--text)] border-t border-[var(--border)]/50">
-                <span>Details</span>
-                {selectedStock.status && <span className={`text-label font-bold ${
-                  selectedStock.status === 'BREAKOUT' || selectedStock.status === 'RETEST' ? 'text-bull' :
-                  selectedStock.status === 'WATCH' ? 'text-[var(--text-muted)]' :
-                  selectedStock.status === 'BREAKDOWN' ? 'text-bear' :
-                  'text-[var(--text-muted)]'
-                }`}>{selectedStock.status}</span>}
-                {selectedStock.surfer_status && <span className={`text-label font-bold ${
-                  selectedStock.surfer_status === 'ENTRY' ? 'text-bull' :
-                  selectedStock.surfer_status === 'EXIT' ? 'text-bear' :
-                  selectedStock.surfer_status === 'NEAR_EMA' ? 'text-[var(--text-muted)]' :
-                  selectedStock.surfer_status === 'SURFING' ? 'text-[var(--text-muted)]' : 'text-[var(--text-muted)]'
-                }`}>{selectedStock.surfer_status === 'SURFING' ? 'Surfing' : selectedStock.surfer_status === 'ENTRY' ? 'EMA Retest' : selectedStock.surfer_status === 'EXIT' ? 'EMA Break' : selectedStock.surfer_status === 'NEAR_EMA' ? 'Near EMA' : selectedStock.surfer_status}</span>}
-                <span className="ml-auto group-open:rotate-180 transition">▾</span>
-              </summary>
-              <div className="overflow-x-auto scrollbar-thin">
-                <div className="flex gap-4 px-3 py-2 text-body min-w-max">
-                  {selectedStock.market_cap != null && <div><span className="text-[var(--text-muted)]">MCap</span><br/><span className="font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span></div>}
-                  {selectedStock.pe_ratio != null && <div><span className="text-[var(--text-muted)]">PE</span><br/><span className="font-mono">{selectedStock.pe_ratio}</span></div>}
-                  {selectedStock.fundamental_score != null && <div><span className="text-[var(--text-muted)]">F-Score</span><br/><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : selectedStock.fundamental_score >= 2 ? 'text-[var(--text)]' : ''}`}>{selectedStock.fundamental_score}</span></div>}
-                  {selectedStock.score != null && <div><span className="text-[var(--text-muted)]">Confidence</span><br/><span className="font-mono">{(selectedStock.score * 100).toFixed(0)}%</span></div>}
-                  {selectedStock.status && <div><span className="text-[var(--text-muted)]">Pattern</span><br/><span>{selectedStock.status.replace(/_/g, ' ')}</span></div>}
-                  {selectedStock.surfer_status && <div><span className="text-[var(--text-muted)]">Surfer</span><br/><span>{selectedStock.surfer_status.replace(/_/g, ' ')}</span></div>}
-                  {selectedFund?.sales_growth_ttm != null && <div><span className="text-[var(--text-muted)]">Sales TTM</span><br/><span className={`font-mono ${selectedFund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.sales_growth_ttm}%</span></div>}
-                  {selectedFund?.profit_growth_ttm != null && <div><span className="text-[var(--text-muted)]">Profit TTM</span><br/><span className={`font-mono ${selectedFund.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{selectedFund.profit_growth_ttm}%</span></div>}
-                  {selectedFund?.opm_latest != null && <div><span className="text-[var(--text-muted)]">OPM</span><br/><span className="font-mono">{selectedFund.opm_latest}%{selectedFund.opm_expanding ? ' ↑' : ''}</span></div>}
-                  {selectedFund?.roe_latest != null && <div><span className="text-[var(--text-muted)]">RoE</span><br/><span className="font-mono">{selectedFund.roe_latest}%{selectedFund.roe_improving ? ' ↑' : ''}</span></div>}
-                  {selectedFund?.sales_growth_3y != null && <div><span className="text-[var(--text-muted)]">Sales 3Y</span><br/><span className="font-mono">{selectedFund.sales_growth_3y}%</span></div>}
-                  {selectedFund?.profit_growth_3y != null && <div><span className="text-[var(--text-muted)]">Profit 3Y</span><br/><span className="font-mono">{selectedFund.profit_growth_3y}%</span></div>}
-                  {selectedFund?.eps && <div><span className="text-[var(--text-muted)]">EPS</span><br/><span className="font-mono">₹{selectedFund.eps}</span></div>}
-                  {selectedFund?.sector && <div><span className="text-[var(--text-muted)]">Sector</span><br/><span>{selectedFund.sector}</span></div>}
-                </div>
-              </div>
-            </details>
-          </div>
-        )}
+        {/* Bottom info bar — moved to chart panel */}
       </div>
 
       {/* Chart + details panel — order-1 puts it on the left */}
       <div className="flex-1 flex flex-col overflow-hidden order-1">
-        {selected ? (
+        {selected && selectedStock ? (
           <>
+            {/* Stock info bar + fundamentals */}
+            <div className="border-b border-[var(--border)] bg-[var(--surface)] flex-shrink-0">
+              <div className="flex items-center gap-2 px-3 py-1.5">
+                <button onClick={() => watchlist.toggle(selected!)} className="text-yellow-500/40 hover:text-yellow-500 transition flex-shrink-0">
+                  {watchlist.has(selected!) ? <StarIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarOutline className="w-3.5 h-3.5" />}
+                </button>
+                <span className="font-semibold text-body">{selectedStock.symbol}</span>
+                {selectedStock.price && <AnimatedNumber value={selectedStock.price} className="font-mono text-body"
+                  format={n => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 1 })}`} />}
+                {selectedStock.change_pct !== null && (
+                  <AnimatedNumber value={selectedStock.change_pct}
+                    className={`font-mono text-body ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}
+                    format={n => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`} />
+                )}
+                {selectedStock.signal && (
+                  <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
+                    selectedStock.signal === 'BUY' ? SIGNAL_COLORS.bullStrong : SIGNAL_COLORS.bearStrong
+                  }`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>
+                )}
+                {(() => {
+                  const rd = cdnResults.current.get(selectedStock.symbol)
+                  return rd ? <Link href="/results" className="px-1.5 py-0.5 rounded text-label font-bold bg-yellow-400/15 text-yellow-400 hover:bg-yellow-400/25 transition">
+                    Results {rd.days === 0 ? 'today' : rd.days === 1 ? 'tomorrow' : `in ${rd.days}d`}
+                  </Link> : null
+                })()}
+                {selectedStock.market_cap != null && <span className="text-[var(--text-muted)] text-label ml-auto font-mono">₹{(selectedStock.market_cap / 10000000).toFixed(0)} Cr</span>}
+                {selectedStock.pe_ratio != null && <span className="text-[var(--text-muted)] text-label font-mono">PE {selectedStock.pe_ratio}</span>}
+                {selectedStock.fundamental_score != null && <span className={`text-label font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : ''}`}>F{selectedStock.fundamental_score}</span>}
+              </div>
+              {/* Scrollable fundamentals row */}
+              {selectedFund && (selectedFund.sales_growth_ttm != null || selectedFund.roe_latest != null) && (
+                <div className="overflow-x-auto scrollbar-thin border-t border-[var(--border)]/30">
+                  <div className="flex gap-4 px-3 py-1 text-label min-w-max">
+                    {selectedFund?.sales_growth_ttm != null && <span className={`font-mono ${selectedFund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>Sales {selectedFund.sales_growth_ttm}%</span>}
+                    {selectedFund?.profit_growth_ttm != null && <span className={`font-mono ${selectedFund.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>Profit {selectedFund.profit_growth_ttm}%</span>}
+                    {selectedFund?.opm_latest != null && <span className="font-mono text-[var(--text-muted)]">OPM {selectedFund.opm_latest}%{selectedFund.opm_expanding ? ' ↑' : ''}</span>}
+                    {selectedFund?.roe_latest != null && <span className="font-mono text-[var(--text-muted)]">RoE {selectedFund.roe_latest}%{selectedFund.roe_improving ? ' ↑' : ''}</span>}
+                    {selectedFund?.sales_growth_3y != null && <span className="font-mono text-[var(--text-muted)]">Sales 3Y {selectedFund.sales_growth_3y}%</span>}
+                    {selectedFund?.sector && <span className="text-[var(--text-muted)]">{selectedFund.sector}</span>}
+                  </div>
+                </div>
+              )}
+            </div>
             {/* Chart */}
             <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }}>
               <ChartErrorBoundary symbol={selected}>
