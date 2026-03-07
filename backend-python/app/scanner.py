@@ -429,7 +429,7 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
             'stop_loss': pat.get('stop_loss'),
             'target_price': pat.get('target_price'),
             'risk_reward': rr,
-            'confirmations': conf,
+            'confirmations': {**conf, **{k: v for k, v in pat.get('extra', {}).items() if k in ('pivot', 'r1', 'r2') and v is not None}},
             'drawing': {
                 'points': pat.get('extra', {}).get('drawing_points'),
                 'breakout_line': pat.get('extra', {}).get('breakout_line'),

@@ -51,6 +51,7 @@ def fetch_screener(symbol: str, client: httpx.Client) -> dict | None:
         try:
             r = client.get(url, follow_redirects=True)
             if r.status_code == 429:
+                time.sleep(5)
                 raise Exception("Rate limited")
             if r.status_code != 200:
                 continue
@@ -219,7 +220,15 @@ def main():
             if (i + 1) % 100 == 0:
                 logger.info("Progress: %d/%d (%d found)", i + 1, len(symbols), len(all_rows))
 
-            time.sleep(0.3)  # 300ms between every request
+            time.sleep(0.8)  # 800ms between every request
+
+    # Normalize all rows to have the same keys (PostgREST requires it)
+    all_keys = set()
+    for row in all_rows:
+        all_keys.update(row.keys())
+    for row in all_rows:
+        for k in all_keys:
+            row.setdefault(k, None)
 
     # Upsert to Supabase — merge with existing fundamentals
     for i in range(0, len(all_rows), 100):

@@ -32,6 +32,7 @@ function regimeLabel(b: Breadth): { text: string; color: string } {
 
 export default function Landing() {
   const [signals, setSignals] = useState<Signal[]>([])
+  const [breakoutCount, setBreakoutCount] = useState(0)
   const [track, setTrack] = useState<TrackRecord | null>(null)
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [sectors, setSectors] = useState<any[]>([])
@@ -55,7 +56,8 @@ export default function Landing() {
         seen.add(base)
         return true
       })
-      setSignals(diverse.length >= 4 ? diverse : breakouts)  // fall back to top signals if not enough diversity
+      setSignals(diverse.length >= 4 ? diverse : breakouts)
+      setBreakoutCount(breakouts.length)
       if (tr) setTrack(tr)
       const b = market?.find(r => r.sector === '_breadth')
       if (b) setBreadth(b.data)
@@ -85,7 +87,7 @@ export default function Landing() {
                   <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-bull opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-bull" /></span>
                   <span className="text-[var(--text-muted)]">Market:</span>
                   <span className={`font-bold ${regime.color}`}>{regime.text}</span>
-                  {signals.length > 0 && <><span className="text-[var(--text-muted)]">·</span><span className="text-accent font-bold">{signals.length} breakouts detected</span></>}
+                  {breakoutCount > 0 && <><span className="text-[var(--text-muted)]">·</span><span className="text-accent font-bold">{breakoutCount} breakouts detected</span></>}
                 </div>
               )}
 

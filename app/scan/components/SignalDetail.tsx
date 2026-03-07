@@ -71,11 +71,6 @@ export function SignalPanel({ signals, patternStats, activeSignals, onToggleSign
                 'bg-gray-700 text-gray-400'
               }`}>{sig.drawing.status.replace(/_/g, ' ')}</span>
             )}
-            {sig.confirmations?.stage2_weeks > 0 && (() => {
-              const w = sig.confirmations.stage2_weeks
-              const color = w <= 4 ? 'bg-bull/20 text-bull' : w <= 16 ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
-              return <span className={`px-1.5 py-0.5 rounded text-label font-bold ${color}`}>S2 · {w}w</span>
-            })()}
             {sig.risk_reward && <span className="text-[var(--text-muted)] text-body ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
             {sig.confidence != null && (() => {
               const c = sig.confidence
@@ -92,6 +87,9 @@ export function SignalPanel({ signals, patternStats, activeSignals, onToggleSign
               {sig.target_price && <div><span className="text-[var(--text-muted)]">{sig.signal_type === 'BUY' ? 'Upside' : 'Downside'}</span><br /><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bull' : 'text-bear'}`}>₹{sig.target_price}</span></div>}
               {sig.stop_loss && <div><span className="text-[var(--text-muted)]">Risk</span><br /><span className={`font-mono ${sig.signal_type === 'BUY' ? 'text-bear' : 'text-bull'}`}>₹{sig.stop_loss}</span></div>}
               {sig.drawing?.distance_pct != null && <div><span className="text-[var(--text-muted)]">From Line</span><br /><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
+              {sig.confirmations?.pivot && <div><span className="text-[var(--text-muted)]">Pivot</span><br /><span className="font-mono">₹{sig.confirmations.pivot}</span></div>}
+              {sig.confirmations?.r1 && <div><span className="text-[var(--text-muted)]">R1</span><br /><span className="font-mono">₹{sig.confirmations.r1}</span></div>}
+              {sig.confirmations?.r2 && <div><span className="text-[var(--text-muted)]">R2</span><br /><span className="font-mono">₹{sig.confirmations.r2}</span></div>}
               {sig.confidence != null && (
                 <div>
                   <span className="text-[var(--text-muted)]">Score</span><br />

@@ -486,6 +486,12 @@ def detect_pivot_breakout(df: pd.DataFrame) -> Optional[Dict]:
     # Breakout above R1 or R2 with volume
     for level, name in [(r1, 'R1'), (r2, 'R2')]:
         if prev_curr < level and current > level and vol > avg_vol * 1.3:
+            # Reject if price range over last 20 days is too tight (stock just ranging)
+            recent_20 = df.iloc[-20:]
+            range_pct = (float(recent_20['high'].max()) - float(recent_20['low'].min())) / float(recent_20['low'].min()) * 100
+            if range_pct < 5:
+                continue
+
             entry = current
             sl = round(pivot, 2)
             risk = entry - sl
