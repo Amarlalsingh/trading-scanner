@@ -264,18 +264,25 @@ def main():
                 guidance = _normalize_concall(guidance)
                 quarter = guidance['quarter'] or link.get('quarter', 'Unknown')
 
+                # Merge key_quote and analyst_concerns into existing columns
+                highlights = guidance['highlights']
+                if guidance.get('key_quote'):
+                    highlights = [f"💬 {guidance['key_quote']}"] + highlights
+                risks = guidance['risks']
+                if guidance.get('analyst_concerns'):
+                    risks = risks + [f"📊 {c}" for c in guidance['analyst_concerns']]
+
                 sb.table('concall_guidance').upsert({
                     'symbol': symbol,
                     'quarter': quarter,
                     'transcript_url': link['url'],
                     'guidance': guidance['guidance'],
                     'actuals': guidance['actuals'],
-                    'highlights': guidance['highlights'],
-                    'risks': guidance['risks'],
+                    'highlights': highlights,
+                    'risks': risks,
                     'tone': guidance['tone'],
                     'tone_reasoning': guidance['tone_reasoning'],
                     'prev_guidance_met': guidance['prev_guidance_met'],
-                    'key_quote': guidance['key_quote'],
                 }, on_conflict='symbol,quarter').execute()
 
                 existing_quarters.add((symbol, quarter))
