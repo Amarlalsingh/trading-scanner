@@ -171,34 +171,38 @@ export default function Market() {
   // Map Nifty index short names to fundamental sector names
   const INDEX_TO_SECTOR: Record<string, string[]> = {
     'Bank': ['Financial Services'],
+    'PSU Bank': ['Financial Services'],
+    'Private Bank': ['Financial Services'],
     'Financial Services': ['Financial Services'],
     'IT': ['Information Technology'],
     'Pharma': ['Healthcare'],
+    'Healthcare': ['Healthcare'],
     'Metal': ['Metals & Mining'],
     'Auto': ['Automobile and Auto Components'],
     'Energy': ['Oil Gas & Consumable Fuels', 'Power'],
     'Infrastructure': ['Construction', 'Construction Materials', 'Capital Goods'],
     'FMCG': ['Fast Moving Consumer Goods'],
     'Realty': ['Realty'],
+    'Consumer Durables': ['Consumer Durables'],
+    'Media': ['Media Entertainment & Publication'],
+    'Oil & Gas': ['Oil Gas & Consumable Fuels'],
   }
 
   const filteredRS = (rsFilter === 'watchlist' ? watchlistRS
     : rsFilter === 'all' ? topRS
     : (() => {
+        const key = rsFilter.replace(/^Nifty\s+/i, '')
         // Check sectorRS by exact name first
         if ((sectorRS[rsFilter] || []).length > 0) return sectorRS[rsFilter]
+        if ((sectorRS[key] || []).length > 0) return sectorRS[key]
         // Check sectorRS by mapped fundamental sector names
-        const mapped = INDEX_TO_SECTOR[rsFilter]
+        const mapped = INDEX_TO_SECTOR[key] || INDEX_TO_SECTOR[rsFilter]
         if (mapped) {
           const fromSectorRS = mapped.flatMap(m => sectorRS[m] || [])
           if (fromSectorRS.length > 0) return fromSectorRS
         }
-        // Fall back to filtering topRS → watchlistRS → allStocks
-        const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(rsFilter.toLowerCase())
-        const fromTop = topRS.filter(matcher)
-        if (fromTop.length > 0) return fromTop
-        const fromWl = watchlistRS.filter(matcher)
-        if (fromWl.length > 0) return fromWl
+        // Fall back to filtering allStocks by sector name
+        const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(key.toLowerCase())
         return allStocks.filter(matcher).sort((a, b) => Math.abs(b.stock_change) - Math.abs(a.stock_change))
       })()
   ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 50)
