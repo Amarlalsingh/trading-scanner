@@ -78,6 +78,7 @@ export default function Market() {
   const [topRS, setTopRS] = useState<StockRS[]>([])
   const [watchlistRS, setWatchlistRS] = useState<StockRS[]>([])
   const [sectorRS, setSectorRS] = useState<Record<string, StockRS[]>>({})
+  const [indexConstituents, setIndexConstituents] = useState<Record<string, string[]>>({})
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
   const [rsFilter, setRsFilter] = useState<RSFilter>('watchlist')
@@ -153,6 +154,13 @@ export default function Market() {
             secRS[r.sector.replace('_sector_rs_', '')] = r.data as StockRS[]
           })
           setSectorRS(secRS)
+          // Index constituents (e.g. _index_Psu Bank → ['SBIN','PNB',...])
+          const idxConst: Record<string, string[]> = {}
+          data.filter(r => r.sector.startsWith('_index_')).forEach(r => {
+            const name = r.sector.replace('_index_', '').toUpperCase()
+            idxConst[name] = r.data as string[]
+          })
+          setIndexConstituents(idxConst)
           const sectorRows = data.filter(r => !r.sector.startsWith('_')).map(r => r.data as Sector)
           const strengthRows = data.filter(r => r.sector.startsWith('_rs_')).map(r => r.data as StockRS)
           sectorRows.sort((a, b) => (b.weekly_changes?.[0] ?? 0) - (a.weekly_changes?.[0] ?? 0))
@@ -192,7 +200,14 @@ export default function Market() {
     : rsFilter === 'all' ? topRS
     : (() => {
         const key = rsFilter.replace(/^Nifty\s+/i, '')
-        // Check sectorRS by exact name first
+        // Check index constituents first (exact membership)
+        const constituents = indexConstituents[key.toUpperCase()]
+        if (constituents?.length) {
+          const set = new Set(constituents)
+          const fromAll = allStocks.filter(s => set.has(s.symbol))
+          if (fromAll.length > 0) return fromAll
+        }
+        // Check sectorRS by exact name
         if ((sectorRS[rsFilter] || []).length > 0) return sectorRS[rsFilter]
         if ((sectorRS[key] || []).length > 0) return sectorRS[key]
         // Check sectorRS by mapped fundamental sector names

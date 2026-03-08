@@ -605,7 +605,7 @@ function Dashboard() {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected, sorted])
 
-  const selectedStock = stocks.find(s => s.symbol === selected)
+  const selectedStock = stocks.find(s => s.symbol === selected) || indices.find(s => s.symbol === selected)
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">
     <div className="w-full max-w-md px-8 space-y-3">

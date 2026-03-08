@@ -70,6 +70,7 @@ jobs:
         run: |
           python scripts/refresh_fundamentals_nse.py
           python scripts/refresh_screener.py
+          python scripts/refresh_index_constituents.py
       - name: Send weekly digest
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
