@@ -30,8 +30,8 @@ logger = logging.getLogger("concall")
 
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODELS = [
-    "gemini-2.0-flash",
     "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
 ]
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
@@ -276,7 +276,6 @@ def main():
                     'tone_reasoning': guidance['tone_reasoning'],
                     'prev_guidance_met': guidance['prev_guidance_met'],
                     'key_quote': guidance['key_quote'],
-                    'analyst_concerns': guidance['analyst_concerns'],
                 }, on_conflict='symbol,quarter').execute()
 
                 existing_quarters.add((symbol, quarter))
