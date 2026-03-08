@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { PAYWALL_ENABLED, PLANS } from '../lib/paywall'
 import { supabase } from '../lib/supabase'
-import { fetchCDN } from '../lib/cdn'
+import { fetchCDN, fetchSymbolSignals } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
 import StockChart from '../components/StockChart'
 import { StarIcon } from '@heroicons/react/24/solid'
@@ -30,28 +30,20 @@ interface StockRow {
   fundamental_score: number | null
 }
 
-function confidenceSummary(c: any, signalType?: string): string {
-  if (!c) return ''
-  const parts: string[] = []
-  const isBuy = signalType === 'BUY'
-  const r = c.trend_template_rules
-  if (r) {
-    if (r['5_above_50'] && r['1_above_150_200'] && r['4_50_above_150_200']) parts.push(isBuy ? 'Above all key SMAs ✓' : 'Above all SMAs — late to sell?')
-    else if (r['5_above_50']) parts.push(isBuy ? 'Above 50 SMA' : 'Still above 50 SMA')
-    else parts.push(isBuy ? 'Below 50 SMA ⚠' : 'Below 50 SMA ✓')
-    if (r['3_200_trending_up']) parts.push(isBuy ? '200 SMA rising ✓' : '200 SMA still rising')
+function formatTimestamp(timestamp: string): string {
+  try {
+    const date = new Date(timestamp)
+    // Format as "6 Mar, 5:00 PM"
+    return date.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    })
+  } catch {
+    return timestamp
   }
-  if (c.pct_from_high != null) parts.push(`${Math.abs(c.pct_from_high)}% from 52W high`)
-  if (c.volume_ratio > 1.5) parts.push(isBuy ? `Vol ${c.volume_ratio}x ✓` : `Vol ${c.volume_ratio}x — selling pressure`)
-  else if (c.volume_declining) parts.push(isBuy ? 'Vol drying up ✓' : 'Vol drying up')
-  else if (c.volume_ratio != null && c.volume_ratio < 0.8) parts.push(isBuy ? 'Low volume ⚠' : 'Low volume')
-  if (c.rsi != null) {
-    const rsi = c.rsi
-    if (isBuy) parts.push(rsi > 70 ? `RSI ${rsi} overbought ⚠` : `RSI ${rsi} ✓`)
-    else parts.push(rsi < 30 ? `RSI ${rsi} oversold ⚠` : `RSI ${rsi}`)
-  }
-  if (c.delivery_strong) parts.push('Strong delivery ✓')
-  return parts.join(' · ')
 }
 
 interface SignalDetail {
@@ -185,6 +177,7 @@ function Dashboard() {
   const [showFundPopup, setShowFundPopup] = useState(false)
   // confTip removed — confidence summary shown inline
   const [loading, setLoading] = useState(true)
+  const [signalsLoading, setSignalsLoading] = useState(false)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
 
   // Sync tab from URL param on mount
@@ -219,6 +212,7 @@ function Dashboard() {
   const cdnFundamentals = useRef<Map<string, any>>(new Map())
   const cdnResults = useRef<Map<string, { meeting_date: string; days: number }>>(new Map())
   const cdnPatternStats = useRef<Record<string, { win_rate: number; total: number }>>({})
+  const [metadata, setMetadata] = useState<{last_scan?: string}>({})
   const cdnLoaded = useRef(false)
   const cdnLoading = useRef<Promise<void> | null>(null)
 
@@ -227,12 +221,13 @@ function Dashboard() {
     if (cdnLoading.current) return cdnLoading.current
     cdnLoading.current = (async () => {
       try {
-        const [prices, signals, funds, results, trackRecord] = await Promise.all([
+        const [prices, signals, funds, results, trackRecord, meta] = await Promise.all([
           fetchCDN<any[]>('api/prices.json'),
           fetchCDN<any[]>('api/signals.json'),
           fetchCDN<any[]>('api/fundamentals.json'),
           fetchCDN<any[]>('api/results.json').catch(() => []),
           fetchCDN<any>('api/track_record.json').catch(() => null),
+          fetchCDN<any>('api/meta.json').catch(() => ({})),
         ])
         for (const p of prices) cdnPrices.current.set(p.symbol, p)
         for (const s of signals) {
@@ -242,6 +237,7 @@ function Dashboard() {
         }
         for (const f of funds) cdnFundamentals.current.set(f.symbol, f)
         if (trackRecord?.by_pattern) cdnPatternStats.current = trackRecord.by_pattern
+        setMetadata(meta || {})
         const now = new Date(); now.setHours(0,0,0,0)
         for (const r of results) {
           try {
@@ -518,23 +514,43 @@ function Dashboard() {
   const [selectedFund, setSelectedFund] = useState<any>(null)
 
   const fetchSignals = async (sym: string) => {
-    // Use CDN data first (already loaded), fall back to Supabase
-    let allSigs = cdnSignals.current.get(sym) || []
-    if (!allSigs.length) {
-      const { data } = await supabase.from('signals')
-        .select('*').eq('symbol', sym).order('detected_on', { ascending: false }).order('confidence', { ascending: false }).limit(20)
-      allSigs = data || []
+    setSignalsLoading(true)
+    try {
+      // Try per-symbol signal file first (fastest), fall back to CDN cache, then Supabase
+      let allSigs: any[] = []
+      
+      try {
+        // First try: per-symbol signal file
+        allSigs = await fetchSymbolSignals(sym)
+      } catch {
+        // Second try: CDN cache (already loaded in memory)
+        allSigs = cdnSignals.current.get(sym) || []
+        
+        if (!allSigs.length) {
+          // Third try: Supabase fallback
+          const { data } = await supabase.from('signals')
+            .select('*')
+            .eq('symbol', sym)
+            .order('detected_on', { ascending: false })
+            .order('confidence', { ascending: false })
+            .limit(20)
+          allSigs = data || []
+        }
+      }
+      
+      // Keep only the latest detection per pattern name
+      const seen = new Map<string, any>()
+      for (const s of allSigs) {
+        if (!seen.has(s.pattern)) seen.set(s.pattern, s)
+      }
+      const sigs = Array.from(seen.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+      setSignals(sigs)
+      if (sigs.length === 1) setActiveSignals(new Set([0]))
+      // Fundamentals from CDN
+      setSelectedFund(cdnFundamentals.current.get(sym) || null)
+    } finally {
+      setSignalsLoading(false)
     }
-    // Keep only the latest detection per pattern name
-    const seen = new Map<string, any>()
-    for (const s of allSigs) {
-      if (!seen.has(s.pattern)) seen.set(s.pattern, s)
-    }
-    const sigs = Array.from(seen.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
-    setSignals(sigs)
-    if (sigs.length === 1) setActiveSignals(new Set([0]))
-    // Fundamentals from CDN
-    setSelectedFund(cdnFundamentals.current.get(sym) || null)
   }
 
   const ETF_RE = /(?:ETF|BEES|IETF|BETF|LIQUID|GOLDETF|SILVETF|SILVRETF|BBETF)$/i
@@ -592,20 +608,43 @@ function Dashboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!selected || !sorted.length) return
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-      e.preventDefault()
-      const idx = sorted.findIndex(s => s.symbol === selected)
-      if (idx === -1) return
-      const next = e.key === 'ArrowDown' ? Math.min(idx + 1, sorted.length - 1) : Math.max(idx - 1, 0)
-      selectSymbol(sorted[next].symbol)
-      // Scroll into view
-      setTimeout(() => {
-        document.querySelector(`[data-symbol="${sorted[next].symbol}"]`)?.scrollIntoView({ block: 'nearest' })
-      }, 0)
+      
+      // Arrow keys: navigate stock list
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        const idx = sorted.findIndex(s => s.symbol === selected)
+        if (idx === -1) return
+        const next = e.key === 'ArrowDown' ? Math.min(idx + 1, sorted.length - 1) : Math.max(idx - 1, 0)
+        selectSymbol(sorted[next].symbol)
+        // Scroll into view
+        setTimeout(() => {
+          document.querySelector(`[data-symbol="${sorted[next].symbol}"]`)?.scrollIntoView({ block: 'nearest' })
+        }, 0)
+      }
+      
+      // Enter: expand/collapse first signal
+      if (e.key === 'Enter' && signals.length > 0) {
+        e.preventDefault()
+        setActiveSignals(prev => {
+          const next = new Set(prev)
+          if (next.has(0)) {
+            next.delete(0)
+          } else {
+            next.add(0)
+          }
+          return next
+        })
+      }
+      
+      // W: toggle watchlist
+      if (e.key === 'w' || e.key === 'W') {
+        e.preventDefault()
+        watchlist.toggle(selected)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selected, sorted])
+  }, [selected, sorted, signals, watchlist])
 
   const selectedStock = stocks.find(s => s.symbol === selected) || indices.find(s => s.symbol === selected)
 
@@ -665,6 +704,12 @@ function Dashboard() {
               </div>
             )
           })()}
+          {/* Last updated timestamp */}
+          {metadata.last_scan && (
+            <div className="text-label text-[var(--text-muted)] whitespace-nowrap px-1.5">
+              Updated: {formatTimestamp(metadata.last_scan)}
+            </div>
+          )}
           {/* Sort button */}
           <div className="relative group">
             <button className="w-6 h-6 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition"
@@ -799,7 +844,7 @@ function Dashboard() {
               )}
             </div>
             {/* Chart */}
-            <div className="flex-1 min-h-0 p-2" style={{ minHeight: '400px' }} onClick={() => showFundPopup && setShowFundPopup(false)}>
+            <div className="flex-1 min-h-0 p-2 md:min-h-[400px]" onClick={() => showFundPopup && setShowFundPopup(false)}>
               <ChartErrorBoundary symbol={selected}>
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
@@ -814,8 +859,16 @@ function Dashboard() {
             </div>
 
             {/* Signal details */}
+            {signalsLoading && (
+              <div className="border-t border-[var(--border)] bg-[var(--surface)] flex-shrink-0" style={{ maxHeight: '25vh' }}>
+                <div className="flex items-center justify-center p-4">
+                  <div className="animate-spin rounded-full h-6 w-6 border-2 border-accent border-t-transparent"></div>
+                  <span className="ml-2 text-label text-[var(--text-muted)]">Loading signals...</span>
+                </div>
+              </div>
+            )}
             {(signals.length > 0 || selectedFund) && (
-              <div className="border-t border-[var(--border)] bg-[var(--surface)] flex-shrink-0 overflow-y-auto" style={{ maxHeight: '35vh' }}>
+              <div className="border-t border-[var(--border)] bg-[var(--surface)] flex-shrink-0 overflow-y-auto" style={{ maxHeight: '25vh' }}>
                 <div className="flex flex-col divide-y divide-[var(--border)]">
                   {signals.map((sig, i) => (
                     <div key={i}>
@@ -840,7 +893,7 @@ function Dashboard() {
                           <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
                             sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
                             sig.drawing.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
-                            'bg-gray-700 text-gray-400'
+                            'bg-[var(--surface-light)] text-[var(--text-muted)]'
                           }`}>{sig.drawing.status.replace(/_/g, ' ')}</span>
                         )}
                         {sig.risk_reward && (

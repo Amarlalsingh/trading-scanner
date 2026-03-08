@@ -165,7 +165,7 @@ export function StockInfoBar({ stock, signals, cdnResults, watchlist, onToggleWa
         <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2 text-body">
           {stock.market_cap != null && <div><span className="text-[var(--text-muted)]">MCap</span><br /><span className="font-mono">₹{(stock.market_cap / 10000000).toFixed(0)} Cr</span></div>}
           {stock.pe_ratio != null && <div><span className="text-[var(--text-muted)]">PE</span><br /><span className="font-mono">{stock.pe_ratio}</span></div>}
-          {stock.fundamental_score != null && <div><span className="text-[var(--text-muted)]">F-Score</span><br /><span className={`font-mono font-bold ${stock.fundamental_score >= 4 ? 'text-bull' : ''}`}>{stock.fundamental_score}</span></div>}
+          {stock.fundamental_score != null && stock.fundamental_score > 0 && <div><span className="text-[var(--text-muted)]">F-Score</span><br /><span className={`font-mono font-bold ${stock.fundamental_score >= 4 ? 'text-bull' : ''}`}>{stock.fundamental_score}</span></div>}
           {stock.score != null && <div><span className="text-[var(--text-muted)]">Confidence</span><br /><span className="font-mono">{(stock.score * 100).toFixed(0)}%</span></div>}
         </div>
       </details>

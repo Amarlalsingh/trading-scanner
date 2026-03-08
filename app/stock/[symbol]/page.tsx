@@ -2,5 +2,5 @@
 import { useParams, redirect } from 'next/navigation'
 export default function StockDetail() {
   const { symbol } = useParams()
-  redirect(`/?symbol=${symbol}`)
+  redirect(`/scan?symbol=${symbol}`)
 }

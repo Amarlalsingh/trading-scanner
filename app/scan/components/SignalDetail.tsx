@@ -68,7 +68,7 @@ export function SignalPanel({ signals, patternStats, activeSignals, onToggleSign
               <span className={`px-1.5 py-0.5 rounded text-label font-bold ${
                 sig.drawing.status === 'BREAKOUT' ? 'bg-bull/20 text-bull' :
                 sig.drawing.status === 'NEAR_BREAKOUT' ? 'bg-yellow-500/20 text-yellow-400' :
-                'bg-gray-700 text-gray-400'
+                'bg-[var(--surface-light)] text-[var(--text-muted)]'
               }`}>{sig.drawing.status.replace(/_/g, ' ')}</span>
             )}
             {sig.risk_reward && <span className="text-[var(--text-muted)] text-body ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
@@ -137,14 +137,16 @@ export function FundamentalsPanel({ fund }: { fund: any }) {
   return (
     <details className="group">
       <summary className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 text-title">
-        <span className={`px-1.5 py-0.5 rounded text-body font-bold ${
-          (fund?.fundamental_score ?? 0) >= 4 ? 'bg-bull/20 text-bull' :
-          (fund?.fundamental_score ?? 0) >= 2 ? 'bg-yellow-500/20 text-yellow-400' :
-          'bg-gray-700 text-gray-400'
-        }`}>F{fund?.fundamental_score ?? '?'}</span>
-        <span className="text-gray-300 font-medium">Fundamentals</span>
-        {fund?.pe_ratio && <span className="text-gray-500 text-body ml-auto">PE {fund.pe_ratio}</span>}
-        <span className="text-gray-600 text-body group-open:rotate-180 transition">▼</span>
+        {fund?.fundamental_score != null && fund.fundamental_score > 0 && (
+          <span className={`px-1.5 py-0.5 rounded text-body font-bold ${
+            fund.fundamental_score >= 4 ? 'bg-bull/20 text-bull' :
+            fund.fundamental_score >= 2 ? 'bg-yellow-500/20 text-yellow-400' :
+            'bg-[var(--surface-light)] text-[var(--text-muted)]'
+          }`}>F{fund.fundamental_score}</span>
+        )}
+        <span className="text-[var(--text)] font-medium">Fundamentals</span>
+        {fund?.pe_ratio && <span className="text-[var(--text-muted)] text-body ml-auto">PE {fund.pe_ratio}</span>}
+        <span className="text-[var(--text-muted)] text-body group-open:rotate-180 transition">▼</span>
       </summary>
       <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-body">
         {fund?.market_cap && <div><span className="text-gray-500">Market Cap</span><br /><span className="font-mono">₹{(fund.market_cap / 10000000).toFixed(0)} Cr</span></div>}

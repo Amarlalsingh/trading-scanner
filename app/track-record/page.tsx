@@ -41,6 +41,7 @@ export default function TrackRecordPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'TARGET_HIT' | 'STOPPED_OUT' | 'OPEN'>('all')
   const [patternFilter, setPatternFilter] = useState<string>('all')
+  const [dateFilter, setDateFilter] = useState<'all' | '30d' | '90d' | '1y'>('all')
   const [visibleCount, setVisibleCount] = useState(50)
   const [sortBy, setSortBy] = useState<'outcome_date' | 'detected_on' | 'return'>('outcome_date')
 
@@ -80,11 +81,32 @@ export default function TrackRecordPage() {
 
   const normalizePattern = (p: string) => p.endsWith(' (W)') ? p.slice(0, -4) : p
 
+  const getDateFilterRange = (filter: string): number | null => {
+    const now = new Date()
+    switch (filter) {
+      case '30d': return 30
+      case '90d': return 90
+      case '1y': return 365
+      default: return null
+    }
+  }
+
   const filtered = data.signals
     .filter(sig => {
       if (filter !== 'all' && sig.outcome !== filter) return false
       if (patternFilter !== 'all' && normalizePattern(sig.pattern) !== patternFilter) return false
       if (symbolSearch && !sig.symbol.toLowerCase().includes(symbolSearch.toLowerCase())) return false
+      
+      // Apply date filter
+      if (dateFilter !== 'all') {
+        const daysAgo = getDateFilterRange(dateFilter)
+        if (daysAgo) {
+          const signalDate = new Date(sig.detected_on)
+          const cutoffDate = new Date()
+          cutoffDate.setDate(cutoffDate.getDate() - daysAgo)
+          if (signalDate < cutoffDate) return false
+        }
+      }
       return true
     })
     .sort((a, b) => {
@@ -176,6 +198,15 @@ export default function TrackRecordPage() {
             className={`px-2.5 py-1 rounded-lg text-label font-medium transition border ${
               filter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)]'
             }`}>{f === 'all' ? `All (${data.signals.length})` : `${OUTCOME_BADGE[f].label} (${data.signals.filter(s => s.outcome === f).length})`}</button>
+        ))}
+        {/* Date filters */}
+        {(['all', '30d', '90d', '1y'] as const).map(f => (
+          <button key={f} onClick={() => { setDateFilter(f); setVisibleCount(50) }}
+            className={`px-2.5 py-1 rounded-lg text-label font-medium transition border ${
+              dateFilter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)]'
+            }`}>
+            {f === 'all' ? 'All time' : f === '30d' ? 'Last 30d' : f === '90d' ? 'Last 90d' : 'Last year'}
+          </button>
         ))}
         {patternFilter !== 'all' && (
           <button onClick={() => setPatternFilter('all')}

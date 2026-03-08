@@ -480,7 +480,12 @@ export default function Market() {
                 <div className="flex-1" />
                 {hasRS ? (
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    {/* Period change — fixed width so columns align */}
+                    {/* Price */}
+                    <div className="w-16 text-right">
+                      <div className="text-label text-[var(--text-muted)]">Price</div>
+                      <div className="text-body font-mono tabular-nums">₹{s.price.toLocaleString('en-IN')}</div>
+                    </div>
+                    {/* Period change */}
                     <div className="w-14 text-right">
                       {(() => {
                         const pct = s.changes[rsPeriod as '1w'|'1m'|'3m'|'6m'|'1y'] ?? null
@@ -490,6 +495,7 @@ export default function Market() {
                         </> : <div className="text-label text-[var(--text-muted)]">—</div>
                       })()}
                     </div>
+                    {/* RS score */}
                     <div className="w-10 text-right">
                       <div className="text-label text-[var(--text-muted)]">RS</div>
                       <div className={`text-body font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>

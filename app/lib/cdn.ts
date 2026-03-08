@@ -19,3 +19,14 @@ export async function fetchCDN<T>(path: string): Promise<T> {
   if (!res.ok) throw new Error(`CDN fetch failed: ${path}`)
   return res.json()
 }
+
+export async function fetchSymbolSignals(symbol: string): Promise<any[]> {
+  try {
+    // Try per-symbol signal file first
+    return await fetchCDN<any[]>(`api/signals/${symbol}.json`)
+  } catch {
+    // Fall back to loading all signals and filtering client-side
+    const allSignals = await fetchCDN<any[]>('api/signals.json')
+    return allSignals.filter(s => s.symbol === symbol)
+  }
+}

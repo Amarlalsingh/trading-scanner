@@ -62,6 +62,20 @@ def export_all(sb) -> None:
         upload('api/signals.json', rows)
         logger.info("CDN: signals.json (%d rows)", len(rows))
 
+        # Per-symbol signal files for faster loading
+        signals_by_symbol = {}
+        for signal in rows:
+            symbol = signal.get('symbol')
+            if symbol:
+                if symbol not in signals_by_symbol:
+                    signals_by_symbol[symbol] = []
+                signals_by_symbol[symbol].append(signal)
+        
+        # Upload per-symbol signal files
+        for symbol, symbol_signals in signals_by_symbol.items():
+            upload(f'api/signals/{symbol}.json', symbol_signals)
+        logger.info("CDN: %d per-symbol signal files uploaded", len(signals_by_symbol))
+
         # fundamentals.json
         rows = fetch_all('fundamentals')
         upload('api/fundamentals.json', rows)

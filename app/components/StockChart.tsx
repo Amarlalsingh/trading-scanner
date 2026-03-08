@@ -204,7 +204,7 @@ function MAToggle({ type, config, onChange }: {
     <div ref={ref} className="relative flex items-center">
       {/* Eye toggle */}
       <button onClick={toggle} title={`Toggle ${type}`}
-        className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${config.enabled ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>
+        className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${config.enabled ? 'text-white bg-[var(--surface-light)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}>
         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           {config.enabled
             ? <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
@@ -214,7 +214,7 @@ function MAToggle({ type, config, onChange }: {
       </button>
 
       {/* Gear icon */}
-      <button onClick={() => setOpen(o => !o)} className="text-gray-600 hover:text-gray-400 p-0.5 transition">
+      <button onClick={() => setOpen(o => !o)} className="text-[var(--text-muted)] hover:text-[var(--text)] p-0.5 transition">
         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z" />
           <circle cx="12" cy="12" r="3" />
@@ -223,15 +223,15 @@ function MAToggle({ type, config, onChange }: {
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute top-full left-0 mt-1 bg-gray-900 border border-gray-700 rounded-lg p-2 z-[100] shadow-xl min-w-[160px]">
-          <div className="text-[10px] text-gray-500 uppercase mb-1.5">{type} Periods</div>
+        <div className="absolute top-full left-0 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg p-2 z-[100] shadow-xl min-w-[160px]">
+          <div className="text-[10px] text-[var(--text-muted)] uppercase mb-1.5">{type} Periods</div>
           {DEFAULT_PERIODS.map(p => (
             <div key={p} className="flex items-center gap-2 py-1">
               <button onClick={() => togglePeriod(p)}
-                className={`w-4 h-4 rounded border flex items-center justify-center text-[9px] ${config.periods[p]?.on ? 'bg-blue-600 border-blue-500 text-white' : 'border-gray-600'}`}>
+                className={`w-4 h-4 rounded border flex items-center justify-center text-[9px] ${config.periods[p]?.on ? 'bg-blue-600 border-blue-500 text-white' : 'border-[var(--border)]'}`}>
                 {config.periods[p]?.on && '✓'}
               </button>
-              <span className="text-xs text-gray-300 flex-1">{p}</span>
+              <span className="text-xs text-[var(--text)] flex-1">{p}</span>
               <input type="color" value={config.periods[p]?.color || (type === 'EMA' ? EMA_COLORS : SMA_COLORS)[p]}
                 onChange={e => setColor(p, e.target.value)}
                 className="w-5 h-4 rounded cursor-pointer border-0 bg-transparent" />
