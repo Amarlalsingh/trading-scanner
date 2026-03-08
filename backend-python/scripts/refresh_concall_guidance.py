@@ -242,17 +242,14 @@ def main():
             if not new_links:
                 continue
 
+            rate_limited = False
             for link in new_links:
                 guidance = extract_guidance(link['url'], client)
                 if guidance == 'RATE_LIMITED':
-                    logger.info("Rate limited — sleeping 90s then continuing")
-                    time.sleep(90)
-                    guidance = extract_guidance(link['url'], client)
-                    if guidance == 'RATE_LIMITED':
-                        logger.info("Still rate limited — sleeping 3min")
-                        time.sleep(180)
-                        guidance = extract_guidance(link['url'], client)
-                if guidance == 'RATE_LIMITED' or not guidance:
+                    logger.info("Rate limited on %s — skipping remaining concalls, will retry next run", symbol)
+                    rate_limited = True
+                    break
+                if not guidance:
                     continue
 
                 guidance = _normalize_concall(guidance)
@@ -276,7 +273,12 @@ def main():
                 existing_quarters.add((symbol, quarter))
                 existing_urls.add(link['url'])
                 logger.info("  %s %s: %s", symbol, quarter, guidance['tone'])
-                time.sleep(2)  # be gentle with Gemini rate limits
+                processed += 1
+                time.sleep(5)  # 5s between Gemini calls
+
+            if rate_limited:
+                logger.info("Stopping — Gemini quota likely exhausted. %d concalls processed this run.", processed)
+                break
 
             processed += 1
 
