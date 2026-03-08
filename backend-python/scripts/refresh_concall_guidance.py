@@ -29,8 +29,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger("concall")
 
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = "gemini-2.5-flash-lite"
-GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+GEMINI_MODELS = [
+    "gemini-2.0-flash",
+    "gemini-2.5-flash-lite",
+]
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSON matching this EXACT schema (no markdown, no extra fields):
 {
@@ -125,26 +128,32 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
 
     pdf_b64 = base64.b64encode(r.content).decode()
 
-    # Call Gemini with retry
+    # Call Gemini — try each model, fall back on rate limit
     try:
         resp = None
-        for attempt in range(3):
-            resp = httpx.post(
-                f"{GEMINI_URL}?key={GEMINI_KEY}",
-                json={
-                    'contents': [{'parts': [
-                        {'inline_data': {'mime_type': 'application/pdf', 'data': pdf_b64}},
-                        {'text': EXTRACT_PROMPT}
-                    ]}],
-                    'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 2000}
-                },
-                timeout=90
-            )
-            if resp.status_code != 429:
+        for model in GEMINI_MODELS:
+            url = f"{GEMINI_BASE}/{model}:generateContent?key={GEMINI_KEY}"
+            for attempt in range(2):
+                resp = httpx.post(
+                    url,
+                    json={
+                        'contents': [{'parts': [
+                            {'inline_data': {'mime_type': 'application/pdf', 'data': pdf_b64}},
+                            {'text': EXTRACT_PROMPT}
+                        ]}],
+                        'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 2000}
+                    },
+                    timeout=90
+                )
+                if resp.status_code != 429:
+                    break
+                wait = 30 * (attempt + 1)
+                logger.warning("%s rate limited, retry %d/2 in %ds", model, attempt + 1, wait)
+                time.sleep(wait)
+            if resp and resp.status_code != 429:
+                logger.info("Using %s", model)
                 break
-            wait = 30 * (attempt + 1)
-            logger.warning("Gemini rate limited, retry %d/3 in %ds", attempt + 1, wait)
-            time.sleep(wait)
+            logger.info("%s exhausted, trying next model", model)
 
         if not resp or resp.status_code == 429:
             return 'RATE_LIMITED'
