@@ -109,10 +109,13 @@ def export_all(sb) -> None:
         except Exception:
             logger.debug("concall_guidance table not found — skipping")
 
-        # sr.json — support/resistance keyed by symbol
+        # sr.json — support/resistance keyed by symbol + individual files
         sr_rows = [r for r in all_market if r['sector'].startswith('_sr_')]
         upload('api/sr.json', {r['sector'].replace('_sr_', ''): r['data'] for r in sr_rows})
-        logger.info("CDN: sr.json (%d symbols)", len(sr_rows))
+        for r in sr_rows:
+            sym = r['sector'].replace('_sr_', '').lower()
+            upload(f'sr/{sym}.json', r['data'])
+        logger.info("CDN: sr.json + %d individual S/R files", len(sr_rows))
 
         # Bust cache so frontend fetches fresh data
         upload_cache_version()

@@ -482,9 +482,18 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
     if (!chart || !candles.length || !showSR) return
 
     const fetchSR = async () => {
-      const { data } = await supabase.from('market_cache').select('data').eq('sector', `_sr_${symbol}`).limit(1)
-      if (!data?.[0]?.data) return
-      const levels = data[0].data as { price: number; type: string; strength: number; origin?: string }[]
+      // Try R2 CDN first, fall back to Supabase
+      let levels: { price: number; type: string; strength: number; origin?: string }[] = []
+      try {
+        const v = await getCacheVersion()
+        const res = await fetch(`${R2_PUBLIC_URL}/sr/${symbol.toLowerCase()}.json?v=${v}`)
+        if (res.ok) levels = await res.json()
+      } catch {}
+      if (!levels.length) {
+        const { data } = await supabase.from('market_cache').select('data').eq('sector', `_sr_${symbol}`).limit(1)
+        levels = data?.[0]?.data || []
+      }
+      if (!levels.length) return
       for (const level of levels) {
         try {
           // Draw from origin date (if available) to end of chart
@@ -671,10 +680,22 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
       cs.setData(candles.map((c: any) => ({ time: c.ts, open: c.open, high: c.high, low: c.low, close: c.close })))
       vs.setData(candles.map((c: any) => ({ time: c.ts, value: c.volume, color: c.close >= c.open ? '#08998142' : '#F2364542' })))
 
-      // Pattern lines
-      const { data: sigs } = await supabase.from('signals')
-        .select('pattern, drawing, signal_type, buy_price, stop_loss, target_price, confidence')
-        .eq('symbol', symbol).order('confidence', { ascending: false }).limit(5)
+      // Pattern lines — try CDN first, fall back to Supabase
+      let sigs: any[] = []
+      try {
+        const v = await getCacheVersion()
+        const res = await fetch(`${R2_PUBLIC_URL}/api/signals.json?v=${v}`)
+        if (res.ok) {
+          const all = await res.json()
+          sigs = (all as any[]).filter(s => s.symbol === symbol).sort((a: any, b: any) => (b.confidence ?? 0) - (a.confidence ?? 0)).slice(0, 5)
+        }
+      } catch {}
+      if (!sigs.length) {
+        const { data } = await supabase.from('signals')
+          .select('pattern, drawing, signal_type, buy_price, stop_loss, target_price, confidence')
+          .eq('symbol', symbol).order('confidence', { ascending: false }).limit(5)
+        sigs = data || []
+      }
       if (chartRef.current !== chart) return
       if (sigs?.length) {
         const tail = candles.slice(-60)
@@ -775,12 +796,10 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
         }
       }
 
-      // Auto-show surfing EMA if stock is a surfer — tied to showPatterns toggle
+      // Auto-show surfing EMA — use already-fetched sigs
       surferEmaSeriesRef.current.forEach(s => { try { chart.removeSeries(s) } catch {} })
       surferEmaSeriesRef.current = []
-      const { data: surferSigs } = await supabase.from('signals')
-        .select('drawing')
-        .eq('symbol', symbol).like('pattern', 'Surfer%').limit(3)
+      const surferSigs = sigs.filter((s: any) => (s.pattern || '').startsWith('Surfer'))
       if (chartRef.current !== chart) return
       if (surferSigs?.length) {
         const drawnPeriods = new Set<number>()

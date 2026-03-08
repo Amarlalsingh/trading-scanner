@@ -37,7 +37,10 @@ export default function PortfolioPage() {
 
   useEffect(() => {
     Promise.all([
-      supabase.from('market_cache').select('data').eq('sector', '_portfolio').limit(1).then(r => r.data?.[0]?.data as Portfolio),
+      supabase.from('market_cache').select('data').eq('sector', '_portfolio').limit(1)
+        .then(r => r.data?.[0]?.data as Portfolio)
+        .catch(() => fetchCDN<{sector: string; data: any}[]>('api/market.json')
+          .then(rows => (rows.find(r => r.sector === '_portfolio')?.data as Portfolio) || null)),
       fetchCDN<Fund[]>('api/fundamentals.json').catch(() => []),
       fetchCDN<Record<string, Concall[]>>('api/concall_guidance.json').catch(() => ({})),
     ]).then(([pf, fundList, cc]) => {

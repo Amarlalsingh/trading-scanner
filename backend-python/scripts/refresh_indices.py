@@ -117,24 +117,25 @@ def refresh_indices():
         sb.table('prices').upsert(price_rows, on_conflict='symbol').execute()
         logger.info("Prices: %d index entries stored", len(price_rows))
 
-    # Upload per-index CSVs to R2
+    # Upload per-index CSVs to R2 — use full history from Supabase
     try:
         from app.r2_storage import get_r2_client, BUCKET, ACCESS_KEY
         if not ACCESS_KEY:
             return
         import tempfile
         client = get_r2_client()
-        for name, rows in index_data.items():
-            if not rows:
+        for name in TRACKED_INDICES:
+            r = sb.table('indices').select('date, open, high, low, close').eq('name', name).order('date').execute()
+            if not r.data:
                 continue
-            idf = pd.DataFrame(rows).sort_values('date')
+            idf = pd.DataFrame(r.data).sort_values('date')
             key = _index_to_r2_key(name)
             with tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False) as tmp:
                 idf.to_csv(tmp.name, index=False)
                 client.upload_file(tmp.name, BUCKET, key,
                                    ExtraArgs={'ContentType': 'text/csv', 'CacheControl': 'public, max-age=86400'})
             os.unlink(tmp.name)
-        logger.info("R2: %d index CSVs uploaded", sum(1 for v in index_data.values() if v))
+        logger.info("R2: %d index CSVs uploaded (full history)", len(TRACKED_INDICES))
     except Exception:
         logger.exception("R2 index upload failed")
 

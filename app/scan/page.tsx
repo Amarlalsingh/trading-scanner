@@ -518,21 +518,23 @@ function Dashboard() {
   const [selectedFund, setSelectedFund] = useState<any>(null)
 
   const fetchSignals = async (sym: string) => {
-    const { data } = await supabase.from('signals')
-      .select('*').eq('symbol', sym).order('detected_on', { ascending: false }).order('confidence', { ascending: false }).limit(20)
+    // Use CDN data first (already loaded), fall back to Supabase
+    let allSigs = cdnSignals.current.get(sym) || []
+    if (!allSigs.length) {
+      const { data } = await supabase.from('signals')
+        .select('*').eq('symbol', sym).order('detected_on', { ascending: false }).order('confidence', { ascending: false }).limit(20)
+      allSigs = data || []
+    }
     // Keep only the latest detection per pattern name
     const seen = new Map<string, any>()
-    for (const s of data || []) {
+    for (const s of allSigs) {
       if (!seen.has(s.pattern)) seen.set(s.pattern, s)
     }
     const sigs = Array.from(seen.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
     setSignals(sigs)
-    // Auto-expand first signal if only 1 signal
     if (sigs.length === 1) setActiveSignals(new Set([0]))
-    // Fetch full fundamentals for selected stock
-    const { data: fund } = await supabase.from('fundamentals')
-      .select('*').eq('symbol', sym).limit(1)
-    setSelectedFund(fund?.[0] || null)
+    // Fundamentals from CDN
+    setSelectedFund(cdnFundamentals.current.get(sym) || null)
   }
 
   const ETF_RE = /(?:ETF|BEES|IETF|BETF|LIQUID|GOLDETF|SILVETF|SILVRETF|BBETF)$/i
