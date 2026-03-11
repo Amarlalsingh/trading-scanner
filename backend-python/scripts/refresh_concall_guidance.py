@@ -396,13 +396,15 @@ def main():
     processed = 0
     rate_limit_hits = 0
 
-    # Build last-processed date per symbol for smart skip
+    # Build last-processed date and quarter count per symbol for smart skip
     latest_concall_date: dict = {}
+    quarters_per_symbol: dict = {}
     for row in (r.data or []):
         sym = row['symbol']
         # Use transcript_url presence as proxy for "fully processed"
         if row.get('transcript_url'):
             latest_concall_date[sym] = max(latest_concall_date.get(sym, ''), row.get('quarter', ''))
+            quarters_per_symbol[sym] = quarters_per_symbol.get(sym, 0) + 1
 
     # Build latest result date per symbol
     result_dates: dict = {}

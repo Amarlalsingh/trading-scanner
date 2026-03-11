@@ -412,8 +412,8 @@ export default function InvestingPage() {
                 <div className="flex items-center px-3 py-1.5 text-[10px] text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]/50">
                   <span className="w-[90px] flex-shrink-0">Symbol</span>
                   <span className="w-[70px] flex-shrink-0 text-right hidden sm:block">Guidance</span>
-                  <span className="w-[50px] flex-shrink-0 text-right ml-2">Rev YoY</span>
-                  <span className="w-[50px] flex-shrink-0 text-right ml-1">Profit YoY</span>
+                  <span className="w-[50px] flex-shrink-0 text-right ml-2 whitespace-nowrap">Revenue YOY</span>
+                  <span className="w-[50px] flex-shrink-0 text-right ml-1 whitespace-nowrap">Profit YOY</span>
                   <span className="flex-1" />
                 </div>
               )}
