@@ -165,8 +165,12 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
     return a ? { value: a.value, yoy: cleanYoY(a.yoy_change) } : null
   }
 
-  // Deduplicated metric names from latest quarter
-  const metricNames = [...new Set(latest.actuals.map(a => normalizeMetric(a.metric)))]
+  // Prioritized metrics — show these first, then any extras
+  const PRIORITY_METRICS = ['Revenue', 'EBITDA', 'EBITDA Margin', 'PAT', 'PAT Margin']
+  const allMetrics = Array.from(new Set(latest.actuals.map(a => normalizeMetric(a.metric))))
+  const prioritized = PRIORITY_METRICS.filter(m => allMetrics.includes(m))
+  const extras = allMetrics.filter(m => !PRIORITY_METRICS.includes(m))
+  const metricNames = [...prioritized, ...extras].slice(0, 5)
 
   // Growth drivers from highlights
   const growthDrivers = latest.highlights.filter(h =>
