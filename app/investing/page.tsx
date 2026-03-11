@@ -33,8 +33,6 @@ const CATEGORIES = [
   { key: 'eliminate', label: '❌ Exit', color: 'text-bear', bg: 'bg-bear/10' },
 ] as const
 
-type Tab = 'updates' | 'portfolio' | 'ideas'
-
 function formatMcap(v: number) {
   const cr = v / 1e7
   return cr >= 100000 ? `₹${(cr/100000).toFixed(1)}L Cr` : `₹${Math.round(cr).toLocaleString('en-IN')} Cr`
@@ -319,8 +317,8 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
 
 
 // ── Main Page ────────────────────────────────────────────────────────────────
+// ── Main Page — single scrollable view ───────────────────────────────────────
 export default function InvestingPage() {
-  const [tab, setTab] = useState<Tab>('updates')
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
   const [funds, setFunds] = useState<Map<string, Fund>>(new Map())
   const [concalls, setConcalls] = useState<Record<string, CQ[]>>({})
@@ -369,43 +367,29 @@ export default function InvestingPage() {
   const allPfSymbols = portfolio ? [...portfolio.increase, ...portfolio.new, ...portfolio.hold, ...portfolio.trim, ...portfolio.eliminate] : []
   const pfSymbolSet = new Set(allPfSymbols.map(s => s.symbol))
 
-  // Upcoming results for portfolio stocks
   const upcomingResults = results
     .filter(r => pfSymbolSet.has(r.symbol))
     .map(r => ({ ...r, days: daysUntil(r.meeting_date) }))
-    .filter(r => r.days >= 0 && r.days <= 30)
+    .filter(r => r.days >= 0 && r.days <= 7)
     .sort((a, b) => a.days - b.days)
 
-  // All concall updates sorted by recency, portfolio first
-  const allConcallEntries = Object.entries(concalls)
-    .filter(([, qs]) => qs.length > 0)
-    .sort((a, b) => {
-      const aInPf = pfSymbolSet.has(a[0]) ? 0 : 1
-      const bInPf = pfSymbolSet.has(b[0]) ? 0 : 1
-      if (aInPf !== bInPf) return aInPf - bInPf
-      return (b[1][0]?.quarter || '').localeCompare(a[1][0]?.quarter || '')
-    })
+  return (
+    <div className="max-w-3xl mx-auto px-4 py-4 space-y-4">
+      <div className="flex items-center gap-3">
+        <h1 className="text-lg font-bold">Investing</h1>
+        {portfolio && <span className="text-label text-[var(--text-muted)]">{allPfSymbols.length} stocks · {portfolio.updated}</span>}
+      </div>
 
-  // ── UPDATES TAB ────────────────────────────────────────────────────────
-  const updatesTab = (
-    <div className="space-y-5">
-      {/* Upcoming results */}
       {upcomingResults.length > 0 && (
-        <div>
-          <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-2">📅 Results Coming Up</div>
-          <div className="space-y-1">
+        <div className="rounded-xl border border-yellow-400/30 bg-yellow-400/5 px-3 py-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-label font-medium text-yellow-400">📅 Results</span>
             {upcomingResults.map(r => {
-              const daysColor = r.days <= 1 ? 'text-bear font-bold' : r.days <= 3 ? 'text-yellow-400' : 'text-[var(--text-muted)]'
-              const daysText = r.days === 0 ? 'Today' : r.days === 1 ? 'Tomorrow' : `${r.days}d`
-              const cc = concalls[r.symbol]
-              const latestTone = cc?.[0]?.tone
+              const daysText = r.days === 0 ? 'Today' : r.days === 1 ? 'Tmrw' : `${r.days}d`
               return (
                 <Link key={r.symbol} href={`/scan?symbol=${r.symbol}`}
-                  className="flex items-center gap-3 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-accent/20 transition">
-                  <span className="font-semibold text-body min-w-[80px]">{r.symbol}</span>
-                  {latestTone && <ToneBadge tone={latestTone} />}
-                  <span className="text-label text-[var(--text-muted)] truncate flex-1">{r.company}</span>
-                  <span className={`text-label font-mono ${daysColor}`}>{daysText}</span>
+                  className="text-label font-medium text-accent hover:underline">
+                  {r.symbol} <span className={`font-mono ${r.days <= 1 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{daysText}</span>
                 </Link>
               )
             })}
@@ -413,34 +397,7 @@ export default function InvestingPage() {
         </div>
       )}
 
-      {/* Concall feed */}
-      <div>
-        <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-2">📊 Concall Feed</div>
-        {allConcallEntries.length === 0 ? (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
-            <div className="text-title text-[var(--text-muted)] mb-1">No concall data yet</div>
-            <div className="text-body text-[var(--text-muted)] opacity-60">Concalls are analyzed every 6 hours. Portfolio stocks are prioritized.</div>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {allConcallEntries.slice(0, 15).map(([sym, qs]) => (
-              <FadeIn key={sym}>
-                <ConcallCard symbol={sym} quarters={qs} fund={funds.get(sym)} />
-              </FadeIn>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-
-  // ── PORTFOLIO TAB ──────────────────────────────────────────────────────
-  const portfolioTab = !portfolio ? (
-    <div className="text-center py-12 text-[var(--text-muted)]">No portfolio data</div>
-  ) : (
-    <div className="space-y-4">
-      <div className="text-label text-[var(--text-muted)]">{allPfSymbols.length} stocks · Updated {portfolio.updated}</div>
-      {CATEGORIES.map(cat => {
+      {portfolio && CATEGORIES.map(cat => {
         const stocks = portfolio[cat.key as keyof Portfolio] as Stock[]
         if (!stocks?.length) return null
         return (
@@ -451,40 +408,17 @@ export default function InvestingPage() {
             </div>
             <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
               {stocks.map(s => {
-                const f = funds.get(s.symbol)
                 const cc = concalls[s.symbol]
-                const isExp = expanded === `pf_${s.symbol}`
-                const changes = cc?.length ? analyzeChanges(cc) : null
+                const f = funds.get(s.symbol)
+                if (cc?.length) {
+                  return <ConcallCard key={s.symbol} symbol={s.symbol} quarters={cc} fund={f} />
+                }
                 return (
-                  <div key={s.symbol}>
-                    <div onClick={() => setExpanded(isExp ? null : `pf_${s.symbol}`)}
-                      className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
-                      <Link href={`/scan?symbol=${s.symbol}`} onClick={e => e.stopPropagation()}
-                        className="font-semibold text-body text-accent hover:underline min-w-[80px]">{s.symbol}</Link>
-                      {cc?.[0]?.tone && <ToneBadge tone={cc[0].tone} />}
-                      {changes?.action && <span className="text-label">{changes.action}</span>}
-                      <div className="flex-1" />
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        {f?.sales_growth_ttm != null && <span className={`font-mono text-label ${f.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>S{f.sales_growth_ttm > 0 ? '+' : ''}{f.sales_growth_ttm}%</span>}
-                        {f?.pe_ratio != null && <span className="font-mono text-label text-[var(--text-muted)]">PE {f.pe_ratio}</span>}
-                        <span className={`text-[var(--text-muted)] text-body transition ${isExp ? 'rotate-180' : ''}`}>▾</span>
-                      </div>
-                    </div>
-                    {isExp && cc?.length ? (
-                      <div className="px-1 pb-1">
-                        <ConcallCard symbol={s.symbol} quarters={cc} fund={f} defaultOpen />
-                      </div>
-                    ) : isExp && f ? (
-                      <div className="px-3 py-3 bg-[var(--surface-light)]/30">
-                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-1.5 text-body">
-                          {f.market_cap != null && <div><span className="text-[var(--text-muted)] text-label">MCap</span><br/><span className="font-mono">{formatMcap(f.market_cap)}</span></div>}
-                          {f.pe_ratio != null && <div><span className="text-[var(--text-muted)] text-label">PE</span><br/><span className="font-mono">{f.pe_ratio}</span></div>}
-                          {f.opm_latest != null && <div><span className="text-[var(--text-muted)] text-label">OPM</span><br/><span className="font-mono">{f.opm_latest}%{f.opm_expanding ? ' ↑' : ''}</span></div>}
-                          {f.sector && <div><span className="text-[var(--text-muted)] text-label">Sector</span><br/>{f.sector}</div>}
-                        </div>
-                        <div className="text-label text-[var(--text-muted)] mt-2">No concall data yet</div>
-                      </div>
-                    ) : null}
+                  <div key={s.symbol} className="flex items-center gap-2 px-3 py-2">
+                    <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline min-w-[80px]">{s.symbol}</Link>
+                    <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.name}</span>
+                    {f?.sales_growth_ttm != null && <span className={`font-mono text-label ${f.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>S{f.sales_growth_ttm > 0 ? '+' : ''}{f.sales_growth_ttm}%</span>}
+                    {f?.pe_ratio != null && <span className="font-mono text-label text-[var(--text-muted)]">PE {f.pe_ratio}</span>}
                   </div>
                 )
               })}
@@ -492,73 +426,51 @@ export default function InvestingPage() {
           </div>
         )
       })}
-    </div>
-  )
 
-  // ── IDEAS TAB ──────────────────────────────────────────────────────────
-  const ideasTab = (
-    <div className="space-y-4">
-      <div className="text-label text-[var(--text-muted)]">
-        Stocks not in portfolio that match the investor checklist — scored on future growth, market share, operating leverage, forward PEG.
-      </div>
-      {candidates.length === 0 ? (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
-          <div className="text-title text-[var(--text-muted)] mb-1">Building data...</div>
-          <div className="text-body text-[var(--text-muted)] opacity-60">Concalls are analyzed every 6 hours. Ideas appear as more stocks get coverage.</div>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {candidates.map((c, i) => {
-            const isExp = expanded === `idea_${c.symbol}`
-            const sentColor = c.checklist.includes('✅') ? 'border-bull/20' : c.checklist.includes('🟡') ? 'border-yellow-400/20' : 'border-[var(--border)]'
-            return (
-              <FadeIn key={c.symbol} delay={i * 30}>
-                <div className={`rounded-xl border ${sentColor} bg-[var(--surface)] overflow-hidden`}>
+      {candidates.length > 0 && (
+        <div>
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-t-lg bg-accent/10">
+            <span className="font-semibold text-body text-accent">🎯 Ideas</span>
+            <span className="text-label text-[var(--text-muted)]">{candidates.length} · not in portfolio</span>
+          </div>
+          <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
+            {candidates.map((c, i) => {
+              const cc = concalls[c.symbol]
+              if (cc?.length) {
+                return <ConcallCard key={c.symbol} symbol={c.symbol} quarters={cc} fund={funds.get(c.symbol)} />
+              }
+              const isExp = expanded === `idea_${c.symbol}`
+              return (
+                <div key={c.symbol}>
                   <div onClick={() => setExpanded(isExp ? null : `idea_${c.symbol}`)}
-                    className="flex items-center gap-2 px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
-                    <span className="text-label font-mono text-[var(--text-muted)] w-5">{i + 1}</span>
+                    className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
                     <Link href={`/scan?symbol=${c.symbol}`} onClick={e => e.stopPropagation()}
-                      className="font-semibold text-body text-accent hover:underline">{c.symbol}</Link>
+                      className="font-semibold text-body text-accent hover:underline min-w-[80px]">{c.symbol}</Link>
                     {c.tone && <ToneBadge tone={c.tone} />}
-                    <div className="flex-1" />
-                    {c.guided_growth != null && <span className="font-mono text-label text-bull">↑{c.guided_growth}%</span>}
-                    {c.peg != null && <span className="font-mono text-label text-[var(--text-muted)]">PEG {c.peg}</span>}
+                    <div className="flex-1 min-w-0">
+                      <span className="text-label text-[var(--text-muted)] truncate block">
+                        {c.guided_growth != null ? `↑${c.guided_growth}%` : ''}{c.peg != null ? ` · PEG ${c.peg}` : ''}{c.sector ? ` · ${c.sector}` : ''}
+                      </span>
+                    </div>
                     <span className="text-label text-[var(--text-muted)]">{c.score}/{c.max_score}</span>
                     <span className={`text-[var(--text-muted)] text-body transition ${isExp ? 'rotate-180' : ''}`}>▾</span>
                   </div>
                   {isExp && (
-                    <div className="px-3 py-2.5 border-t border-[var(--border)] space-y-1.5">
-                      <div className="text-label text-[var(--text-muted)]">{c.sector} · PE {c.pe || '?'}</div>
+                    <div className="px-3 py-2 bg-[var(--surface-light)]/30 space-y-1">
                       {c.reasons.map((r, j) => <div key={j} className="text-label text-bull/80">✓ {r}</div>)}
                       {c.flags?.map((f, j) => <div key={j} className="text-label text-bear/80">{f}</div>)}
                     </div>
                   )}
                 </div>
-              </FadeIn>
-            )
-          })}
+              )
+            })}
+          </div>
         </div>
       )}
-    </div>
-  )
 
-  return (
-    <div className="max-w-3xl mx-auto px-4 py-4">
-      <div className="flex items-center gap-1 mb-4 bg-[var(--surface)] rounded-xl p-1 border border-[var(--border)]">
-        {([
-          { key: 'updates' as Tab, label: 'Updates' },
-          { key: 'portfolio' as Tab, label: 'Portfolio' },
-          { key: 'ideas' as Tab, label: '🎯 Ideas' },
-        ]).map(t => (
-          <button key={t.key} onClick={() => { setTab(t.key); setExpanded(null) }}
-            className={`flex-1 px-3 py-2 rounded-lg text-body font-medium transition ${
-              tab === t.key ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}>{t.label}</button>
-        ))}
-      </div>
-      {tab === 'updates' && updatesTab}
-      {tab === 'portfolio' && portfolioTab}
-      {tab === 'ideas' && ideasTab}
+      {!portfolio && candidates.length === 0 && (
+        <div className="text-center py-12 text-[var(--text-muted)]">No data yet</div>
+      )}
     </div>
   )
 }
