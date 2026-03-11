@@ -154,7 +154,7 @@ function cleanValue(v: string | undefined): string | null {
 }
 
 // ── Concall Story Card ───────────────────────────────────────────────────────
-function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; quarters: CQ[]; fund?: Fund; defaultOpen?: boolean }) {
+function ConcallCard({ symbol, quarters, fund, defaultOpen, pfCategory }: { symbol: string; quarters: CQ[]; fund?: Fund; defaultOpen?: boolean; pfCategory?: string }) {
   const [open, setOpen] = useState(defaultOpen || false)
   const latest = quarters[0]
   if (!latest) return null
@@ -192,6 +192,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
             className="font-semibold text-body text-accent hover:underline">{symbol}</Link>
           <ToneBadge tone={latest.tone} />
+          {pfCategory && <span className="text-[10px] text-[var(--text-muted)] opacity-50">{pfCategory}</span>}
           <div className="flex-1 min-w-0">
             <span className="text-label text-[var(--text-muted)] truncate block">{summary}</span>
           </div>
@@ -397,35 +398,70 @@ export default function InvestingPage() {
         </div>
       )}
 
-      {portfolio && CATEGORIES.map(cat => {
-        const stocks = portfolio[cat.key as keyof Portfolio] as Stock[]
-        if (!stocks?.length) return null
-        return (
-          <div key={cat.key}>
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-t-lg ${cat.bg}`}>
-              <span className={`font-semibold text-body ${cat.color}`}>{cat.label}</span>
-              <span className="text-label text-[var(--text-muted)]">{stocks.length}</span>
+      {portfolio && (() => {
+        // Group stocks by sentiment (Strong / Hold / Concern) instead of investor categories
+        const GROUPS = [
+          { key: 'strong', label: '🟢 Strong', color: 'text-bull', bg: 'bg-bull/10', desc: 'Guidance up · Tone confident · Beating targets' },
+          { key: 'hold', label: '✋ Hold', color: 'text-[var(--text)]', bg: 'bg-[var(--surface-light)]', desc: 'Steady · No major changes' },
+          { key: 'concern', label: '🔴 Concern', color: 'text-bear', bg: 'bg-bear/10', desc: 'Guidance cut · Tone weakened · Missing targets' },
+          { key: 'nodata', label: '⏳ Awaiting Data', color: 'text-[var(--text-muted)]', bg: 'bg-[var(--surface-light)]', desc: '' },
+        ] as const
+
+        type GroupKey = typeof GROUPS[number]['key']
+        const grouped: Record<GroupKey, { symbol: string; name: string; cc?: CQ[]; fund?: Fund; pfCat: string }[]> = { strong: [], hold: [], concern: [], nodata: [] }
+
+        // Find which investor category each stock belongs to
+        const pfCatMap = new Map<string, string>()
+        for (const cat of CATEGORIES) {
+          for (const s of (portfolio[cat.key as keyof Portfolio] as Stock[] || [])) {
+            pfCatMap.set(s.symbol, cat.label)
+          }
+        }
+
+        for (const s of allPfSymbols) {
+          const cc = concalls[s.symbol]
+          const f = funds.get(s.symbol)
+          const pfCat = pfCatMap.get(s.symbol) || ''
+          if (!cc?.length) {
+            grouped.nodata.push({ ...s, fund: f, pfCat })
+            continue
+          }
+          const { sentiment } = analyzeChanges(cc)
+          if (sentiment === 'positive') grouped.strong.push({ ...s, cc, fund: f, pfCat })
+          else if (sentiment === 'negative') grouped.concern.push({ ...s, cc, fund: f, pfCat })
+          else grouped.hold.push({ ...s, cc, fund: f, pfCat })
+        }
+
+        return GROUPS.map(g => {
+          const stocks = grouped[g.key]
+          if (!stocks.length) return null
+          return (
+            <div key={g.key}>
+              <div className={`flex items-center gap-2 px-3 py-1.5 rounded-t-lg ${g.bg}`}>
+                <span className={`font-semibold text-body ${g.color}`}>{g.label}</span>
+                <span className="text-label text-[var(--text-muted)]">{stocks.length}</span>
+                {g.desc && <span className="text-label text-[var(--text-muted)] opacity-60 hidden sm:block">· {g.desc}</span>}
+              </div>
+              <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
+                {stocks.map(s => {
+                  if (s.cc?.length) {
+                    return <ConcallCard key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} pfCategory={s.pfCat} />
+                  }
+                  return (
+                    <div key={s.symbol} className="flex items-center gap-2 px-3 py-2">
+                      <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline min-w-[80px]">{s.symbol}</Link>
+                      <span className="text-label text-[var(--text-muted)] opacity-50">{s.pfCat}</span>
+                      <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.name}</span>
+                      {s.fund?.sales_growth_ttm != null && <span className={`font-mono text-label ${s.fund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>S{s.fund.sales_growth_ttm > 0 ? '+' : ''}{s.fund.sales_growth_ttm}%</span>}
+                      {s.fund?.pe_ratio != null && <span className="font-mono text-label text-[var(--text-muted)]">PE {s.fund.pe_ratio}</span>}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
-            <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
-              {stocks.map(s => {
-                const cc = concalls[s.symbol]
-                const f = funds.get(s.symbol)
-                if (cc?.length) {
-                  return <ConcallCard key={s.symbol} symbol={s.symbol} quarters={cc} fund={f} />
-                }
-                return (
-                  <div key={s.symbol} className="flex items-center gap-2 px-3 py-2">
-                    <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline min-w-[80px]">{s.symbol}</Link>
-                    <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.name}</span>
-                    {f?.sales_growth_ttm != null && <span className={`font-mono text-label ${f.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>S{f.sales_growth_ttm > 0 ? '+' : ''}{f.sales_growth_ttm}%</span>}
-                    {f?.pe_ratio != null && <span className="font-mono text-label text-[var(--text-muted)]">PE {f.pe_ratio}</span>}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )
-      })}
+          )
+        })
+      })()}
 
       {candidates.length > 0 && (
         <div>
