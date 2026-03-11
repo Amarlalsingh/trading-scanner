@@ -501,7 +501,7 @@ export default function Market() {
           ]
 
           // Sparse ticks to avoid clutter
-          const tickStep = range > 5 ? 2 : 1
+          const tickStep = range > 20 ? 10 : range > 10 ? 5 : range > 5 ? 2 : 1
           const ticks: number[] = []
           for (let i = -range; i <= range; i += tickStep) if (i !== 0) ticks.push(i)
 
@@ -522,7 +522,7 @@ export default function Market() {
                 <line x1={PAD} y1={cy} x2={PAD + plotW} y2={cy} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
                 <line x1={cx} y1={PADT} x2={cx} y2={PADT + plotH} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
                 <text x={PAD + plotW} y={cy - 5} textAnchor="end" fontSize={9} fill="var(--text-muted)" opacity={0.5}>RS →</text>
-                <text x={cx + 5} y={PADT + 10} fontSize={9} fill="var(--text-muted)" opacity={0.5}>Mom ↑</text>
+                <text x={cx + 5} y={PADT + 10} fontSize={9} fill="var(--text-muted)" opacity={0.5}>Momentum ↑</text>
 
                 {/* Tick labels */}
                 {ticks.map(t => (
@@ -558,7 +558,7 @@ export default function Market() {
                             fill="var(--surface)" stroke="var(--border)" strokeWidth={0.5} opacity={0.95} />
                           <text x={x + 12} y={y - 10} fontSize={8.5} fontWeight={600} fill="var(--text)">{d.name}</text>
                           <text x={x + 12} y={y} fontSize={7.5} fill="var(--text-muted)">
-                            RS {d.rs >= 0 ? '+' : ''}{d.rs}% · Mom {d.mom >= 0 ? '+' : ''}{d.mom}
+                            RS {d.rs >= 0 ? '+' : ''}{d.rs}% · Momentum {d.mom >= 0 ? '+' : ''}{d.mom}
                           </text>
                         </g>
                       )}
