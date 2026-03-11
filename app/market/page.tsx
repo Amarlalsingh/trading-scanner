@@ -395,8 +395,8 @@ export default function Market() {
   const stockList = (
     <div>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        {(['watchlist', 'all'] as RSFilter[]).map(f => (
-          <button key={f} onClick={() => setRsFilter(f)}
+        {(['watchlist', 'all'] as const).map(f => (
+          <button key={f} onClick={() => setRsFilter(f as RSFilter)}
             className={`px-2.5 py-1 rounded-lg text-body font-medium transition border ${
               rsFilter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}>{f === 'watchlist' ? 'Watchlist' : 'All'}</button>
