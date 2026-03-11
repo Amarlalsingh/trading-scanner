@@ -124,11 +124,15 @@ def _parse_growth_from_guidance(guidance_list: list) -> Optional[float]:
     for g in guidance_list:
         metric = (g.get('metric') or '').lower()
         target = g.get('target', '')
-        if any(k in metric for k in ('revenue', 'sales', 'growth', 'topline')):
-            # Parse "15-18%" → take midpoint, "20%" → 20, ">25%" → 25
+        if any(k in metric for k in ('revenue', 'sales', 'growth', 'topline', 'aum')):
+            target_lower = str(target).lower()
+            if 'double' in target_lower and 'digit' in target_lower:
+                return 15.0
+            if 'single' in target_lower and 'digit' in target_lower:
+                return 7.0
             nums = re.findall(r'[\d.]+', str(target))
             if nums:
-                vals = [float(n) for n in nums if float(n) < 200]  # sanity cap
+                vals = [float(n) for n in nums if float(n) < 200]
                 if vals:
                     return sum(vals) / len(vals)
     return None
@@ -291,6 +295,94 @@ def score_stock(fund: Dict, profile: Dict, concall: Optional[Dict] = None) -> Di
     }
 
 
+# ── 2b. Guidance trajectory — cross-quarter analysis ─────────────────────────
+
+def analyze_guidance_trajectory(concall_history: List[Dict]) -> Dict:
+    """Compare guidance across quarters to detect upgrades/downgrades/withdrawals.
+    
+    Returns: {trajectory: 'upgrading'|'stable'|'downgrading'|'withdrawn'|None,
+              detail: str, score_adj: int}
+    """
+    if len(concall_history) < 2:
+        return {'trajectory': None, 'detail': '', 'score_adj': 0}
+
+    # Sort oldest → newest
+    quarters = sorted(concall_history, key=lambda x: x.get('created_at', ''))
+
+    # Extract guided growth from each quarter
+    growth_by_q = []
+    for q in quarters:
+        g = _parse_growth_from_guidance(q.get('guidance') or [])
+        growth_by_q.append({
+            'quarter': q.get('quarter', '?'),
+            'guided_growth': g,
+            'has_guidance': bool(q.get('guidance')),
+            'tone': q.get('tone', ''),
+        })
+
+    latest = growth_by_q[-1]
+    prev = growth_by_q[-2]
+
+    # Case 1: Had guidance before, now withdrawn (EPACK pattern)
+    if prev['has_guidance'] and prev['guided_growth'] and not latest['guided_growth']:
+        if latest['has_guidance']:
+            # Has guidance but no growth number — vague
+            return {
+                'trajectory': 'withdrawn',
+                'detail': f"Guided {prev['guided_growth']:.0f}% in {prev['quarter']}, no growth number in {latest['quarter']}",
+                'score_adj': -2,
+            }
+        else:
+            return {
+                'trajectory': 'withdrawn',
+                'detail': f"Guided {prev['guided_growth']:.0f}% in {prev['quarter']}, no guidance in {latest['quarter']}",
+                'score_adj': -3,
+            }
+
+    # Case 2: Growth guidance downgraded (PNGJL pattern: 35% → 20%)
+    if prev['guided_growth'] and latest['guided_growth']:
+        delta = latest['guided_growth'] - prev['guided_growth']
+        pct_change = delta / prev['guided_growth'] * 100
+
+        if pct_change <= -25:
+            return {
+                'trajectory': 'downgrading',
+                'detail': f"Guidance cut: {prev['guided_growth']:.0f}% → {latest['guided_growth']:.0f}% ({prev['quarter']} → {latest['quarter']})",
+                'score_adj': -3,
+            }
+        elif pct_change <= -10:
+            return {
+                'trajectory': 'downgrading',
+                'detail': f"Guidance lowered: {prev['guided_growth']:.0f}% → {latest['guided_growth']:.0f}%",
+                'score_adj': -1,
+            }
+        elif pct_change >= 20:
+            return {
+                'trajectory': 'upgrading',
+                'detail': f"Guidance raised: {prev['guided_growth']:.0f}% → {latest['guided_growth']:.0f}%",
+                'score_adj': +2,
+            }
+        else:
+            return {
+                'trajectory': 'stable',
+                'detail': f"Guidance steady: {prev['guided_growth']:.0f}% → {latest['guided_growth']:.0f}%",
+                'score_adj': 0,
+            }
+
+    # Case 3: Tone deterioration
+    tone_rank = {'confident': 3, 'neutral': 2, 'cautious': 1, 'defensive': 0}
+    prev_tone = tone_rank.get(prev['tone'], 2)
+    latest_tone = tone_rank.get(latest['tone'], 2)
+    if latest_tone < prev_tone - 1:
+        return {
+            'trajectory': 'downgrading',
+            'detail': f"Tone shift: {prev['tone']} → {latest['tone']}",
+            'score_adj': -1,
+        }
+
+    return {'trajectory': None, 'detail': '', 'score_adj': 0}
+
+
 # ── 3. Screen and rank ───────────────────────────────────────────────────────
 
 def screen_stocks(profile: Dict) -> List[Dict]:
@@ -307,12 +399,15 @@ def screen_stocks(profile: Dict) -> List[Dict]:
 
     logger.info("Screening %d stocks against investor profile", len(all_funds))
 
-    # Fetch all concalls (latest quarter per symbol)
-    all_concalls = {}
+    # Fetch all concalls — ALL quarters per symbol
+    all_concalls_latest = {}
+    all_concalls_history = {}
     r = sb.table('concall_guidance').select('*').order('created_at', desc=True).execute()
     for row in (r.data or []):
-        if row['symbol'] not in all_concalls:
-            all_concalls[row['symbol']] = row
+        sym = row['symbol']
+        if sym not in all_concalls_latest:
+            all_concalls_latest[sym] = row
+        all_concalls_history.setdefault(sym, []).append(row)
 
     # Exclude portfolio stocks
     pf_set = set(profile['conviction_symbols'] + profile['hold_symbols'] + profile['exit_symbols'])
@@ -322,8 +417,32 @@ def screen_stocks(profile: Dict) -> List[Dict]:
         sym = fund['symbol']
         if sym in pf_set:
             continue
-        concall = all_concalls.get(sym)
+        concall = all_concalls_latest.get(sym)
         scored = score_stock(fund, profile, concall)
+
+        # Cross-quarter trajectory analysis
+        history = all_concalls_history.get(sym, [])
+        if len(history) >= 2:
+            traj = analyze_guidance_trajectory(history)
+            scored['score'] = max(0, scored['score'] + traj['score_adj'])
+            scored['trajectory'] = traj['trajectory']
+            if traj['detail']:
+                if traj['score_adj'] > 0:
+                    scored['reasons'].append(f"📈 {traj['detail']}")
+                elif traj['score_adj'] < 0:
+                    scored['flags'].append(f"📉 {traj['detail']}")
+        else:
+            scored['trajectory'] = None
+
+        # Recalculate verdict after trajectory adjustment
+        pct = scored['score'] / scored['max_score']
+        if pct >= 0.5:
+            scored['checklist'] = '✅ Deserves money'
+        elif pct >= 0.3:
+            scored['checklist'] = '🟡 Watchlist'
+        else:
+            scored['checklist'] = '❌ Pass'
+
         if scored['score'] >= 3 or scored.get('checklist', '').startswith('✅'):
             results.append(scored)
 
@@ -354,12 +473,13 @@ def main():
     for i, c in enumerate(candidates[:25], 1):
         peg_str = f" PEG={c['peg']}" if c.get('peg') else ""
         tone_str = f" | {c['tone']}" if c['tone'] else ""
-        logger.info("  %2d. %-15s %s  %d/%d | %s | SG=%s%% PG=%s%% OPM=%s%% ROE=%s%% PE=%s%s%s",
+        traj_str = f" | {c['trajectory']}" if c.get('trajectory') else ""
+        logger.info("  %2d. %-15s %s  %d/%d | %s | SG=%s%% PG=%s%% OPM=%s%% PE=%s%s%s%s",
                      i, c['symbol'], c['checklist'], c['score'], c['max_score'],
                      c['sector'] or '?',
                      c['sales_growth'] or '?', c['profit_growth'] or '?',
-                     c['opm'] or '?', c['roe'] or '?', c['pe'] or '?',
-                     peg_str, tone_str)
+                     c['opm'] or '?', c['pe'] or '?',
+                     peg_str, tone_str, traj_str)
         if c['reasons']:
             logger.info("      → %s", ' · '.join(c['reasons'][:5]))
         if c.get('flags'):
