@@ -355,7 +355,7 @@ export default function Market() {
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full flex flex-col">
       <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sector Rotation</div>
       <div className="grid grid-cols-2 gap-2 flex-1">
-        {(['leading', 'weakening', 'improving', 'lagging'] as const).map(q => {
+        {['leading', 'weakening', 'improving', 'lagging'].map(q => {
           const meta = QUAD_META[q]
           const items = rotationData.filter(s => s.quadrant === q)
           return (
@@ -395,8 +395,8 @@ export default function Market() {
   const stockList = (
     <div>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        {(['watchlist', 'all'] as const).map(f => (
-          <button key={f} onClick={() => setRsFilter(f as RSFilter)}
+        {['watchlist', 'all'].map(f => (
+          <button key={f} onClick={() => setRsFilter(f)}
             className={`px-2.5 py-1 rounded-lg text-body font-medium transition border ${
               rsFilter === f ? 'border-accent/30 bg-accent/10 text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}>{f === 'watchlist' ? 'Watchlist' : 'All'}</button>
@@ -444,7 +444,7 @@ export default function Market() {
                   </div>
                   <div className="w-14 text-right">
                     {(() => {
-                      const pct = s.changes?.[rsPeriod as '1w'|'1m'|'3m'|'6m'|'1y'] ?? chg1d
+                      const pct = s.changes?.[rsPeriod] ?? chg1d
                       return pct != null ? (
                         <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
                       ) : <div className="text-[var(--text-muted)]">—</div>
