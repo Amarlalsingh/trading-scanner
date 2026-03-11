@@ -121,7 +121,7 @@ def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
                     if 'transcript' in title and href.endswith('.pdf'):
                         links.append({'url': href, 'context': title})
 
-            return links[:4]  # last 4 quarters max
+            return links[:10]  # last 4 quarters max
         except Exception:
             continue
     return []
@@ -291,7 +291,7 @@ def main():
                 continue
 
             # Process last 4 quarters — skip already-processed URLs
-            new_links = [l for l in links[:4] if l['url'] not in existing_urls]
+            new_links = [l for l in links[:10] if l['url'] not in existing_urls]
             if not new_links:
                 continue
 

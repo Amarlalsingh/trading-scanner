@@ -4,8 +4,7 @@ import { usePathname } from 'next/navigation'
 const links = [
   { href: '/scan', label: 'Scan' },
   { href: '/market', label: 'Market' },
-  { href: '/results', label: 'Results' },
-  { href: '/portfolio', label: 'Portfolio' },
+  { href: '/investing', label: 'Investing' },
   { href: '/track-record', label: 'Track Record' },
 ]
 
