@@ -71,7 +71,7 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
 }
 STRICT RULES:
 - Use EXACTLY these field names. No variations.
-- guidance: forward-looking targets with SPECIFIC NUMBERS only. Max 5. Skip vague statements.
+- guidance: forward-looking targets with SPECIFIC NUMBERS only. Max 5. Skip vague statements. ALWAYS express as growth % (e.g. "15-18%") not absolute numbers (e.g. "₹33,000 Cr"). If management gives absolute targets, calculate the implied growth % from previous year base.
 - actuals: ONLY 5 most important metrics: Revenue, PAT/Profit, EBITDA/Operating Profit, Margin %, one key business KPI.
 - actuals.yoy_change: format as "+12%" or "-3%" or "stable". Empty string if unknown.
 - prev_guidance_met: only if management explicitly discusses meeting/missing their own previous guidance. verdict must be "beat", "met", or "missed".

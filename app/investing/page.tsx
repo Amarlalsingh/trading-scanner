@@ -86,9 +86,9 @@ function analyzeChanges(quarters: CQ[]): { summary: string; sentiment: 'positive
     if (misses > beats) negatives++
   }
 
-  // Build a consistent one-line summary: guidance + revenue (if available)
+  // Build a consistent one-line summary: guidance % + revenue % (if available)
   const parts: string[] = []
-  if (latestG) parts.push(`Guides ${latestG.text}`)
+  if (latestG && /%|percent|double.digit|single.digit/i.test(latestG.text)) parts.push(`Guides ${latestG.text}`)
   if (revGrowth) parts.push(`Rev ${revGrowth > 0 ? '+' : ''}${revGrowth}%`)
 
   const sentiment = positives > negatives ? 'positive' : negatives > positives ? 'negative' : 'neutral'
@@ -136,6 +136,11 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
   const { summary, sentiment, action } = analyzeChanges(quarters)
   const borderColor = sentiment === 'positive' ? 'border-bull/30' : sentiment === 'negative' ? 'border-bear/30' : 'border-[var(--border)]'
 
+  // Revenue growth for collapsed view
+  const revActual = latest.actuals.find(a => /(revenue|total income|net sales)/i.test(normalizeMetric(a.metric)))
+  const revYoyMatch = revActual?.yoy_change?.match(/[+-]?\d+/)
+  const revGrowth = revYoyMatch ? parseInt(revYoyMatch[0]) : null
+
   const trendQs = quarters.slice(0, 4).reverse()
 
   const getActual = (q: CQ, normalizedName: string) => {
@@ -161,15 +166,19 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
 
   return (
     <div className={`rounded-xl border ${borderColor} bg-[var(--surface)] overflow-hidden`}>
-      {/* Collapsed: consistent format */}
-      <div onClick={() => setOpen(!open)} className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
+      {/* Collapsed: fixed columns */}
+      <div onClick={() => setOpen(!open)} className="flex items-center px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
         <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
-          className="font-semibold text-body text-accent hover:underline min-w-[80px]">{symbol}</Link>
-        <ToneBadge tone={latest.tone} />
-        {summary && <span className="text-label text-[var(--text-muted)] truncate flex-1 min-w-0">{summary}</span>}
-        {!summary && <span className="flex-1" />}
+          className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0">{symbol}</Link>
+        <span className="w-[72px] flex-shrink-0"><ToneBadge tone={latest.tone} /></span>
+        <span className="font-mono text-label text-[var(--text-muted)] w-[80px] flex-shrink-0 text-right">{(() => {
+          const g = latest.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
+          return g && /%|percent|double.digit|single.digit/i.test(g.target) ? g.target : '—'
+        })()}</span>
+        <span className={`font-mono text-label w-[55px] flex-shrink-0 text-right ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
+        <span className="flex-1" />
         {action && <span className={`text-label font-medium flex-shrink-0 ${action === 'Increase' ? 'text-bull' : 'text-bear'}`}>{action}</span>}
-        <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ${open ? 'rotate-180' : ''}`}>▾</span>
+        <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ml-2 ${open ? 'rotate-180' : ''}`}>▾</span>
       </div>
 
       {/* Expanded: full story */}
@@ -404,6 +413,16 @@ export default function InvestingPage() {
                 <span className="text-label text-[var(--text-muted)]">{stocks.length}</span>
               </div>
               <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
+                {/* Column header — only for groups with concall data */}
+                {g.key !== 'nodata' && (
+                  <div className="flex items-center px-3 py-1 text-[10px] text-[var(--text-muted)] uppercase tracking-wider">
+                    <span className="w-[90px] flex-shrink-0">Symbol</span>
+                    <span className="w-[72px] flex-shrink-0">Tone</span>
+                    <span className="w-[80px] flex-shrink-0 text-right">Guidance</span>
+                    <span className="w-[55px] flex-shrink-0 text-right">Rev</span>
+                    <span className="flex-1" />
+                  </div>
+                )}
                 {stocks.map(s => {
                   if (s.cc?.length) {
                     return <ConcallCard key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} />
