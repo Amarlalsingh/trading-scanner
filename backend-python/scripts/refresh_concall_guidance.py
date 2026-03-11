@@ -271,7 +271,7 @@ def _notify_concall(symbol: str, quarter: str, guidance: dict, prev_guidance: di
             return sum(vals) / len(vals) if vals else None
 
         for g in (guidance.get('guidance') or [])[:2]:
-            line = f"📊 {g['metric']}: *{g['target']}* ({g['timeframe']})"
+            line = f"Guidance: *{g['target']}* {g['metric']} ({g['timeframe']})"
             # Compare with previous quarter's guidance
             if prev_guidance:
                 prev_g = next((pg for pg in (prev_guidance.get('guidance') or [])
@@ -281,19 +281,19 @@ def _notify_concall(symbol: str, quarter: str, guidance: dict, prev_guidance: di
                     prev_val = _parse_pct(prev_g['target'])
                     if curr_val and prev_val:
                         if curr_val > prev_val + 2:
-                            line += f" 📈 _(was {prev_g['target']})_"
+                            line += f" ↑ _(was {prev_g['target']})_"
                         elif curr_val < prev_val - 2:
-                            line += f" 📉 _(was {prev_g['target']})_"
+                            line += f" ↓ _(was {prev_g['target']})_"
             lines.append(line)
 
         # Key actuals
         for a in (guidance.get('actuals') or [])[:3]:
             yoy = f" {a['yoy_change']}" if a.get('yoy_change') and a['yoy_change'] not in ('N/A', 'None', '') else ''
-            lines.append(f"  {a['metric']}: {a['value']}{yoy}")
+            lines.append(f"{a['metric']}: {a['value']}{yoy}")
 
         # Key quote
         if guidance.get('key_quote'):
-            lines.append(f"💬 _{guidance['key_quote'][:100]}_")
+            lines.append(f"_{guidance['key_quote'][:100]}_")
 
         _send('\n'.join(lines))
     except Exception as e:

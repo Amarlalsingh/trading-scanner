@@ -169,10 +169,9 @@ function ConcallRow({ symbol, quarters, fund, onSelect }: { symbol: string; quar
         const g = latest.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
         return g && /%|percent|double.digit|single.digit/i.test(g.target) ? g.target : '—'
       })()}</span>
-      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth != null ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
-      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${profitGrowth && profitGrowth > 0 ? 'text-bull' : profitGrowth && profitGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{profitGrowth != null ? `${profitGrowth > 0 ? '+' : ''}${profitGrowth}%` : '—'}</span>
+      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
+      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${profitGrowth && profitGrowth > 0 ? 'text-bull' : profitGrowth && profitGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{profitGrowth ? `${profitGrowth > 0 ? '+' : ''}${profitGrowth}%` : '—'}</span>
       <span className="flex-1" />
-      {action && <span className={`text-label font-medium flex-shrink-0 ${action === 'Increase' ? 'text-bull' : 'text-bear'}`}>{action}</span>}
     </div>
   )
 }
@@ -200,7 +199,7 @@ function ConcallModal({ symbol, quarters, fund, onClose }: { symbol: string; qua
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm" onClick={onClose}>
-      <div className="bg-[var(--bg)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:w-[480px] max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="bg-[var(--bg)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:w-[560px] max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--border)]">
           <Link href={`/scan?symbol=${symbol}`} className="text-title font-bold text-accent hover:underline">{symbol}</Link>
@@ -216,7 +215,7 @@ function ConcallModal({ symbol, quarters, fund, onClose }: { symbol: string; qua
           {/* Trend table */}
           {metricNames.length > 0 && (
             <table className="w-full text-label" style={{ tableLayout: 'fixed' }}>
-              <colgroup><col style={{ width: '75px' }} />{trendQs.map((_, i) => <col key={i} />)}</colgroup>
+              <colgroup><col style={{ width: '95px' }} />{trendQs.map((_, i) => <col key={i} />)}</colgroup>
               <thead><tr className="text-[var(--text-muted)]">
                 <th className="text-left py-1.5 font-normal"></th>
                 {trendQs.map((q, i) => <th key={i} className={`text-right py-1.5 px-1.5 font-medium ${i === trendQs.length - 1 ? 'text-[var(--text)]' : ''}`}>{q.quarter}</th>)}
@@ -225,7 +224,7 @@ function ConcallModal({ symbol, quarters, fund, onClose }: { symbol: string; qua
                 {metricNames.map(metric => {
                   const vals = trendQs.map(q => getActual(q, metric))
                   if (vals.filter(v => v).length < 1) return null
-                  const short = metric.replace(/Same-Store Sales Growth \(SSSG\)/, 'SSSG').replace(/ Growth$/, '').replace(/from operations/, '')
+                  const short = metric.replace('EBITDA Margin', 'EBITDA %').replace('PAT Margin', 'PAT %').replace(/Same-Store Sales Growth \(SSSG\)/, 'SSSG').replace(/ Growth$/, '').replace(/from operations/, '')
                   return (
                     <tr key={metric} className="border-t border-[var(--border)]/30">
                       <td className="py-1.5 text-[var(--text-muted)] truncate">{short}</td>
@@ -373,12 +372,14 @@ export default function InvestingPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-5 space-y-5">
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 mb-1">
         <h1 className="text-lg font-bold">Investing</h1>
-        {portfolio && <span className="text-label text-[var(--text-muted)]">{allPfSymbols.length} stocks · {portfolio.updated}</span>}
         <div className="flex-1" />
+        {portfolio && <span className="text-label text-[var(--text-muted)]">{allPfSymbols.length} stocks · {portfolio.updated}</span>}
+      </div>
+      <div className="flex items-center">
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search..."
-          className="w-28 px-2.5 py-1 rounded-lg text-label border border-[var(--border)] bg-[var(--surface)] focus:outline-none focus:border-accent" />
+          className="w-full px-2.5 py-1.5 rounded-lg text-label border border-[var(--border)] bg-[var(--surface)] focus:outline-none focus:border-accent" />
       </div>
 
       {/* Upcoming results */}
@@ -411,8 +412,8 @@ export default function InvestingPage() {
                 <div className="flex items-center px-3 py-1.5 text-[10px] text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]/50">
                   <span className="w-[90px] flex-shrink-0">Symbol</span>
                   <span className="w-[70px] flex-shrink-0 text-right hidden sm:block">Guidance</span>
-                  <span className="w-[50px] flex-shrink-0 text-right ml-2">Rev</span>
-                  <span className="w-[50px] flex-shrink-0 text-right ml-1">Profit</span>
+                  <span className="w-[50px] flex-shrink-0 text-right ml-2">Rev YoY</span>
+                  <span className="w-[50px] flex-shrink-0 text-right ml-1">Profit YoY</span>
                   <span className="flex-1" />
                 </div>
               )}
@@ -424,8 +425,8 @@ export default function InvestingPage() {
                   <div key={s.symbol} className="flex items-center px-3 py-2.5 border-t border-[var(--border)]/30">
                     <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0 truncate">{s.symbol}</Link>
                     <span className="w-[70px] hidden sm:block" />
-                    <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${(s.fund?.sales_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.sales_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.sales_growth_ttm != null ? `${s.fund.sales_growth_ttm > 0 ? '+' : ''}${s.fund.sales_growth_ttm}%` : '—'}</span>
-                    <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${(s.fund?.profit_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.profit_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.profit_growth_ttm != null ? `${s.fund.profit_growth_ttm > 0 ? '+' : ''}${s.fund.profit_growth_ttm}%` : '—'}</span>
+                    <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${(s.fund?.sales_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.sales_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.sales_growth_ttm ? `${s.fund.sales_growth_ttm > 0 ? '+' : ''}${s.fund.sales_growth_ttm}%` : '—'}</span>
+                    <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${(s.fund?.profit_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.profit_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.profit_growth_ttm ? `${s.fund.profit_growth_ttm > 0 ? '+' : ''}${s.fund.profit_growth_ttm}%` : '—'}</span>
                     <span className="flex-1" />
                   </div>
                 )
