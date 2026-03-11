@@ -128,7 +128,7 @@ def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
 
 
 def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
-    """Download PDF and extract guidance using Gemini."""
+    """Download PDF, extract text locally, then analyze with Gemini."""
     if not GEMINI_KEY:
         return None
 
@@ -137,31 +137,53 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
         r = client.get(pdf_url, timeout=30, follow_redirects=True)
         if r.status_code != 200 or len(r.content) < 1000:
             return None
-        if len(r.content) > 5_000_000:  # skip >5MB PDFs
+        if len(r.content) > 5_000_000:
             logger.warning("PDF too large: %d bytes", len(r.content))
             return None
     except Exception:
         return None
 
-    pdf_b64 = base64.b64encode(r.content).decode()
+    # Extract text locally using pymupdf (much faster than sending PDF to Gemini)
+    try:
+        import pymupdf
+        doc = pymupdf.open(stream=r.content, filetype="pdf")
+        text = "\n".join(page.get_text() for page in doc)
+        doc.close()
+        if len(text) < 200:
+            logger.warning("PDF text too short (%d chars), skipping", len(text))
+            return None
+        # Truncate to ~30k chars to stay within Gemini context limits
+        if len(text) > 30000:
+            text = text[:30000]
+        logger.info("Extracted %d chars from PDF (%d pages)", len(text), len(doc))
+    except Exception as e:
+        logger.warning("PDF text extraction failed: %s — falling back to PDF upload", e)
+        # Fallback: send PDF as base64 (slower but works)
+        text = None
 
-    # Call Gemini — try each model, fall back on rate limit
+    # Call Gemini — send text (fast) or PDF (fallback)
     try:
         resp = None
         for model in GEMINI_MODELS:
             url = f"{GEMINI_BASE}/{model}:generateContent?key={GEMINI_KEY}"
+            if text:
+                payload = {
+                    'contents': [{'parts': [
+                        {'text': f"EARNINGS CALL TRANSCRIPT:\n\n{text}\n\n---\n\n{EXTRACT_PROMPT}"}
+                    ]}],
+                    'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 2000}
+                }
+            else:
+                pdf_b64 = base64.b64encode(r.content).decode()
+                payload = {
+                    'contents': [{'parts': [
+                        {'inline_data': {'mime_type': 'application/pdf', 'data': pdf_b64}},
+                        {'text': EXTRACT_PROMPT}
+                    ]}],
+                    'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 2000}
+                }
             for attempt in range(2):
-                resp = httpx.post(
-                    url,
-                    json={
-                        'contents': [{'parts': [
-                            {'inline_data': {'mime_type': 'application/pdf', 'data': pdf_b64}},
-                            {'text': EXTRACT_PROMPT}
-                        ]}],
-                        'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 2000}
-                    },
-                    timeout=90
-                )
+                resp = httpx.post(url, json=payload, timeout=90)
                 if resp.status_code != 429:
                     break
                 wait = 30 * (attempt + 1)
