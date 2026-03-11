@@ -200,30 +200,41 @@ export default function Market() {
     : rsFilter === 'all' ? topRS
     : (() => {
         const key = rsFilter.replace(/^Nifty\s+/i, '')
-        // Check index constituents first (exact membership)
+        const mapped = INDEX_TO_SECTOR[key] || INDEX_TO_SECTOR[rsFilter]
+        
+        // Collect stocks from all sources, deduplicate
+        const seen = new Set<string>()
+        const result: StockRS[] = []
+        const add = (stocks: StockRS[]) => {
+          for (const s of stocks) {
+            if (!seen.has(s.symbol)) { seen.add(s.symbol); result.push(s) }
+          }
+        }
+
+        // Index constituents
         const constituents = indexConstituents[key.toUpperCase()]
         if (constituents?.length) {
           const set = new Set(constituents)
-          const fromAll = allStocks.filter(s => set.has(s.symbol))
-          if (fromAll.length > 0) return fromAll
+          add(allStocks.filter(s => set.has(s.symbol)))
         }
-        // Check sectorRS by exact name
-        if ((sectorRS[rsFilter] || []).length > 0) return sectorRS[rsFilter]
-        if ((sectorRS[key] || []).length > 0) return sectorRS[key]
-        // Check sectorRS by mapped fundamental sector names
-        const mapped = INDEX_TO_SECTOR[key] || INDEX_TO_SECTOR[rsFilter]
-        if (mapped) {
-          const fromSectorRS = mapped.flatMap(m => sectorRS[m] || [])
-          if (fromSectorRS.length > 0) return fromSectorRS
-        }
-        // Fall back to filtering allStocks by sector name
+        // Sector RS data
+        if ((sectorRS[rsFilter] || []).length > 0) add(sectorRS[rsFilter])
+        if ((sectorRS[key] || []).length > 0) add(sectorRS[key])
+        if (mapped) add(mapped.flatMap(m => sectorRS[m] || []))
+        // All stocks by sector name
         const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(key.toLowerCase())
-        return allStocks.filter(matcher).sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
+        add(allStocks.filter(matcher))
+        
+        return result
       })()
   ).filter(mcapFilter)
-  filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
+  filteredRS.sort((a, b) => {
+    const aRS = a.rs_periods?.[rsPeriod] ?? a.rs ?? a.changes?.[rsPeriod] ?? 0
+    const bRS = b.rs_periods?.[rsPeriod] ?? b.rs ?? b.changes?.[rsPeriod] ?? 0
+    return bRS - aRS
+  })
   const displayRS = filteredRS.slice(0, rsFilter === 'watchlist' ? 999 : 50)
-  const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs
+  const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs ?? s.changes?.[rsPeriod] ?? 0
   const maxRS = Math.max(...displayRS.map(s => Math.abs(getRS(s))), 1)
   const rsSectors = Object.keys(sectorRS).sort()
   const prevBreadth = breadthHistory.length >= 6 ? breadthHistory[breadthHistory.length - 6] : undefined // ~1 week ago
