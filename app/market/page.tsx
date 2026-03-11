@@ -313,7 +313,7 @@ export default function Market() {
         </div>
       )}
     </div>
-  )
+  );
 
   // --- Sector Rotation (RRG-inspired) ---
   const niftyWeekly = sectors.find(s => s.sector === 'Nifty 50')?.weekly_changes || []
@@ -387,7 +387,7 @@ export default function Market() {
       </div>
       <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">RS vs Nifty 50 · {rsPeriod.toUpperCase()} window</div>
     </div>
-  )
+  );
 
   // --- RS Stock List ---
   const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter
@@ -462,7 +462,7 @@ export default function Market() {
         </div>
       )}
     </div>
-  )
+  );
 
   return (
     <div className="h-[calc(100vh-48px)] overflow-hidden relative">
