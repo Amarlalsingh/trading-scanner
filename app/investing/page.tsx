@@ -150,6 +150,11 @@ function cleanYoY(v: string | undefined): string | null {
   return v
 }
 
+function cleanValue(v: string | undefined): string | null {
+  if (!v || v === 'N/A' || v === 'None' || v === '' || v === 'null') return null
+  return v
+}
+
 // ── Concall Story Card ───────────────────────────────────────────────────────
 function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; quarters: CQ[]; fund?: Fund; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen || false)
@@ -162,7 +167,10 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
 
   const getActual = (q: CQ, normalizedName: string) => {
     const a = q.actuals.find(a => normalizeMetric(a.metric) === normalizedName)
-    return a ? { value: a.value, yoy: cleanYoY(a.yoy_change) } : null
+    if (!a) return null
+    const val = cleanValue(a.value)
+    if (!val) return null
+    return { value: val, yoy: cleanYoY(a.yoy_change) }
   }
 
   // Prioritized metrics — show these first, then any extras
@@ -198,94 +206,95 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
       {open && (
         <div className="px-3 py-3 border-t border-[var(--border)] space-y-4">
 
-          {/* Growth Drivers — WHY it will grow */}
-          {growthDrivers.length > 0 && (
-            <div>
-              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Why it will grow</div>
-              {growthDrivers.map((d, i) => <div key={i} className="text-body text-bull/80">🚀 {d}</div>)}
-            </div>
-          )}
-
-          {/* Quarterly Trend Table — PROOF it's working */}
-          {trendQs.length >= 2 && metricNames.length > 0 && (
-            <div>
-              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Quarterly Trend</div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-label">
-                  <thead>
-                    <tr className="text-[var(--text-muted)]">
-                      <th className="text-left py-1 pr-3 font-normal"></th>
-                      {trendQs.map((q, i) => (
-                        <th key={i} className={`text-right py-1 px-2 font-medium ${i === trendQs.length - 1 ? 'text-[var(--text)]' : ''}`}>
-                          {q.quarter.replace(/\s+FY\d+/, '')}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {metricNames.slice(0, 5).map(metric => {
-                      const vals = trendQs.map(q => getActual(q, metric))
-                      if (vals.filter(v => v).length < 1) return null
+          {/* 1. Quarterly Trend Table — PROOF */}
+          {trendQs.length >= 1 && metricNames.length > 0 && (
+            <div className="overflow-x-auto -mx-1">
+              <table className="w-full text-label" style={{ tableLayout: 'fixed' }}>
+                <colgroup>
+                  <col style={{ width: '90px' }} />
+                  {trendQs.map((_, i) => <col key={i} />)}
+                </colgroup>
+                <thead>
+                  <tr className="text-[var(--text-muted)]">
+                    <th className="text-left py-1 font-normal"></th>
+                    {trendQs.map((q, i) => (
+                      <th key={i} className={`text-right py-1 px-1.5 font-medium ${i === trendQs.length - 1 ? 'text-[var(--text)] bg-[var(--surface-light)]/50 rounded-t' : ''}`}>
+                        {q.quarter}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {metricNames.slice(0, 5).map(metric => {
+                    const vals = trendQs.map(q => getActual(q, metric))
+                    if (vals.filter(v => v).length < 1) return null
+                    // Shorten long metric names
+                    const shortName = metric.length > 12 ? metric.replace(/Same-Store Sales Growth \(SSSG\)/, 'SSSG').replace(/ Growth$/, '').replace(/from operations/, '') : metric
+                    return (
+                      <tr key={metric} className="border-t border-[var(--border)]/30">
+                        <td className="py-1 text-[var(--text-muted)] truncate" title={metric}>{shortName}</td>
+                        {vals.map((v, i) => (
+                          <td key={i} className={`text-right py-1 px-1.5 font-mono text-[11px] ${i === vals.length - 1 ? 'text-[var(--text)] font-medium bg-[var(--surface-light)]/50' : 'text-[var(--text-muted)]'}`}>
+                            {v ? (
+                              <div>
+                                <div>{v.value}</div>
+                                {v.yoy && <div className={`text-[10px] ${v.yoy.includes('+') || (v.yoy.match(/^\d/) && !v.yoy.includes('-')) ? 'text-bull' : v.yoy.startsWith('-') ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{v.yoy}</div>}
+                              </div>
+                            ) : <span className="text-[var(--text-muted)]/30">—</span>}
+                          </td>
+                        ))}
+                      </tr>
+                    )
+                  })}
+                  {/* Tone row */}
+                  <tr className="border-t border-[var(--border)]/30">
+                    <td className="py-1 text-[var(--text-muted)]">Tone</td>
+                    {trendQs.map((q, i) => (
+                      <td key={i} className={`text-right py-1 px-1.5 text-[11px] ${i === trendQs.length - 1 ? 'bg-[var(--surface-light)]/50' : ''}`}>
+                        <span className={q.tone === 'confident' ? 'text-bull' : q.tone === 'cautious' ? 'text-yellow-400' : q.tone === 'defensive' ? 'text-bear' : 'text-[var(--text-muted)]'}>{q.tone}</span>
+                      </td>
+                    ))}
+                  </tr>
+                  {/* Guidance row */}
+                  <tr className="border-t border-[var(--border)]/30">
+                    <td className="py-1 text-[var(--text-muted)]">Guidance</td>
+                    {trendQs.map((q, i) => {
+                      const g = q.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
                       return (
-                        <tr key={metric} className="border-t border-[var(--border)]/50">
-                          <td className="py-1 pr-3 text-[var(--text-muted)] whitespace-nowrap">{metric}</td>
-                          {vals.map((v, i) => (
-                            <td key={i} className={`text-right py-1 px-2 font-mono ${i === vals.length - 1 ? 'text-[var(--text)] font-medium' : 'text-[var(--text-muted)]'}`}>
-                              {v ? (
-                                <span>
-                                  {v.value}
-                                  {v.yoy && (
-                                    <span className={`ml-1 text-[10px] ${v.yoy.includes('+') || (v.yoy.match(/^\d/) && !v.yoy.includes('-')) ? 'text-bull' : v.yoy.startsWith('-') ? 'text-bear' : ''}`}>{v.yoy}</span>
-                                  )}
-                                </span>
-                              ) : <span className="text-[var(--text-muted)]/30">—</span>}
-                            </td>
-                          ))}
-                        </tr>
+                        <td key={i} className={`text-right py-1 px-1.5 font-mono text-[11px] ${i === trendQs.length - 1 ? 'text-accent font-medium bg-[var(--surface-light)]/50 rounded-b' : 'text-[var(--text-muted)]'}`}>
+                          {g ? <div><div>{g.target}</div><div className="text-[9px] text-[var(--text-muted)] font-normal">{g.timeframe}</div></div> : '—'}
+                        </td>
                       )
                     })}
-                    {/* Tone row */}
-                    <tr className="border-t border-[var(--border)]/50">
-                      <td className="py-1 pr-3 text-[var(--text-muted)]">Tone</td>
-                      {trendQs.map((q, i) => (
-                        <td key={i} className="text-right py-1 px-2">
-                          <span className={`text-label ${q.tone === 'confident' ? 'text-bull' : q.tone === 'cautious' ? 'text-yellow-400' : q.tone === 'defensive' ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{q.tone}</span>
-                        </td>
-                      ))}
-                    </tr>
-                    {/* Guidance row — show what was guided and for when */}
-                    <tr className="border-t border-[var(--border)]/50">
-                      <td className="py-1 pr-3 text-[var(--text-muted)]">Guidance</td>
-                      {trendQs.map((q, i) => {
-                        const g = q.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
-                        return (
-                          <td key={i} className={`text-right py-1 px-2 font-mono ${i === trendQs.length - 1 ? 'text-accent font-medium' : 'text-[var(--text-muted)]'}`}>
-                            {g ? <span title={`${g.metric}: ${g.target} (${g.timeframe})`}>{g.target}<span className="text-[var(--text-muted)] font-normal text-[9px] ml-0.5">{g.timeframe}</span></span> : '—'}
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           )}
 
-          {/* Guidance track record */}
+          {/* 2. Guidance track record */}
           {latest.prev_guidance_met && latest.prev_guidance_met.length > 0 && (
             <div>
               <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Guidance vs Actual</div>
               {latest.prev_guidance_met.map((g, i) => (
-                <div key={i} className="text-body flex items-center gap-2">
+                <div key={i} className="text-label flex items-center gap-2">
                   <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${g.verdict === 'beat' ? 'bg-bull' : g.verdict === 'missed' ? 'bg-bear' : 'bg-[var(--text-muted)]'}`} />
-                  <span>{g.metric}: guided {g.guided} → actual {g.actual}</span>
-                  <span className={`text-label font-bold ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{g.verdict}</span>
+                  <span className="text-[var(--text-muted)]">{g.metric}: {g.guided} → {g.actual}</span>
+                  <span className={`font-bold ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{g.verdict}</span>
                 </div>
               ))}
             </div>
           )}
 
-          {/* Risks */}
+          {/* 3. Growth Drivers — WHY future growth */}
+          {growthDrivers.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Growth Drivers</div>
+              {growthDrivers.map((d, i) => <div key={i} className="text-label text-bull/80">🚀 {d}</div>)}
+            </div>
+          )}
+
+          {/* 4. Risks */}
           {latest.risks.length > 0 && (
             <div>
               <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Risks</div>
@@ -293,10 +302,10 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
             </div>
           )}
 
-          {/* Key quote + transcript */}
-          <div className="flex items-center gap-3">
+          {/* 5. Key quote + transcript */}
+          <div className="flex items-start gap-3">
             {latest.key_quote && (
-              <div className="text-label italic text-[var(--text-muted)] border-l-2 border-accent/30 pl-2 flex-1">"{latest.key_quote}"</div>
+              <div className="text-label italic text-[var(--text-muted)] border-l-2 border-accent/30 pl-2 flex-1 line-clamp-2">"{latest.key_quote}"</div>
             )}
             {latest.transcript_url && (
               <a href={latest.transcript_url} target="_blank" rel="noopener" className="text-label text-accent hover:underline flex-shrink-0">Transcript →</a>
