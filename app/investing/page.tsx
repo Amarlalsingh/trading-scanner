@@ -169,8 +169,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
   const otherHighlights = latest.highlights.filter(h => !growthDrivers.includes(h))
 
   return (
-    <div className={`rounded-xl border ${borderColor} bg-[var(--surface)] overflow-hidden`}>
-      {/* Collapsed: fixed columns */}
+    <div className="border-t border-[var(--border)]/30">      {/* Collapsed: fixed columns */}
       <div onClick={() => setOpen(!open)} className="flex items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
         <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
           className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{symbol}</Link>
@@ -179,7 +178,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           const g = latest.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
           return g && /%|percent|double.digit|single.digit/i.test(g.target) ? g.target : '—'
         })()}</span>
-        <span className={`font-mono text-label w-[55px] flex-shrink-0 text-right ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth != null ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
+        <span className={`font-mono text-label w-[70px] flex-shrink-0 text-right ml-3 ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth != null ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
         <span className="flex-1" />
         {action && <span className={`text-label font-medium flex-shrink-0 ${action === 'Increase' ? 'text-bull' : 'text-bear'}`}>{action}</span>}
         <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ml-2 ${open ? 'rotate-180' : ''}`}>▾</span>
@@ -229,15 +228,6 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
                       </tr>
                     )
                   })}
-                  {/* Tone row */}
-                  <tr className="border-t border-[var(--border)]/30">
-                    <td className="py-1 text-[var(--text-muted)]">Tone</td>
-                    {trendQs.map((q, i) => (
-                      <td key={i} className={`text-right py-1 px-1.5 text-[11px] ${i === trendQs.length - 1 ? 'bg-[var(--surface-light)]/50' : ''}`}>
-                        <span className={q.tone === 'confident' ? 'text-bull' : q.tone === 'cautious' ? 'text-yellow-400' : q.tone === 'defensive' ? 'text-bear' : 'text-[var(--text-muted)]'}>{q.tone}</span>
-                      </td>
-                    ))}
-                  </tr>
                   {/* Guidance row */}
                   <tr className="border-t border-[var(--border)]/30">
                     <td className="py-1 text-[var(--text-muted)]">Guidance</td>
@@ -273,7 +263,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           {growthDrivers.length > 0 && (
             <div>
               <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-0.5">Growth Drivers</div>
-              {growthDrivers.map((d, i) => <div key={i} className="text-label text-bull/80">🚀 {d}</div>)}
+              {growthDrivers.map((d, i) => <div key={i} className="text-label text-bull/80">{d}</div>)}
             </div>
           )}
 
@@ -281,7 +271,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           {latest.risks.length > 0 && (
             <div>
               <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-0.5">Risks</div>
-              {latest.risks.slice(0, 3).map((r, i) => <div key={i} className="text-label text-bear/70">⚠ {r}</div>)}
+              {latest.risks.slice(0, 3).map((r, i) => <div key={i} className="text-label text-bear/70">{r}</div>)}
             </div>
           )}
 
@@ -416,13 +406,13 @@ export default function InvestingPage() {
                 <span className={`font-semibold text-body ${g.color}`}>{g.label}</span>
                 <span className="text-label text-[var(--text-muted)]">{stocks.length}</span>
               </div>
-              <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
+              <div className="border border-[var(--border)] border-t-0 rounded-b-lg">
                 {/* Column header — only for groups with concall data */}
                 {g.key !== 'nodata' && (
                   <div className="flex items-center px-3 py-1.5 text-[10px] text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]/50">
                     <span className="w-[100px] flex-shrink-0">Symbol</span>
                     <span className="w-[80px] flex-shrink-0 text-right">Guidance</span>
-                    <span className="w-[55px] flex-shrink-0 text-right">Rev</span>
+                    <span className="w-[70px] flex-shrink-0 text-right ml-3">Revenue</span>
                     <span className="flex-1" />
                   </div>
                 )}
@@ -431,10 +421,10 @@ export default function InvestingPage() {
                     return <ConcallCard key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} />
                   }
                   return (
-                    <div key={s.symbol} className="flex items-center px-3 py-2.5">
+                    <div key={s.symbol} className="flex items-center px-3 py-2.5 border-t border-[var(--border)]/30">
                       <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{s.symbol}</Link>
-                      <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.name}</span>
-                      {s.fund?.sales_growth_ttm != null && <span className={`font-mono text-label ${s.fund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{s.fund.sales_growth_ttm > 0 ? '+' : ''}{s.fund.sales_growth_ttm}%</span>}
+                      <span className="flex-1" />
+                      {s.fund?.sales_growth_ttm != null && <span className={`font-mono text-label w-[70px] text-right ml-3 ${s.fund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{s.fund.sales_growth_ttm > 0 ? '+' : ''}{s.fund.sales_growth_ttm}%</span>}
                     </div>
                   )
                 })}
@@ -450,7 +440,7 @@ export default function InvestingPage() {
             <span className="font-semibold text-body text-accent">🎯 Ideas</span>
             <span className="text-label text-[var(--text-muted)]">{candidates.length} · not in portfolio</span>
           </div>
-          <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
+          <div className="border border-[var(--border)] border-t-0 rounded-b-lg">
             {candidates.map((c, i) => {
               const cc = concalls[c.symbol]
               if (cc?.length) {
