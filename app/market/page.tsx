@@ -220,10 +220,11 @@ export default function Market() {
         const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(key.toLowerCase())
         return allStocks.filter(matcher).sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
       })()
-  ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 50)
+  ).filter(mcapFilter)
   filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
+  const displayRS = filteredRS.slice(0, rsFilter === 'watchlist' ? 999 : 50)
   const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs
-  const maxRS = Math.max(...filteredRS.map(s => Math.abs(getRS(s))), 1)
+  const maxRS = Math.max(...displayRS.map(s => Math.abs(getRS(s))), 1)
   const rsSectors = Object.keys(sectorRS).sort()
   const prevBreadth = breadthHistory.length >= 6 ? breadthHistory[breadthHistory.length - 6] : undefined // ~1 week ago
   const nifty = sectors.find(s => s.sector === 'Nifty 50')
@@ -459,13 +460,13 @@ export default function Market() {
           </div>
         </div>
       </div>
-      {filteredRS.length === 0 ? (
+      {displayRS.length === 0 ? (
         <div className="text-center py-12 text-[var(--text-muted)] text-body">
           {rsFilter === 'all' ? 'Data populates after next daily scan' : 'No data for this filter'}
         </div>
       ) : (
         <div className="space-y-1">
-          {filteredRS.map((s, i) => {
+          {displayRS.map((s, i) => {
             const hasRS = s.rs !== 0 || (s.rs_periods && Object.values(s.rs_periods).some(v => v !== 0))
             const chg1d = s.changes['1d'] ?? (s.price && s.stock_change ? s.stock_change : null)
             return (
