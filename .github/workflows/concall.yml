@@ -16,11 +16,13 @@ jobs:
           cache: 'pip'
           cache-dependency-path: backend-python/requirements.txt
       - name: Install dependencies
-        run: pip install -r backend-python/requirements.txt lxml html5lib
+        run: pip install -r backend-python/requirements.txt lxml html5lib pymupdf
       - name: Refresh concall guidance
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
         working-directory: backend-python
         run: python scripts/refresh_concall_guidance.py
