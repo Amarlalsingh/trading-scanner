@@ -40,7 +40,7 @@ export default function PortfolioPage() {
       try {
         // Try to fetch portfolio from Supabase first
         const supabaseResult = await supabase.from('market_cache').select('data').eq('sector', '_portfolio').limit(1)
-        let portfolio = supabaseResult.data?.[0]?.data as Portfolio
+        let portfolio: Portfolio | null = supabaseResult.data?.[0]?.data as Portfolio
         
         // If not found in Supabase, try CDN
         if (!portfolio) {
