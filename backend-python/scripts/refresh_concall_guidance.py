@@ -35,6 +35,10 @@ GEMINI_MODELS = [
 ]
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
+GROQ_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_BASE = "https://api.groq.com/openai/v1/chat/completions"
+
 EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSON matching this EXACT schema (no markdown, no extra fields):
 {
   "quarter": "Q3 FY26",
@@ -197,6 +201,35 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
             logger.info("%s exhausted, trying next model", model)
 
         if not resp or resp.status_code == 429:
+            # Try Groq as fallback
+            if GROQ_KEY and text:
+                logger.info("Gemini exhausted, trying Groq %s", GROQ_MODEL)
+                try:
+                    resp = httpx.post(GROQ_BASE, headers={
+                        'Authorization': f'Bearer {GROQ_KEY}',
+                        'Content-Type': 'application/json',
+                    }, json={
+                        'model': GROQ_MODEL,
+                        'messages': [{'role': 'user', 'content': f"EARNINGS CALL TRANSCRIPT:\n\n{text}\n\n---\n\n{EXTRACT_PROMPT}"}],
+                        'temperature': 0.1,
+                        'max_tokens': 2000,
+                    }, timeout=90)
+                    if resp.status_code == 200:
+                        logger_text = resp.json()['choices'][0]['message']['content'].strip()
+                        if logger_text.startswith('```'):
+                            logger_text = logger_text.split('\n', 1)[1]
+                        if logger_text.endswith('```'):
+                            logger_text = logger_text.rsplit('```', 1)[0]
+                        import re
+                        logger_text = re.sub(r',\s*([}\]])', r'\1', logger_text.strip())
+                        logger.info("Using Groq %s", GROQ_MODEL)
+                        return json.loads(logger_text)
+                    elif resp.status_code == 429:
+                        logger.warning("Groq also rate limited")
+                    else:
+                        logger.warning("Groq error %d: %s", resp.status_code, resp.text[:200])
+                except Exception as e:
+                    logger.warning("Groq failed: %s", e)
             return 'RATE_LIMITED'
         if resp.status_code != 200:
             logger.warning("Gemini error %d: %s", resp.status_code, resp.text[:200])
