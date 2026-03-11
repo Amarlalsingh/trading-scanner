@@ -91,6 +91,13 @@ function analyzeChanges(quarters: CQ[]): { summary: string; sentiment: 'positive
   if (latestG && /%|percent|double.digit|single.digit/i.test(latestG.text)) parts.push(`Guides ${latestG.text}`)
   if (revGrowth) parts.push(`Rev ${revGrowth > 0 ? '+' : ''}${revGrowth}%`)
 
+  // Check for margin compression from actuals (revenue growing but EBITDA margin declining)
+  const marginActual = latest.actuals.find(a => /margin|opm/i.test(normalizeMetric(a.metric)))
+  if (marginActual?.yoy_change) {
+    const mChg = marginActual.yoy_change.match(/[+-]\d+/)
+    if (mChg && parseInt(mChg[0]) < -2) negatives++
+  }
+
   const sentiment = positives > negatives ? 'positive' : negatives > positives ? 'negative' : 'neutral'
   let action: string | undefined
   if (sentiment === 'positive' && positives >= 2) action = 'Increase'
@@ -168,17 +175,21 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
   )
   const otherHighlights = latest.highlights.filter(h => !growthDrivers.includes(h))
 
+  // Profit growth
+  const profitGrowth = fund?.profit_growth_ttm ?? null
+
   return (
     <div className="border-t border-[var(--border)]/30">      {/* Collapsed: fixed columns */}
       <div onClick={() => setOpen(!open)} className="flex items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
         <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
-          className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{symbol}</Link>
+          className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0 truncate">{symbol}</Link>
         <ToneBadge tone={latest.tone} />
-        <span className="font-mono text-label text-[var(--text-muted)] w-[80px] flex-shrink-0 text-right">{(() => {
+        <span className="font-mono text-label text-[var(--text-muted)] w-[70px] flex-shrink-0 text-right hidden sm:block">{(() => {
           const g = latest.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
           return g && /%|percent|double.digit|single.digit/i.test(g.target) ? g.target : '—'
         })()}</span>
-        <span className={`font-mono text-label w-[70px] flex-shrink-0 text-right ml-3 ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth != null ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
+        <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth != null ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
+        <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${profitGrowth && profitGrowth > 0 ? 'text-bull' : profitGrowth && profitGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{profitGrowth != null ? `${profitGrowth > 0 ? '+' : ''}${profitGrowth}%` : '—'}</span>
         <span className="flex-1" />
         {action && <span className={`text-label font-medium flex-shrink-0 ${action === 'Increase' ? 'text-bull' : 'text-bear'}`}>{action}</span>}
         <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ml-2 ${open ? 'rotate-180' : ''}`}>▾</span>
@@ -270,7 +281,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           {latest.risks.length > 0 && (
             <div>
               <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-0.5">Risks</div>
-              {latest.risks.slice(0, 3).map((r, i) => <div key={i} className="text-label text-bear/70">{r}</div>)}
+              {latest.risks.slice(0, 2).map((r, i) => <div key={i} className="text-label text-bear/70">{r}</div>)}
             </div>
           )}
 
@@ -299,6 +310,7 @@ export default function InvestingPage() {
   const [results, setResults] = useState<ResultEntry[]>([])
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -352,6 +364,12 @@ export default function InvestingPage() {
       <div className="flex items-center gap-3">
         <h1 className="text-lg font-bold">Investing</h1>
         {portfolio && <span className="text-label text-[var(--text-muted)]">{allPfSymbols.length} stocks · {portfolio.updated}</span>}
+        <div className="flex-1" />
+        <input
+          value={search} onChange={e => setSearch(e.target.value)}
+          placeholder="Search..."
+          className="w-28 px-2.5 py-1 rounded-lg text-label border border-[var(--border)] bg-[var(--surface)] focus:outline-none focus:border-accent"
+        />
       </div>
 
       {upcomingResults.length > 0 && (
@@ -384,6 +402,7 @@ export default function InvestingPage() {
         const grouped: Record<GroupKey, { symbol: string; name: string; cc?: CQ[]; fund?: Fund }[]> = { strong: [], hold: [], concern: [], nodata: [] }
 
         for (const s of allPfSymbols) {
+          if (search && !s.symbol.toLowerCase().includes(search.toLowerCase())) continue
           const cc = concalls[s.symbol]
           const f = funds.get(s.symbol)
           if (!cc?.length) {
@@ -409,9 +428,10 @@ export default function InvestingPage() {
                 {/* Column header — only for groups with concall data */}
                 {g.key !== 'nodata' && (
                   <div className="flex items-center px-3 py-1.5 text-[10px] text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]/50">
-                    <span className="w-[100px] flex-shrink-0">Symbol</span>
-                    <span className="w-[80px] flex-shrink-0 text-right">Guidance</span>
-                    <span className="w-[70px] flex-shrink-0 text-right ml-3">Revenue</span>
+                    <span className="w-[90px] flex-shrink-0">Symbol</span>
+                    <span className="w-[70px] flex-shrink-0 text-right hidden sm:block">Guidance</span>
+                    <span className="w-[50px] flex-shrink-0 text-right ml-2">Rev</span>
+                    <span className="w-[50px] flex-shrink-0 text-right ml-1">Profit</span>
                     <span className="flex-1" />
                   </div>
                 )}
@@ -421,9 +441,11 @@ export default function InvestingPage() {
                   }
                   return (
                     <div key={s.symbol} className="flex items-center px-3 py-2.5 border-t border-[var(--border)]/30">
-                      <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{s.symbol}</Link>
+                      <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0 truncate">{s.symbol}</Link>
+                      <span className="w-[70px] hidden sm:block" />
+                      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${(s.fund?.sales_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.sales_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.sales_growth_ttm != null ? `${s.fund.sales_growth_ttm > 0 ? '+' : ''}${s.fund.sales_growth_ttm}%` : '—'}</span>
+                      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${(s.fund?.profit_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.profit_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.profit_growth_ttm != null ? `${s.fund.profit_growth_ttm > 0 ? '+' : ''}${s.fund.profit_growth_ttm}%` : '—'}</span>
                       <span className="flex-1" />
-                      {s.fund?.sales_growth_ttm != null && <span className={`font-mono text-label w-[70px] text-right ml-3 ${s.fund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{s.fund.sales_growth_ttm > 0 ? '+' : ''}{s.fund.sales_growth_ttm}%</span>}
                     </div>
                   )
                 })}
