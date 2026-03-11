@@ -240,7 +240,7 @@ export default function Market() {
   const regime = breadth ? regimeLabel(breadth, prevBreadth) : null
 
   // --- Market Regime ---
-  const regimePanel = breadth && regime && (
+  const regimePanel = breadth && regime ? (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full">
       <div className="flex items-center gap-3 mb-3">
         {nifty && (
@@ -313,7 +313,7 @@ export default function Market() {
         </div>
       )}
     </div>
-  );
+  ) : null;
 
   // --- Sector Rotation (RRG-inspired) ---
   const niftyWeekly = sectors.find(s => s.sector === 'Nifty 50')?.weekly_changes || []
@@ -351,7 +351,7 @@ export default function Market() {
     lagging:    { label: 'Lagging',    icon: '🔴', color: 'border-bear/30',    desc: 'Weak & slowing' },
   }
 
-  const rotationPanel = rotationData.length > 0 && (
+  const rotationPanel = rotationData.length > 0 ? (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full flex flex-col">
       <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sector Rotation</div>
       <div className="grid grid-cols-2 gap-2 flex-1">
@@ -387,12 +387,13 @@ export default function Market() {
       </div>
       <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">RS vs Nifty 50 · {rsPeriod.toUpperCase()} window</div>
     </div>
-  );
+  ) : null;
 
   // --- RS Stock List ---
   const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter;
   const isSectorFilter = rsFilter !== 'all' && rsFilter !== 'watchlist';
-  const stockList = (<>
+
+  function StockList() { return (
     <div>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         {['watchlist', 'all'].map(f => (
@@ -462,7 +463,8 @@ export default function Market() {
         </div>
       )}
     </div>
-  </>);
+  </div>
+  ); }
 
   return (
     <div className="h-[calc(100vh-48px)] overflow-hidden relative">
@@ -495,7 +497,7 @@ export default function Market() {
             {regimePanel}
             {rotationPanel}
           </div>
-          {stockList}
+          <StockList />
         </div>
       </div>
     </div>
