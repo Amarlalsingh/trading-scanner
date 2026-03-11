@@ -396,15 +396,27 @@ def main():
     processed = 0
     rate_limit_hits = 0
 
-    # Count quarters per symbol for fast skip
-    quarters_per_symbol: dict = {}
-    for sym, q in existing_quarters:
-        quarters_per_symbol[sym] = quarters_per_symbol.get(sym, 0) + 1
+    # Build last-processed date per symbol for smart skip
+    latest_concall_date: dict = {}
+    for row in (r.data or []):
+        sym = row['symbol']
+        # Use transcript_url presence as proxy for "fully processed"
+        if row.get('transcript_url'):
+            latest_concall_date[sym] = max(latest_concall_date.get(sym, ''), row.get('quarter', ''))
+
+    # Build latest result date per symbol
+    result_dates: dict = {}
+    if cal.data:
+        for row in cal.data:
+            sym = row['symbol']
+            result_dates[sym] = max(result_dates.get(sym, ''), row.get('meeting_date', ''))
 
     for symbol in to_process:
         try:
-            # Skip if already have 10 quarters
-            if quarters_per_symbol.get(symbol, 0) >= 10:
+            # Smart skip: if stock has concall data AND no new result date, skip
+            has_concalls = symbol in latest_concall_date
+            has_new_result = symbol in just_reported_set
+            if has_concalls and not has_new_result and quarters_per_symbol.get(symbol, 0) >= 10:
                 continue
 
             links = get_concall_links(symbol, client)
