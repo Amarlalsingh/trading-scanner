@@ -80,6 +80,7 @@ export default function Market() {
   const [indexConstituents, setIndexConstituents] = useState<Record<string, string[]>>({})
   const [breadth, setBreadth] = useState<Breadth | null>(null)
   const [breadthHistory, setBreadthHistory] = useState<Breadth[]>([])
+  const [fiiDii, setFiiDii] = useState<any[]>([])
   const [rsFilter, setRsFilter] = useState<RSFilter>('watchlist')
   const [rsPeriod, setRsPeriod] = useState<string>('1m')
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
@@ -135,6 +136,8 @@ export default function Market() {
           setBreadthHistory(histRows)
           const topRsRow = data.find(r => r.sector === '_top_rs')
           if (topRsRow) setTopRS(topRsRow.data as StockRS[])
+          const fiiRow = data.find(r => r.sector === '_fii_dii')
+          if (fiiRow) setFiiDii(fiiRow.data as any[])
           const secRS: Record<string, StockRS[]> = {}
           data.filter(r => r.sector.startsWith('_sector_rs_')).forEach(r => {
             secRS[r.sector.replace('_sector_rs_', '')] = r.data as StockRS[]
@@ -449,17 +452,30 @@ export default function Market() {
           const ticks: number[] = []
           for (let i = -range; i <= range; i += tickStep) if (i !== 0) ticks.push(i)
 
-          // Label collision avoidance: offset overlapping labels
-          const sorted = [...rotationData].sort((a, b) => a.rs - b.rs)
-          const labelOffsets: Record<string, number> = {}
-          for (let i = 0; i < sorted.length; i++) {
-            let offsetY = -8
-            for (let j = 0; j < i; j++) {
-              const dx = Math.abs(scaleX(sorted[i].rs) - scaleX(sorted[j].rs))
-              const dy = Math.abs(scaleY(sorted[i].mom) - scaleY(sorted[j].mom))
-              if (dx < 35 && dy < 16) { offsetY = 14; break } // push label below dot
+          // Label collision avoidance: greedy placement
+          const sorted = [...rotationData].sort((a, b) => Math.abs(b.rs) + Math.abs(b.mom) - Math.abs(a.rs) - Math.abs(a.mom)) // prominent sectors first
+          const placed: { x: number; y: number }[] = []
+          const labelOffsets: Record<string, { dx: number; dy: number }> = {}
+          const OFFSETS = [
+            { dx: 0, dy: -9 },   // above
+            { dx: 0, dy: 13 },   // below
+            { dx: 20, dy: 2 },   // right
+            { dx: -20, dy: 2 },  // left
+            { dx: 15, dy: -9 },  // top-right
+            { dx: -15, dy: -9 }, // top-left
+            { dx: 15, dy: 13 },  // bottom-right
+            { dx: -15, dy: 13 }, // bottom-left
+          ]
+          for (const d of sorted) {
+            const px = scaleX(d.rs), py = scaleY(d.mom)
+            let best = OFFSETS[0]
+            for (const off of OFFSETS) {
+              const lx = px + off.dx, ly = py + off.dy
+              const collides = placed.some(p => Math.abs(lx - p.x) < 32 && Math.abs(ly - p.y) < 10)
+              if (!collides) { best = off; break }
             }
-            labelOffsets[sorted[i].name] = offsetY
+            placed.push({ x: px + best.dx, y: py + best.dy })
+            labelOffsets[d.name] = best
           }
 
           return (
@@ -499,12 +515,12 @@ export default function Market() {
                   const x = scaleX(d.rs), y = scaleY(d.mom)
                   const dotColor = d.quadrant === 'leading' ? '#22c55e' : d.quadrant === 'improving' ? '#3b82f6' : d.quadrant === 'weakening' ? '#eab308' : '#ef4444'
                   const isSelected = rsFilter === d.name
-                  const ly = labelOffsets[d.name] ?? -8
+                  const ly = labelOffsets[d.name] ?? { dx: 0, dy: -8 }
                   return (
                     <g key={d.name} className="cursor-pointer" onClick={() => setRsFilter(rsFilter === d.name ? 'watchlist' : d.name)}>
                       {isSelected && <circle cx={x} cy={y} r={10} fill={dotColor} opacity={0.15} />}
                       <circle cx={x} cy={y} r={isSelected ? 5 : 4} fill={dotColor} opacity={0.9} stroke={isSelected ? 'var(--text)' : 'none'} strokeWidth={1} />
-                      <text x={x} y={y + ly} textAnchor="middle" fontSize={8.5} fontWeight={isSelected ? 700 : 500}
+                      <text x={x + ly.dx} y={y + ly.dy} textAnchor="middle" fontSize={8.5} fontWeight={isSelected ? 700 : 500}
                         fill={isSelected ? 'var(--text)' : 'var(--text-muted)'}>
                         {d.name.length > 12 ? d.name.slice(0, 11) + '…' : d.name}
                       </text>
@@ -637,10 +653,65 @@ export default function Market() {
             {rotationPanel}
           </div>
 
+          {/* FII/DII Flows */}
+          {fiiDii.length > 0 && (() => {
+            const today = fiiDii[0] || {}
+            const week = fiiDii.slice(0, 5)
+            const month = fiiDii.slice(0, 22)
+            const sum = (arr: any[], key: string) => Math.round(arr.reduce((a, d) => a + (d[key] || 0), 0))
+            const fiiWeek = sum(week, 'fii_net'), diiWeek = sum(week, 'dii_net')
+            const fiiMonth = sum(month, 'fii_net'), diiMonth = sum(month, 'dii_net')
+            const fmt = (v: number) => {
+              const abs = Math.abs(v)
+              const s = abs >= 10000 ? `${(abs / 1000).toFixed(0)}K` : abs >= 1000 ? `${(abs / 1000).toFixed(1)}K` : `${abs}`
+              return `${v >= 0 ? '+' : '-'}₹${s} Cr`
+            }
+            const fiiStreak = fiiDii.findIndex(d => (d.fii_net || 0) >= 0)
+            const diiStreak = fiiDii.findIndex(d => (d.dii_net || 0) <= 0)
+            const summary = today.fii_net < 0 && today.dii_net > 0 ? 'FII selling, DII absorbing'
+              : today.fii_net > 0 && today.dii_net > 0 ? 'Both FII & DII buying — strong inflows'
+              : today.fii_net > 0 && today.dii_net < 0 ? 'FII buying, DII booking profits'
+              : 'Both FII & DII selling — risk-off'
+
+            const cols = [
+              { label: 'Today', fii: today.fii_net || 0, dii: today.dii_net || 0 },
+              { label: 'Week', fii: fiiWeek, dii: diiWeek },
+              { label: 'Month', fii: fiiMonth, dii: diiMonth },
+            ]
+
+            return (
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                <div className="flex items-center mb-3">
+                  <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">FII / DII Flows</span>
+                  {fiiStreak > 1 && <span className="ml-2 text-[9px] text-bear opacity-60">FII {fiiStreak}-day sell streak</span>}
+                  {diiStreak > 1 && <span className="ml-2 text-[9px] text-bull opacity-60">DII {diiStreak}-day buy streak</span>}
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  {cols.map(c => (
+                    <div key={c.label} className="text-center">
+                      <div className="text-[9px] text-[var(--text-muted)] uppercase mb-1">{c.label}</div>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-[9px] text-[var(--text-muted)]">FII</span>
+                          <span className={`text-label font-mono font-semibold ${c.fii >= 0 ? 'text-bull' : 'text-bear'}`}>{fmt(c.fii)}</span>
+                        </div>
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-[9px] text-[var(--text-muted)]">DII</span>
+                          <span className={`text-label font-mono font-semibold ${c.dii >= 0 ? 'text-bull' : 'text-bear'}`}>{fmt(c.dii)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="text-label text-[var(--text-muted)] mt-2 opacity-60">{summary}</div>
+              </div>
+            )
+          })()}
+
           {/* Sector Heatmap */}
-          {sectors.filter(s => !s.sector.startsWith('Nifty') && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap')).length > 0 && (() => {
+          {sectors.filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap')).length > 0 && (() => {
             const heatSectors = sectors
-              .filter(s => !s.sector.startsWith('Nifty') && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap'))
+              .filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap'))
               .map(s => {
                 const sChanges = (s as any).changes || {}
                 const chg = sChanges[rsPeriod] ?? s.weekly_changes?.[0] ?? s.daily_change ?? 0

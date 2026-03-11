@@ -165,6 +165,18 @@ def main() -> None:
         except Exception:
             logger.exception("Breadth computation failed")
 
+    # ── Step 5b2: FII/DII flows ──────────────────────────────────────────────
+    try:
+        from app.market_data import fetch_fii_dii
+        fii_dii = fetch_fii_dii()
+        if fii_dii:
+            sb = get_supabase_client()
+            sb.table('market_cache').upsert({'sector': '_fii_dii', 'data': fii_dii}, on_conflict='sector').execute()
+            today = fii_dii[0] if fii_dii else {}
+            logger.info("FII/DII: FII net %.0f cr, DII net %.0f cr", today.get('fii_net', 0), today.get('dii_net', 0))
+    except Exception:
+        logger.exception("FII/DII fetch failed")
+
     # ── Step 5c: Full-universe RS top 50 ─────────────────────────────────────
     if adjusted_data:
         try:

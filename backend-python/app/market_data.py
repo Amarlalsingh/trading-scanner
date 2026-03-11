@@ -405,3 +405,45 @@ def compute_market_breadth(adjusted_data: dict, mcaps: dict = None) -> Dict:
         'dec_stocks': dec_stocks[:50],
         'mcap_breadth': mcap_breadth,
     }
+
+
+# ── 5. FII/DII FLOWS ──────────────────────────────────
+
+def fetch_fii_dii() -> Optional[Dict]:
+    """Fetch FII/DII cash market data from NSE."""
+    import requests
+    try:
+        s = requests.Session()
+        s.headers.update({'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'})
+        s.get('https://www.nseindia.com/', timeout=5)
+        r = s.get('https://www.nseindia.com/api/fiidiiTradeReact', timeout=10)
+        if r.status_code != 200:
+            logger.warning("FII/DII fetch failed: %s", r.status_code)
+            return None
+        rows = r.json()
+        if not rows:
+            return None
+
+        # Parse into structured format: list of {date, fii_net, dii_net, fii_buy, fii_sell, dii_buy, dii_sell}
+        by_date: Dict[str, Dict] = {}
+        for row in rows:
+            cat = row.get('category', '')
+            date_str = row.get('date', '')
+            net = float(row.get('netValue', '0').replace(',', ''))
+            buy = float(row.get('buyValue', '0').replace(',', ''))
+            sell = float(row.get('sellValue', '0').replace(',', ''))
+            d = by_date.setdefault(date_str, {'date': date_str})
+            if 'FII' in cat or 'FPI' in cat:
+                d['fii_net'] = round(net, 2)
+                d['fii_buy'] = round(buy, 2)
+                d['fii_sell'] = round(sell, 2)
+            elif 'DII' in cat:
+                d['dii_net'] = round(net, 2)
+                d['dii_buy'] = round(buy, 2)
+                d['dii_sell'] = round(sell, 2)
+
+        result = sorted(by_date.values(), key=lambda x: x['date'], reverse=True)
+        return result[:30]  # last 30 trading days
+    except Exception:
+        logger.exception("FII/DII fetch error")
+        return None
