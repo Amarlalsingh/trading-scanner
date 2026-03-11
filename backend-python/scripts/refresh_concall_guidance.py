@@ -152,10 +152,11 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
         if len(text) < 200:
             logger.warning("PDF text too short (%d chars), skipping", len(text))
             return None
-        # Truncate to ~30k chars to stay within Gemini context limits
-        if len(text) > 30000:
-            text = text[:30000]
-        logger.info("Extracted %d chars from PDF (%d pages)", len(text), len(doc))
+        # Truncate to ~60k chars to stay within Gemini context limits
+        # Q&A section is critical — it's where analysts probe weak spots
+        if len(text) > 60000:
+            text = text[:60000]
+        logger.info("Extracted %d chars from PDF", len(text))
     except Exception as e:
         logger.warning("PDF text extraction failed: %s — falling back to PDF upload", e)
         # Fallback: send PDF as base64 (slower but works)
