@@ -254,6 +254,38 @@ def _normalize_concall(data: dict) -> dict:
     }
 
 
+def _notify_concall(symbol: str, quarter: str, guidance: dict):
+    """Send Telegram alert when a concall is analyzed."""
+    try:
+        from app.telegram import _send
+        tone = guidance.get('tone', 'neutral')
+        tone_emoji = '🟢' if tone == 'confident' else '🟡' if tone == 'cautious' else '🔴' if tone == 'defensive' else '⚪'
+
+        lines = [f"{tone_emoji} *{symbol}* — {quarter} Concall"]
+
+        # Guidance
+        for g in (guidance.get('guidance') or [])[:2]:
+            lines.append(f"📊 {g['metric']}: {g['target']} ({g['timeframe']})")
+
+        # Key actuals
+        for a in (guidance.get('actuals') or [])[:3]:
+            yoy = f" {a['yoy_change']}" if a.get('yoy_change') and a['yoy_change'] not in ('N/A', 'None', '') else ''
+            lines.append(f"  {a['metric']}: {a['value']}{yoy}")
+
+        # Key quote
+        if guidance.get('key_quote'):
+            lines.append(f"💬 _{guidance['key_quote'][:100]}_")
+
+        # Growth drivers
+        for d in (guidance.get('growth_drivers') or [])[:2]:
+            if isinstance(d, dict):
+                lines.append(f"🚀 {d.get('driver', '')[:60]}")
+
+        _send('\n'.join(lines))
+    except Exception as e:
+        logger.warning("Telegram notify failed: %s", e)
+
+
 def main():
     from app.supabase_client import get_supabase_client
 
@@ -277,8 +309,15 @@ def main():
     wl = sb.table('watchlist').select('symbol').execute()
     if wl.data:
         priority_symbols.update(r['symbol'] for r in wl.data)
-    cal = sb.table('result_calendar').select('symbol').execute()
+    cal = sb.table('result_calendar').select('symbol, meeting_date').execute()
     if cal.data:
+        from datetime import datetime, timedelta
+        today = datetime.now().strftime('%Y-%m-%d')
+        week_ago = (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d')
+        # Stocks that reported in last 7 days — highest priority (fresh concalls)
+        just_reported = [r['symbol'] for r in cal.data if week_ago <= r.get('meeting_date', '') <= today]
+        priority_symbols.update(just_reported)
+        # Put just-reported stocks at the very front
         priority_symbols.update(r['symbol'] for r in cal.data)
 
     # All tracked stocks (broader coverage for investor screening)
@@ -300,10 +339,11 @@ def main():
     except Exception:
         pass
 
-    # Priority stocks first, then rest alphabetically
-    to_process = sorted(priority_symbols) + sorted(symbols - priority_symbols)
-    logger.info("Processing concalls: %d priority + %d others, %d already done",
-                len(priority_symbols), len(symbols - priority_symbols), len(existing_quarters))
+    # Priority: just-reported first, then portfolio/watchlist, then rest
+    just_reported_set = set(just_reported) if cal.data else set()
+    to_process = sorted(just_reported_set) + sorted(priority_symbols - just_reported_set) + sorted(symbols - priority_symbols)
+    logger.info("Processing concalls: %d just reported + %d priority + %d others, %d already done",
+                len(just_reported_set), len(priority_symbols - just_reported_set), len(symbols - priority_symbols), len(existing_quarters))
 
     client = httpx.Client(headers={'User-Agent': 'Mozilla/5.0'}, timeout=30)
     processed = 0
@@ -367,6 +407,10 @@ def main():
                 existing_quarters.add((symbol, quarter))
                 existing_urls.add(link['url'])
                 logger.info("  %s %s: %s", symbol, quarter, guidance['tone'])
+
+                # Send Telegram notification
+                _notify_concall(symbol, quarter, guidance)
+
                 processed += 1
                 rate_limit_hits = 0  # reset on success
                 time.sleep(15)  # 15s between Gemini calls to avoid rate limits

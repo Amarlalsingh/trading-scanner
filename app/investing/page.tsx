@@ -91,11 +91,23 @@ function analyzeChanges(quarters: CQ[]): { summary: string; sentiment: 'positive
   if (latestG && /%|percent|double.digit|single.digit/i.test(latestG.text)) parts.push(`Guides ${latestG.text}`)
   if (revGrowth) parts.push(`Rev ${revGrowth > 0 ? '+' : ''}${revGrowth}%`)
 
-  // Check for margin compression from actuals (revenue growing but EBITDA margin declining)
+  // Check for margin compression from actuals
   const marginActual = latest.actuals.find(a => /margin|opm/i.test(normalizeMetric(a.metric)))
   if (marginActual?.yoy_change) {
     const mChg = marginActual.yoy_change.match(/[+-]\d+/)
     if (mChg && parseInt(mChg[0]) < -2) negatives++
+  }
+
+  // Check risks for red flags (debt, competition)
+  const riskText = (latest.risks || []).join(' ').toLowerCase()
+  if (/high debt|leverage|debt.*(increas|ris)|overleverag/i.test(riskText)) negatives++
+  if (/market share.*(loss|declin)|losing.*share|intense.*compet/i.test(riskText)) negatives++
+
+  // Profit declining while revenue growing = margin problem
+  const profitActual = latest.actuals.find(a => /^pat|net profit/i.test(normalizeMetric(a.metric)))
+  if (profitActual?.yoy_change) {
+    const pChg = profitActual.yoy_change.match(/[+-]\d+/)
+    if (pChg && parseInt(pChg[0]) < -10) negatives++
   }
 
   const sentiment = positives > negatives ? 'positive' : negatives > positives ? 'negative' : 'neutral'
