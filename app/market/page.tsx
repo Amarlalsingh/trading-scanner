@@ -355,7 +355,7 @@ export default function Market() {
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full flex flex-col">
       <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sector Rotation</div>
       <div className="grid grid-cols-2 gap-2 flex-1">
-        {['leading', 'weakening', 'improving', 'lagging'].map(q => {
+        {(['leading', 'weakening', 'improving', 'lagging'] as const).map(q => {
           const meta = QUAD_META[q]
           const items = rotationData.filter(s => s.quadrant === q)
           return (
