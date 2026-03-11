@@ -65,6 +65,7 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
   "highlights": ["one line each, max 5"],
   "risks": ["one line each, max 3"],
   "analyst_concerns": ["one line each, max 3"],
+  "company_summary": "What this company does, its market position, and key competitive advantage in 1-2 sentences",
   "key_quote": "single most important verbatim sentence from management",
   "tone": "confident",
   "tone_reasoning": "one sentence"
@@ -240,6 +241,7 @@ def _normalize_concall(data: dict) -> dict:
         'tone': str(data.get('tone') or 'neutral').lower(),
         'tone_reasoning': str(data.get('tone_reasoning') or ''),
         'key_quote': str(data.get('key_quote') or ''),
+        'company_summary': str(data.get('company_summary') or ''),
         'guidance': clean_list(data.get('guidance', []), ['metric', 'target', 'timeframe']),
         'actuals': clean_list(data.get('actuals', []), ['metric', 'value', 'yoy_change']),
         'prev_guidance_met': clean_list(data.get('prev_guidance_met', []), ['metric', 'guided', 'actual', 'verdict']),

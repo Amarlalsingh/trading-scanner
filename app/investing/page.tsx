@@ -218,10 +218,9 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
                         {vals.map((v, i) => (
                           <td key={i} className={`text-right py-1 px-1.5 font-mono text-[11px] ${i === vals.length - 1 ? 'text-[var(--text)] font-medium bg-[var(--surface-light)]/50' : 'text-[var(--text-muted)]'}`}>
                             {v ? (
-                              <div>
-                                <div>{v.value}</div>
-                                {v.yoy && <div className={`text-[10px] ${v.yoy.includes('+') || (v.yoy.match(/^\d/) && !v.yoy.includes('-')) ? 'text-bull' : v.yoy.startsWith('-') ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{v.yoy}</div>}
-                              </div>
+                              <span>
+                                {v.value}{v.yoy && <span className={`ml-1 text-[10px] ${v.yoy.includes('+') || (v.yoy.match(/^\d/) && !v.yoy.includes('-')) ? 'text-bull' : v.yoy.startsWith('-') ? 'text-bear' : ''}`}>{v.yoy}</span>}
+                              </span>
                             ) : <span className="text-[var(--text-muted)]/30">—</span>}
                           </td>
                         ))}
@@ -235,7 +234,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
                       const g = q.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
                       return (
                         <td key={i} className={`text-right py-1 px-1.5 font-mono text-[11px] ${i === trendQs.length - 1 ? 'text-accent font-medium bg-[var(--surface-light)]/50 rounded-b' : 'text-[var(--text-muted)]'}`}>
-                          {g ? <div><div>{g.target}</div><div className="text-[9px] text-[var(--text-muted)] font-normal">{g.timeframe}</div></div> : '—'}
+                          {g ? <span>{g.target} <span className="text-[9px] text-[var(--text-muted)] font-normal">{g.timeframe}</span></span> : '—'}
                         </td>
                       )
                     })}
