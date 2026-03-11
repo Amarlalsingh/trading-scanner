@@ -122,10 +122,34 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
   const { signals, sentiment, action } = analyzeChanges(quarters)
   const borderColor = sentiment === 'positive' ? 'border-bull/30' : sentiment === 'negative' ? 'border-bear/30' : 'border-[var(--border)]'
 
+  // Build quarterly trend data (oldest → newest, max 4)
+  const trendQs = quarters.slice(0, 4).reverse()
+
+  // Extract key actuals metric across quarters for trend
+  const getActual = (q: CQ, metric: string) => {
+    const a = q.actuals.find(a => a.metric.toLowerCase().includes(metric.toLowerCase()))
+    return a ? { value: a.value, yoy: a.yoy_change } : null
+  }
+  // Find which metrics exist across quarters
+  const metricNames = latest.actuals.map(a => a.metric)
+
+  // Extract growth drivers from highlights (until we have structured growth_drivers)
+  const growthDrivers = latest.highlights.filter(h =>
+    /store|plant|capex|capacity|expansion|launch|market share|utiliz|new product|new geograph|entering/i.test(h)
+  )
+  const otherHighlights = latest.highlights.filter(h => !growthDrivers.includes(h))
+
+  // Guidance with timeframe clarity
+  const guidanceItems = latest.guidance.map(g => ({
+    ...g,
+    label: `${g.metric}: ${g.target}`,
+    context: g.timeframe ? `for ${g.timeframe}` : '',
+  }))
+
   return (
     <div className={`rounded-xl border ${borderColor} bg-[var(--surface)] overflow-hidden`}>
+      {/* Collapsed: one-line summary */}
       <div onClick={() => setOpen(!open)} className="px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
-        {/* Row 1: Symbol + tone + quarter + action */}
         <div className="flex items-center gap-2 mb-1">
           <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
             className="font-semibold text-body text-accent hover:underline">{symbol}</Link>
@@ -135,75 +159,129 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           {action && <span className="text-label font-medium">{action}</span>}
           <span className={`text-[var(--text-muted)] text-body transition ${open ? 'rotate-180' : ''}`}>▾</span>
         </div>
-        {/* Row 2: What changed — the story */}
         <div className="flex flex-wrap gap-x-3 gap-y-0.5">
           {signals.map((s, i) => (
-            <span key={i} className={`text-label ${s.startsWith('📈') || s.startsWith('Beat') || s.startsWith('Tone improved') || s.startsWith('Strong') || s.startsWith('New guidance') ? 'text-bull' : s.startsWith('📉') || s.startsWith('⚠') || s.startsWith('Missed') || s.startsWith('Tone weakened') ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s}</span>
+            <span key={i} className={`text-label ${/📈|Beat|Tone improved|Strong|New guidance/.test(s) ? 'text-bull' : /📉|⚠|Missed|Tone weakened/.test(s) ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s}</span>
           ))}
         </div>
       </div>
+
+      {/* Expanded: full story */}
       {open && (
-        <div className="px-3 py-3 border-t border-[var(--border)] space-y-3">
-          {/* Key quote */}
-          {latest.key_quote && (
-            <div className="text-body italic text-[var(--text-muted)] border-l-2 border-accent/30 pl-2">"{latest.key_quote}"</div>
-          )}
-          {/* Actuals */}
-          {latest.actuals.length > 0 && (
-            <div className="flex flex-wrap gap-3">
-              {latest.actuals.map((a, i) => (
-                <div key={i} className="text-body">
-                  <span className="text-[var(--text-muted)] text-label">{a.metric}</span>
-                  <br /><span className="font-mono">{a.value}</span>
-                  {a.yoy_change && <span className={`ml-1 font-mono text-label ${a.yoy_change.startsWith('+') ? 'text-bull' : a.yoy_change.startsWith('-') ? 'text-bear' : ''}`}>{a.yoy_change}</span>}
-                </div>
-              ))}
+        <div className="px-3 py-3 border-t border-[var(--border)] space-y-4">
+
+          {/* Growth Drivers — WHY it will grow */}
+          {growthDrivers.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Why it will grow</div>
+              {growthDrivers.map((d, i) => <div key={i} className="text-body text-bull/80">🚀 {d}</div>)}
             </div>
           )}
+
+          {/* Quarterly Trend Table — PROOF it's working */}
+          {trendQs.length >= 2 && metricNames.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Quarterly Trend</div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-label">
+                  <thead>
+                    <tr className="text-[var(--text-muted)]">
+                      <th className="text-left py-1 pr-3 font-normal"></th>
+                      {trendQs.map((q, i) => (
+                        <th key={i} className={`text-right py-1 px-2 font-medium ${i === trendQs.length - 1 ? 'text-[var(--text)]' : ''}`}>
+                          {q.quarter.replace(/\s+FY\d+/, '')}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {metricNames.slice(0, 5).map(metric => {
+                      const vals = trendQs.map(q => getActual(q, metric))
+                      // Skip if only latest has data
+                      if (vals.filter(v => v).length < 1) return null
+                      return (
+                        <tr key={metric} className="border-t border-[var(--border)]/50">
+                          <td className="py-1 pr-3 text-[var(--text-muted)] whitespace-nowrap">{metric}</td>
+                          {vals.map((v, i) => (
+                            <td key={i} className={`text-right py-1 px-2 font-mono ${i === vals.length - 1 ? 'text-[var(--text)] font-medium' : 'text-[var(--text-muted)]'}`}>
+                              {v ? (
+                                <span>
+                                  {v.value}
+                                  {v.yoy && v.yoy !== 'N/A' && v.yoy !== 'stable' && v.yoy !== '' && (
+                                    <span className={`ml-1 ${v.yoy.startsWith('+') ? 'text-bull' : v.yoy.startsWith('-') ? 'text-bear' : ''}`}>{v.yoy}</span>
+                                  )}
+                                </span>
+                              ) : <span className="text-[var(--text-muted)]/30">—</span>}
+                            </td>
+                          ))}
+                        </tr>
+                      )
+                    })}
+                    {/* Tone row */}
+                    <tr className="border-t border-[var(--border)]/50">
+                      <td className="py-1 pr-3 text-[var(--text-muted)]">Tone</td>
+                      {trendQs.map((q, i) => (
+                        <td key={i} className="text-right py-1 px-2">
+                          <span className={`text-label ${q.tone === 'confident' ? 'text-bull' : q.tone === 'cautious' ? 'text-yellow-400' : q.tone === 'defensive' ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{q.tone}</span>
+                        </td>
+                      ))}
+                    </tr>
+                    {/* Guidance row — show what was guided and for when */}
+                    <tr className="border-t border-[var(--border)]/50">
+                      <td className="py-1 pr-3 text-[var(--text-muted)]">Guidance</td>
+                      {trendQs.map((q, i) => {
+                        const g = q.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
+                        return (
+                          <td key={i} className={`text-right py-1 px-2 font-mono ${i === trendQs.length - 1 ? 'text-accent font-medium' : 'text-[var(--text-muted)]'}`}>
+                            {g ? <span title={`${g.metric}: ${g.target} (${g.timeframe})`}>{g.target}<span className="text-[var(--text-muted)] font-normal text-[9px] ml-0.5">{g.timeframe}</span></span> : '—'}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* Guidance track record */}
           {latest.prev_guidance_met && latest.prev_guidance_met.length > 0 && (
             <div>
-              <div className="text-label text-[var(--text-muted)] mb-1">Guidance vs Actual</div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Guidance vs Actual</div>
               {latest.prev_guidance_met.map((g, i) => (
                 <div key={i} className="text-body flex items-center gap-2">
-                  <span className={`w-1.5 h-1.5 rounded-full ${g.verdict === 'beat' ? 'bg-bull' : g.verdict === 'missed' ? 'bg-bear' : 'bg-[var(--text-muted)]'}`} />
-                  <span>{g.metric}: {g.guided} → {g.actual}</span>
+                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${g.verdict === 'beat' ? 'bg-bull' : g.verdict === 'missed' ? 'bg-bear' : 'bg-[var(--text-muted)]'}`} />
+                  <span>{g.metric}: guided {g.guided} → actual {g.actual}</span>
                   <span className={`text-label font-bold ${g.verdict === 'beat' ? 'text-bull' : g.verdict === 'missed' ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{g.verdict}</span>
                 </div>
               ))}
             </div>
           )}
-          {/* Highlights + Risks side by side */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {latest.highlights.length > 0 && (
-              <div>
-                <div className="text-label text-[var(--text-muted)] mb-1">Highlights</div>
-                {latest.highlights.slice(0, 3).map((h, i) => <div key={i} className="text-label text-[var(--text-muted)]">• {h}</div>)}
-              </div>
-            )}
-            {latest.risks.length > 0 && (
-              <div>
-                <div className="text-label text-[var(--text-muted)] mb-1">Risks</div>
-                {latest.risks.slice(0, 3).map((r, i) => <div key={i} className="text-label text-bear/70">• {r}</div>)}
-              </div>
-            )}
-          </div>
-          {/* Tone timeline */}
-          {quarters.length >= 2 && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-label text-[var(--text-muted)]">Tone:</span>
-              {quarters.slice(0, 5).reverse().map((q, i, arr) => (
-                <span key={i} className="flex items-center gap-1">
-                  <span className={`w-2 h-2 rounded-full ${q.tone === 'confident' ? 'bg-bull' : q.tone === 'cautious' ? 'bg-yellow-400' : q.tone === 'defensive' ? 'bg-bear' : 'bg-[var(--text-muted)]'}`} />
-                  {i < arr.length - 1 && <span className="text-[var(--text-muted)] text-label">→</span>}
-                </span>
-              ))}
+
+          {/* Risks */}
+          {latest.risks.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Risks</div>
+              {latest.risks.slice(0, 3).map((r, i) => <div key={i} className="text-label text-bear/70">⚠ {r}</div>)}
             </div>
           )}
-          {/* Transcript link */}
-          {latest.transcript_url && (
-            <a href={latest.transcript_url} target="_blank" rel="noopener" className="text-label text-accent hover:underline">View transcript →</a>
+
+          {/* Other highlights (non-growth-driver) */}
+          {otherHighlights.length > 0 && (
+            <div>
+              {otherHighlights.slice(0, 2).map((h, i) => <div key={i} className="text-label text-[var(--text-muted)]">• {h}</div>)}
+            </div>
           )}
+
+          {/* Key quote + transcript */}
+          <div className="flex items-center gap-3">
+            {latest.key_quote && (
+              <div className="text-label italic text-[var(--text-muted)] border-l-2 border-accent/30 pl-2 flex-1">"{latest.key_quote}"</div>
+            )}
+            {latest.transcript_url && (
+              <a href={latest.transcript_url} target="_blank" rel="noopener" className="text-label text-accent hover:underline flex-shrink-0">Transcript →</a>
+            )}
+          </div>
         </div>
       )}
     </div>
