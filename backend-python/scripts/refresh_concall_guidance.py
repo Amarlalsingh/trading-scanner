@@ -138,7 +138,7 @@ def extract_guidance(pdf_url: str, client: httpx.Client) -> dict | None:
         r = client.get(pdf_url, timeout=30, follow_redirects=True)
         if r.status_code != 200 or len(r.content) < 1000:
             return None
-        if len(r.content) > 5_000_000:
+        if len(r.content) > 15_000_000:
             logger.warning("PDF too large: %d bytes", len(r.content))
             return None
     except Exception:
@@ -431,7 +431,7 @@ def main():
 
                 processed += 1
                 rate_limit_hits = 0  # reset on success
-                time.sleep(15)  # 15s between Gemini calls to avoid rate limits
+                time.sleep(20)  # 20s between Gemini calls to avoid rate limits
 
             if rate_limited:
                 rate_limit_hits += 1
