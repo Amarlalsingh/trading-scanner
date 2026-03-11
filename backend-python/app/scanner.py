@@ -203,10 +203,14 @@ def flush_batches():
         logger.info("Deleted old signals for %d symbols", len(syms))
         _delete_symbols.clear()
 
-    # Batch upsert signals
+    # Batch upsert signals — normalize keys so all rows match
     if _signal_batch:
-        for i in range(0, len(_signal_batch), 500):
-            sb.table('signals').upsert(_signal_batch[i:i+500], on_conflict='symbol,pattern,detected_on').execute()
+        all_keys = set()
+        for s in _signal_batch:
+            all_keys.update(s.keys())
+        normalized = [{k: s.get(k) for k in all_keys} for s in _signal_batch]
+        for i in range(0, len(normalized), 500):
+            sb.table('signals').upsert(normalized[i:i+500], on_conflict='symbol,pattern,detected_on').execute()
         logger.info("Flushed %d signals", len(_signal_batch))
         _signal_batch.clear()
 
