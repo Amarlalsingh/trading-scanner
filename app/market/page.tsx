@@ -332,7 +332,7 @@ export default function Market() {
         {breadthHistory.length >= 5 && (
           <div className="mt-3 pt-3 border-t border-[var(--border)]">
             <div className="flex items-center gap-2">
-              <span className="text-label text-[var(--text-muted)]">Breadth trend ({breadthHistory.length}d)</span>
+              <span className="text-label text-[var(--text-muted)]">Breadth trend{breadthHistory.length > 0 ? ` · ${breadthHistory[0]?.date?.slice(5) || ''} to ${breadthHistory[breadthHistory.length-1]?.date?.slice(5) || ''}` : ''}</span>
               <div className="flex-1" />
               <Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} />
             </div>
@@ -382,13 +382,17 @@ export default function Market() {
               </div>
               {items.length > 0 ? (
                 <div className="space-y-0.5">
-                  {items.map(s => (
-                    <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'watchlist' : s.name)}
-                      className="flex items-center gap-1 w-full text-left hover:bg-[var(--surface-light)] rounded px-1 -mx-1 transition">
-                      <span className="text-label truncate flex-1">{s.name}</span>
-                      <span className={`text-label font-mono ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>RS {s.rs >= 0 ? '+' : ''}{s.rs}%</span>
-                    </button>
-                  ))}
+                  {items.map(s => {
+                    const sectorData = sectors.find(sec => sec.sector.replace(/^(Nifty |NIFTY )/, '') === s.name)
+                    return (
+                      <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'watchlist' : s.name)}
+                        className={`flex items-center gap-1 w-full text-left hover:bg-[var(--surface-light)] rounded px-1 -mx-1 transition ${rsFilter === s.name ? 'bg-accent/10' : ''}`}>
+                        <span className="text-label truncate flex-1">{s.name}</span>
+                        {sectorData && <MiniWeeklyBars changes={sectorData.weekly_changes || []} />}
+                        <span className={`text-label font-mono ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>{s.rs >= 0 ? '+' : ''}{s.rs}%</span>
+                      </button>
+                    )
+                  })}
                 </div>
               ) : (
                 <div className="text-label text-[var(--text-muted)] opacity-40">None</div>
@@ -397,45 +401,7 @@ export default function Market() {
           )
         })}
       </div>
-      <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">RS vs Nifty 50 · 1M window</div>
-    </div>
-  )
-
-  // --- Sector Momentum ---
-  const getSectorChange = (s: Sector): number | null => {
-    const c = (s as any).changes as Record<string, number> | undefined
-    if (c?.[rsPeriod] != null) return c[rsPeriod]
-    // Fallback for old data without changes dict
-    if (rsPeriod === '1d') return s.daily_change ?? null
-    if (rsPeriod === '1w') return s.weekly_changes?.[0] ?? null
-    if (rsPeriod === '1m' && s.weekly_changes?.length >= 4)
-      return Math.round(s.weekly_changes.reduce((a, b) => a + b, 0) * 10) / 10
-    return null
-  }
-
-  const sectorPanel = sectors.length > 0 && (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sectors</div>
-      <div className="space-y-0.5">
-        {[...sectors].sort((a, b) => (getSectorChange(b) ?? -999) - (getSectorChange(a) ?? -999)).map((s, i) => {
-          const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
-          const isNifty50 = s.sector === 'Nifty 50'
-          const chg = getSectorChange(s)
-          const isActive = !isNifty50 && rsFilter === name
-          return (
-            <div key={i} className={`flex items-center gap-2 -mx-2 px-2 py-1.5 rounded-lg transition ${
-              isNifty50 ? 'border-b border-[var(--border)] mb-1 pb-2' :
-              isActive ? 'bg-accent/10 cursor-pointer' : 'hover:bg-[var(--surface-light)] cursor-pointer'
-            }`}
-              onClick={() => { if (!isNifty50) setRsFilter(isActive ? 'watchlist' : name) }}>
-              <span className={`text-body flex-1 truncate ${isNifty50 ? 'font-semibold' : ''}`}>{name}</span>
-              {rsPeriod === '1m' && <MiniWeeklyBars changes={s.weekly_changes || []} />}
-              {rsPeriod === '1w' && <MiniWeeklyBars changes={(s as any).daily_changes || []} />}
-              <span className={`font-mono text-body w-[48px] text-right tabular-nums ${chg != null && chg >= 0 ? 'text-bull' : chg != null ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{chg != null ? `${chg >= 0 ? '+' : ''}${chg}%` : '—'}</span>
-            </div>
-          )
-        })}
-      </div>
+      <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">RS vs Nifty 50 · {rsPeriod.toUpperCase()} window</div>
     </div>
   )
 
@@ -546,8 +512,6 @@ export default function Market() {
           style={{ width: leftWidth }}>
           {regimePanel}
           {rotationPanel}
-
-          {sectorPanel}
         </div>
         {/* Drag handle */}
         <div
@@ -569,7 +533,6 @@ export default function Market() {
       <div className="md:hidden h-full overflow-y-auto scrollbar-hide p-4 space-y-4">
         {regimePanel}
         {rotationPanel}
-        {sectorPanel}
         {stockList}
       </div>
     </div>
