@@ -317,11 +317,11 @@ export default function Market() {
 
   // --- Sector Rotation (RRG-inspired) ---
   const niftyWeekly = sectors.find(s => s.sector === 'Nifty 50')?.weekly_changes || []
-  const niftyChanges = (sectors.find(s => s.sector === 'Nifty 50') as any)?.changes as Record<string, number> | undefined
+  const niftyChanges: Record<string, number> = ((sectors.find(s => s.sector === 'Nifty 50') as any)?.changes || {}) as Record<string, number>
 
   // Use period-appropriate data for rotation
   const getNiftyPerf = () => {
-    if (niftyChanges?.[rsPeriod] != null) return niftyChanges[rsPeriod]
+    if (niftyChanges[rsPeriod] != null) return niftyChanges[rsPeriod]
     if (rsPeriod === '1w') return niftyWeekly[0] ?? 0
     if (rsPeriod === '1m') return niftyWeekly[2] ?? niftyWeekly[1] ?? 0
     if (rsPeriod === '3m') return niftyWeekly.slice(0, 12).reduce((a, b) => a + b, 0)
@@ -333,11 +333,11 @@ export default function Market() {
     .filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap') && s.weekly_changes?.length >= 2)
     .map(s => {
       const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
-      const sChanges = (s as any).changes as Record<string, number> | undefined
-      const perf = sChanges?.[rsPeriod] ?? (rsPeriod === '1w' ? s.weekly_changes[0] : rsPeriod === '1m' ? (s.weekly_changes[2] ?? s.weekly_changes[1] ?? 0) : s.weekly_changes[2] ?? 0)
+      const sChanges: Record<string, number> = ((s as any).changes || {}) as Record<string, number>
+      const perf = sChanges[rsPeriod] ?? (rsPeriod === '1w' ? s.weekly_changes[0] : rsPeriod === '1m' ? (s.weekly_changes[2] ?? s.weekly_changes[1] ?? 0) : s.weekly_changes[2] ?? 0)
       const rs = Math.round((perf - niftyPerf) * 10) / 10
-      const prevPerf = sChanges?.[rsPeriod === '1w' ? '1d' : rsPeriod === '1m' ? '1w' : '1m'] ?? (s.weekly_changes[1] ?? 0)
-      const prevNifty = niftyChanges?.[rsPeriod === '1w' ? '1d' : rsPeriod === '1m' ? '1w' : '1m'] ?? (niftyWeekly[1] ?? 0)
+      const prevPerf = sChanges[rsPeriod === '1w' ? '1d' : rsPeriod === '1m' ? '1w' : '1m'] ?? (s.weekly_changes[1] ?? 0)
+      const prevNifty = niftyChanges[rsPeriod === '1w' ? '1d' : rsPeriod === '1m' ? '1w' : '1m'] ?? (niftyWeekly[1] ?? 0)
       const prevRS = Math.round((prevPerf - prevNifty) * 10) / 10
       const mom = Math.round((rs - prevRS) * 10) / 10
       const quadrant = rs >= 0 ? (mom >= 0 ? 'leading' : 'weakening') : (mom >= 0 ? 'improving' : 'lagging')
