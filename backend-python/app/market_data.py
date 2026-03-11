@@ -294,9 +294,10 @@ def compute_full_universe_rs(adjusted_data: dict, period_days: int = 60, top_n: 
 
 # ── 4. MARKET BREADTH ──────────────────────────────────
 
-def compute_market_breadth(adjusted_data: dict) -> Dict:
+def compute_market_breadth(adjusted_data: dict, mcaps: dict = None) -> Dict:
     """Compute market breadth: % above 20/50/200 SMA, new 52W highs/lows, advance/decline.
-    adjusted_data = {symbol: DataFrame} from ingest."""
+    adjusted_data = {symbol: DataFrame} from ingest.
+    mcaps = {symbol: market_cap_value} for mcap segmentation."""
 
     above_200 = 0
     above_50 = 0
@@ -310,6 +311,16 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
     low_stocks = []
     adv_stocks = []
     dec_stocks = []
+
+    # Market cap segmented breadth
+    mcaps = mcaps or {}
+    MCAP_LARGE = 20_000_000_000   # 20,000 cr
+    MCAP_MID   =  5_000_000_000   #  5,000 cr
+    mcap_buckets = {
+        'large': {'total': 0, 'above_50': 0, 'above_200': 0},
+        'mid':   {'total': 0, 'above_50': 0, 'above_200': 0},
+        'small': {'total': 0, 'above_50': 0, 'above_200': 0},
+    }
 
     for symbol, df in adjusted_data.items():
         df = df.sort_values('date')
@@ -326,6 +337,15 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
         if close > sma200: above_200 += 1
         if close > sma50: above_50 += 1
         if close > sma20: above_20 += 1
+
+        # Mcap bucket
+        mc = mcaps.get(symbol)
+        if mc:
+            bucket = 'large' if mc >= MCAP_LARGE else 'mid' if mc >= MCAP_MID else 'small'
+            mcap_buckets[bucket]['total'] += 1
+            if close > sma50: mcap_buckets[bucket]['above_50'] += 1
+            if close > sma200: mcap_buckets[bucket]['above_200'] += 1
+
         if close > prev_close:
             advancing += 1
             adv_stocks.append({'s': symbol, 'c': chg_pct})
@@ -355,6 +375,17 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
     adv_stocks.sort(key=lambda x: x['c'], reverse=True)
     dec_stocks.sort(key=lambda x: x['c'])
 
+    # Compute mcap breadth percentages
+    mcap_breadth = {}
+    for bucket, d in mcap_buckets.items():
+        t = d['total']
+        if t > 0:
+            mcap_breadth[bucket] = {
+                'total': t,
+                'above_50_pct': round(d['above_50'] / t * 100, 1),
+                'above_200_pct': round(d['above_200'] / t * 100, 1),
+            }
+
     return {
         'total': total,
         'above_200_sma': above_200,
@@ -372,4 +403,5 @@ def compute_market_breadth(adjusted_data: dict) -> Dict:
         'low_stocks': low_stocks[:50],
         'adv_stocks': adv_stocks[:50],
         'dec_stocks': dec_stocks[:50],
+        'mcap_breadth': mcap_breadth,
     }

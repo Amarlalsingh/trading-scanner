@@ -145,7 +145,14 @@ def main() -> None:
     if adjusted_data:
         try:
             from app.market_data import compute_market_breadth
-            breadth = compute_market_breadth(adjusted_data)
+            # Fetch mcaps for segmented breadth
+            mcap_map = {}
+            try:
+                r = get_supabase_client().table('fundamentals').select('symbol,market_cap').execute()
+                mcap_map = {row['symbol']: row.get('market_cap') for row in (r.data or []) if row.get('market_cap')}
+            except Exception:
+                pass
+            breadth = compute_market_breadth(adjusted_data, mcaps=mcap_map)
             if breadth:
                 sb = get_supabase_client()
                 today_iso = date.today().isoformat()

@@ -16,7 +16,7 @@ import Link from 'next/link'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: Record<string, number>; sector?: string; mcap?: number }
-interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; above_20_sma?: number; above_20_pct?: number; new_52w_highs: number; new_52w_lows: number; hl_ratio?: number; advancing?: number; declining?: number; date?: string; high_stocks?: { s: string; c: number }[]; low_stocks?: { s: string; c: number }[]; adv_stocks?: { s: string; c: number }[]; dec_stocks?: { s: string; c: number }[] }
+interface Breadth { total: number; above_200_sma: number; above_200_pct: number; above_50_sma: number; above_50_pct: number; above_20_sma?: number; above_20_pct?: number; new_52w_highs: number; new_52w_lows: number; hl_ratio?: number; advancing?: number; declining?: number; date?: string; high_stocks?: { s: string; c: number }[]; low_stocks?: { s: string; c: number }[]; adv_stocks?: { s: string; c: number }[]; dec_stocks?: { s: string; c: number }[]; mcap_breadth?: Record<string, { total: number; above_50_pct: number; above_200_pct: number }> }
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
 
@@ -86,6 +86,7 @@ export default function Market() {
   const [loading, setLoading] = useState(true)
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
   const [stockPopup, setStockPopup] = useState<StockListPopup>(null)
+  const [rotationView, setRotationView] = useState<'grid' | 'chart'>('grid')
   const { prefs } = usePrefs()
 
   useEffect(() => {
@@ -329,10 +330,13 @@ export default function Market() {
           </div>
         )
       })()}
+      {lastUpdated && (
+        <div className="text-[9px] text-[var(--text-muted)] opacity-40 mt-2 text-right">
+          Updated {new Date(lastUpdated).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+        </div>
+      )}
     </div>
   ) : null;
-
-  // --- Sector Rotation (RRG-inspired) ---
   const niftyWeekly = sectors.find(s => s.sector === 'Nifty 50')?.weekly_changes || []
   const niftyChanges = ((sectors.find(s => s.sector === 'Nifty 50') as any)?.changes || {})
 
@@ -370,38 +374,150 @@ export default function Market() {
 
   const rotationPanel = rotationData.length > 0 ? (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full flex flex-col">
-      <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sector Rotation</div>
-      <div className="grid grid-cols-2 gap-2 flex-1">
-        {(['leading', 'weakening', 'improving', 'lagging'] as const).map(q => {
-          const meta = QUAD_META[q]
-          const items = rotationData.filter(s => s.quadrant === q)
-          return (
-            <div key={q} className={`rounded-lg border ${meta.color} bg-[var(--surface-light)]/30 p-2 min-h-[50px]`}>
-              <div className="flex items-center gap-1 mb-1">
-                <span className="text-[10px]">{meta.icon}</span>
-                <span className="text-label font-semibold">{meta.label}</span>
-              </div>
-              {items.length > 0 ? (
-                <div className="space-y-0.5">
-                  {items.map(s => {
-                    const sectorData = sectors.find(sec => sec.sector.replace(/^(Nifty |NIFTY )/, '') === s.name)
-                    return (
-                      <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'watchlist' : s.name)}
-                        className={`flex items-center gap-1 w-full text-left hover:bg-[var(--surface-light)] rounded px-1 -mx-1 transition ${rsFilter === s.name ? 'bg-accent/10' : ''}`}>
-                        <span className="text-label truncate w-[80px] flex-shrink-0">{s.name}</span>
-                        <span className="w-[40px] flex-shrink-0">{sectorData && <MiniWeeklyBars changes={sectorData.weekly_changes || []} />}</span>
-                        <span className={`text-label font-mono w-[42px] text-right flex-shrink-0 ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>{s.rs >= 0 ? '+' : ''}{s.rs}%</span>
-                      </button>
-                    )
-                  })}
+      <div className="flex items-center mb-3">
+        <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Sector Rotation</span>
+        <div className="flex-1" />
+        <div className="flex bg-[var(--surface-light)] rounded-lg p-0.5 border border-[var(--border)]">
+          {(['grid', 'chart'] as const).map(v => (
+            <button key={v} onClick={() => setRotationView(v)}
+              className={`px-2 py-0.5 rounded-md text-[10px] font-medium transition ${rotationView === v ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--text-muted)]'}`}>
+              {v === 'grid' ? '▦ Grid' : '◉ Chart'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {rotationView === 'grid' ? (
+        /* ── Quadrant Grid (default) ── */
+        <div className="grid grid-cols-2 gap-2 flex-1">
+          {(['leading', 'weakening', 'improving', 'lagging'] as const).map(q => {
+            const meta = QUAD_META[q]
+            const items = rotationData.filter(s => s.quadrant === q)
+            return (
+              <div key={q} className={`rounded-lg border ${meta.color} bg-[var(--surface-light)]/30 p-2 min-h-[50px]`}>
+                <div className="flex items-center gap-1 mb-1">
+                  <span className="text-[10px]">{meta.icon}</span>
+                  <span className="text-label font-semibold">{meta.label}</span>
                 </div>
-              ) : (
-                <div className="text-label text-[var(--text-muted)] opacity-40">None</div>
-              )}
+                {items.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {items.map(s => {
+                      const sectorData = sectors.find(sec => sec.sector.replace(/^(Nifty |NIFTY )/, '') === s.name)
+                      return (
+                        <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'watchlist' : s.name)}
+                          className={`flex items-center gap-1 w-full text-left hover:bg-[var(--surface-light)] rounded px-1 -mx-1 transition ${rsFilter === s.name ? 'bg-accent/10' : ''}`}>
+                          <span className="text-label truncate w-[80px] flex-shrink-0">{s.name}</span>
+                          <span className="w-[40px] flex-shrink-0">{sectorData && <MiniWeeklyBars changes={sectorData.weekly_changes || []} />}</span>
+                          <span className={`text-label font-mono w-[42px] text-right flex-shrink-0 ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>{s.rs >= 0 ? '+' : ''}{s.rs}%</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-label text-[var(--text-muted)] opacity-40">None</div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        /* ── RRG Scatter Plot ── */
+        (() => {
+          const W = 320, H = 260, PAD = 36, PADT = 12
+          const plotW = W - PAD * 2, plotH = H - PAD - PADT
+          const maxAbs = Math.max(...rotationData.map(d => Math.max(Math.abs(d.rs), Math.abs(d.mom))), 1)
+          const range = Math.ceil(maxAbs) + 1
+          const scaleX = (v: number) => PAD + (v + range) / (range * 2) * plotW
+          const scaleY = (v: number) => PADT + (range - v) / (range * 2) * plotH
+          const cx = scaleX(0), cy = scaleY(0)
+
+          const quadColors = [
+            { x: PAD, y: PADT, w: cx - PAD, h: cy - PADT, fill: 'rgba(59,130,246,0.06)' },
+            { x: cx, y: PADT, w: PAD + plotW - cx, h: cy - PADT, fill: 'rgba(34,197,94,0.06)' },
+            { x: PAD, y: cy, w: cx - PAD, h: PADT + plotH - cy, fill: 'rgba(239,68,68,0.06)' },
+            { x: cx, y: cy, w: PAD + plotW - cx, h: PADT + plotH - cy, fill: 'rgba(234,179,8,0.06)' },
+          ]
+          const quadLabels: { text: string; x: number; y: number; anchor: 'start' | 'end'; color: string }[] = [
+            { text: 'Improving', x: PAD + 4, y: PADT + 12, anchor: 'start', color: 'rgba(59,130,246,0.35)' },
+            { text: 'Leading', x: PAD + plotW - 4, y: PADT + 12, anchor: 'end', color: 'rgba(34,197,94,0.35)' },
+            { text: 'Lagging', x: PAD + 4, y: PADT + plotH - 4, anchor: 'start', color: 'rgba(239,68,68,0.35)' },
+            { text: 'Weakening', x: PAD + plotW - 4, y: PADT + plotH - 4, anchor: 'end', color: 'rgba(234,179,8,0.35)' },
+          ]
+
+          // Sparse ticks to avoid clutter
+          const tickStep = range > 5 ? 2 : 1
+          const ticks: number[] = []
+          for (let i = -range; i <= range; i += tickStep) if (i !== 0) ticks.push(i)
+
+          // Label collision avoidance: offset overlapping labels
+          const sorted = [...rotationData].sort((a, b) => a.rs - b.rs)
+          const labelOffsets: Record<string, number> = {}
+          for (let i = 0; i < sorted.length; i++) {
+            let offsetY = -8
+            for (let j = 0; j < i; j++) {
+              const dx = Math.abs(scaleX(sorted[i].rs) - scaleX(sorted[j].rs))
+              const dy = Math.abs(scaleY(sorted[i].mom) - scaleY(sorted[j].mom))
+              if (dx < 35 && dy < 16) { offsetY = 14; break } // push label below dot
+            }
+            labelOffsets[sorted[i].name] = offsetY
+          }
+
+          return (
+            <div className="flex-1 flex flex-col">
+              <svg viewBox={`0 0 ${W} ${H}`} className="w-full flex-1" style={{ minHeight: 220 }}>
+                {quadColors.map((q, i) => <rect key={i} x={q.x} y={q.y} width={q.w} height={q.h} fill={q.fill} />)}
+
+                {/* Grid */}
+                {ticks.map(t => (
+                  <g key={t} opacity={0.12}>
+                    <line x1={scaleX(t)} y1={PADT} x2={scaleX(t)} y2={PADT + plotH} stroke="var(--text-muted)" strokeWidth={0.5} strokeDasharray="2,3" />
+                    <line x1={PAD} y1={scaleY(t)} x2={PAD + plotW} y2={scaleY(t)} stroke="var(--text-muted)" strokeWidth={0.5} strokeDasharray="2,3" />
+                  </g>
+                ))}
+
+                {/* Axes */}
+                <line x1={PAD} y1={cy} x2={PAD + plotW} y2={cy} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
+                <line x1={cx} y1={PADT} x2={cx} y2={PADT + plotH} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
+                <text x={PAD + plotW} y={cy - 5} textAnchor="end" fontSize={9} fill="var(--text-muted)" opacity={0.5}>RS →</text>
+                <text x={cx + 5} y={PADT + 10} fontSize={9} fill="var(--text-muted)" opacity={0.5}>Momentum ↑</text>
+
+                {/* Tick labels */}
+                {ticks.map(t => (
+                  <g key={`t${t}`}>
+                    <text x={scaleX(t)} y={PADT + plotH + 12} textAnchor="middle" fontSize={8} fill="var(--text-muted)" opacity={0.4}>{t > 0 ? `+${t}` : t}</text>
+                    <text x={PAD - 5} y={scaleY(t) + 3} textAnchor="end" fontSize={8} fill="var(--text-muted)" opacity={0.4}>{t > 0 ? `+${t}` : t}</text>
+                  </g>
+                ))}
+
+                {/* Quadrant labels */}
+                {quadLabels.map((l, i) => (
+                  <text key={i} x={l.x} y={l.y} textAnchor={l.anchor} fontSize={9} fontWeight={600} fill={l.color}>{l.text}</text>
+                ))}
+
+                {/* Data points */}
+                {rotationData.map(d => {
+                  const x = scaleX(d.rs), y = scaleY(d.mom)
+                  const dotColor = d.quadrant === 'leading' ? '#22c55e' : d.quadrant === 'improving' ? '#3b82f6' : d.quadrant === 'weakening' ? '#eab308' : '#ef4444'
+                  const isSelected = rsFilter === d.name
+                  const ly = labelOffsets[d.name] ?? -8
+                  return (
+                    <g key={d.name} className="cursor-pointer" onClick={() => setRsFilter(rsFilter === d.name ? 'watchlist' : d.name)}>
+                      {isSelected && <circle cx={x} cy={y} r={10} fill={dotColor} opacity={0.15} />}
+                      <circle cx={x} cy={y} r={isSelected ? 5 : 4} fill={dotColor} opacity={0.9} stroke={isSelected ? 'var(--text)' : 'none'} strokeWidth={1} />
+                      <text x={x} y={y + ly} textAnchor="middle" fontSize={8.5} fontWeight={isSelected ? 700 : 500}
+                        fill={isSelected ? 'var(--text)' : 'var(--text-muted)'}>
+                        {d.name.length > 12 ? d.name.slice(0, 11) + '…' : d.name}
+                      </text>
+                      <title>{`${d.name}\nRS: ${d.rs >= 0 ? '+' : ''}${d.rs}%\nMomentum: ${d.mom >= 0 ? '+' : ''}${d.mom}\nToday: ${d.change >= 0 ? '+' : ''}${d.change.toFixed(1)}%`}</title>
+                    </g>
+                  )
+                })}
+              </svg>
             </div>
           )
-        })}
-      </div>
+        })()
+      )}
+
       <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">Relative Strength vs Nifty 50 · {rsPeriod.toUpperCase()} window</div>
     </div>
   ) : null;
@@ -520,6 +636,88 @@ export default function Market() {
             {regimePanel}
             {rotationPanel}
           </div>
+
+          {/* Sector Heatmap */}
+          {sectors.filter(s => !s.sector.startsWith('Nifty') && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap')).length > 0 && (() => {
+            const heatSectors = sectors
+              .filter(s => !s.sector.startsWith('Nifty') && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap'))
+              .map(s => {
+                const sChanges = (s as any).changes || {}
+                const chg = sChanges[rsPeriod] ?? s.weekly_changes?.[0] ?? s.daily_change ?? 0
+                return { name: s.sector.replace(/^(Nifty |NIFTY )/, ''), change: chg, pe: s.pe }
+              })
+              .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+            const maxChg = Math.max(...heatSectors.map(s => Math.abs(s.change)), 0.5)
+
+            const heatColor = (v: number) => {
+              const intensity = Math.min(Math.abs(v) / maxChg, 1)
+              if (v >= 0) return `rgba(34,197,94,${0.1 + intensity * 0.5})`
+              return `rgba(239,68,68,${0.1 + intensity * 0.5})`
+            }
+
+            return (
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                <div className="flex items-center mb-3">
+                  <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Sector Heatmap</span>
+                  <span className="text-[9px] text-[var(--text-muted)] opacity-40 ml-2">{rsPeriod.toUpperCase()} change</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {heatSectors.map(s => (
+                    <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'all' : s.name)}
+                      className={`rounded-lg px-3 py-2 transition border ${rsFilter === s.name ? 'border-accent/50 ring-1 ring-accent/30' : 'border-transparent'}`}
+                      style={{ backgroundColor: heatColor(s.change), minWidth: 80 }}>
+                      <div className="text-[10px] font-medium text-[var(--text)] truncate">{s.name}</div>
+                      <div className={`text-body font-mono font-semibold ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>
+                        {s.change >= 0 ? '+' : ''}{s.change.toFixed(1)}%
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })()}
+
+          {/* Market Cap Breadth */}
+          {breadth?.mcap_breadth && Object.keys(breadth.mcap_breadth).length > 0 && (
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Breadth by Market Cap</div>
+              <div className="space-y-2">
+                {(['large', 'mid', 'small'] as const).map(bucket => {
+                  const d = breadth.mcap_breadth?.[bucket]
+                  if (!d) return null
+                  const pct50 = d.above_50_pct
+                  const label = bucket === 'large' ? 'Large Cap' : bucket === 'mid' ? 'Mid Cap' : 'Small Cap'
+                  const sub = bucket === 'large' ? '≥ ₹20K Cr' : bucket === 'mid' ? '₹5K–20K Cr' : '< ₹5K Cr'
+                  return (
+                    <div key={bucket} className="flex items-center gap-3">
+                      <div className="w-[72px] flex-shrink-0">
+                        <div className="text-body font-medium">{label}</div>
+                        <div className="text-[9px] text-[var(--text-muted)] opacity-50">{sub}</div>
+                      </div>
+                      <div className="flex-1 h-2 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                        <div className={`h-full rounded-full transition-all ${pct50 >= 55 ? 'bg-bull/70' : pct50 >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`}
+                          style={{ width: `${pct50}%` }} />
+                      </div>
+                      <span className="font-mono text-body w-[36px] text-right">{pct50}%</span>
+                    </div>
+                  )
+                })}
+              </div>
+              {/* Auto-generated reading */}
+              {(() => {
+                const lg = breadth.mcap_breadth?.large?.above_50_pct ?? 0
+                const sm = breadth.mcap_breadth?.small?.above_50_pct ?? 0
+                const diff = lg - sm
+                const reading = diff > 15 ? 'Large caps holding up while small caps correct — typical late-cycle divergence'
+                  : diff < -10 ? 'Small caps leading — risk appetite expanding, early-cycle signal'
+                  : Math.min(lg, sm) > 55 ? 'Broad strength across market caps — healthy rally'
+                  : Math.max(lg, sm) < 35 ? 'Weakness across all segments — defensive positioning warranted'
+                  : 'Mixed breadth — no clear divergence between segments'
+                return <div className="text-label text-[var(--text-muted)] mt-2 opacity-60">{reading}</div>
+              })()}
+            </div>
+          )}
+
           {renderStockList()}
         </div>
       </div>
