@@ -44,68 +44,86 @@ function daysUntil(d: string): number {
 }
 
 // ── Analyze what changed between quarters ────────────────────────────────────
-function analyzeChanges(quarters: CQ[]): { signals: string[]; sentiment: 'positive' | 'negative' | 'neutral'; action?: string } {
-  if (!quarters.length) return { signals: [], sentiment: 'neutral' }
+function analyzeChanges(quarters: CQ[]): { summary: string; sentiment: 'positive' | 'negative' | 'neutral'; action?: string } {
+  if (!quarters.length) return { summary: '', sentiment: 'neutral' }
   const latest = quarters[0]
-  const signals: string[] = []
   let positives = 0, negatives = 0
+  const parts: string[] = []
+
+  const getGrowthNum = (q: CQ) => {
+    const g = q.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
+    if (!g) return null
+    const t = g.target.toLowerCase()
+    if (t.includes('double') && t.includes('digit')) return { val: 15, text: g.target, tf: g.timeframe }
+    const nums = g.target.match(/[\d.]+/g)?.map(Number).filter(n => n < 200)
+    return nums?.length ? { val: nums.reduce((a, b) => a + b, 0) / nums.length, text: g.target, tf: g.timeframe } : null
+  }
+
+  // Best revenue actual
+  const revActual = latest.actuals.find(a => /(revenue|total income|net sales)/i.test(a.metric))
+  const revYoy = revActual?.yoy_change?.match(/[+-]?\d+/)?.[0]
+  const revGrowth = revYoy ? parseInt(revYoy) : null
+
+  const latestG = getGrowthNum(latest)
 
   if (quarters.length >= 2) {
     const prev = quarters[1]
+    const prevG = getGrowthNum(prev)
+
+    // Guidance trajectory
+    if (latestG && prevG) {
+      const delta = latestG.val - prevG.val
+      if (delta > 3) { parts.push(`📈 Guidance raised to ${latestG.text}`); positives += 2 }
+      else if (delta < -3) { parts.push(`📉 Guidance cut to ${latestG.text} (was ${prevG.text})`); negatives += 2 }
+      else parts.push(`Guidance steady ${latestG.text}`)
+    } else if (prevG && !latestG) {
+      parts.push(`⚠️ Guidance withdrawn (was ${prevG.text})`); negatives += 2
+    } else if (latestG && !prevG) {
+      // Compare guidance vs actual — if guiding lower than current growth, it's a slowdown signal
+      if (revGrowth && latestG.val < revGrowth * 0.8) {
+        parts.push(`⚠️ Guides ${latestG.text} but growing ${revGrowth}% — slowdown ahead?`); negatives++
+      } else {
+        parts.push(`Guides ${latestG.text} for ${latestG.tf || 'next year'}`); positives++
+      }
+    }
+
     // Tone shift
     const toneRank: Record<string, number> = { confident: 3, neutral: 2, cautious: 1, defensive: 0 }
     const tDelta = (toneRank[latest.tone] ?? 2) - (toneRank[prev.tone] ?? 2)
-    if (tDelta > 0) { signals.push(`Tone improved: ${prev.tone} → ${latest.tone}`); positives++ }
-    if (tDelta < 0) { signals.push(`Tone weakened: ${prev.tone} → ${latest.tone}`); negatives++ }
-
-    // Guidance comparison
-    const getGrowth = (q: CQ) => {
-      const g = q.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
-      if (!g) return null
-      const t = g.target.toLowerCase()
-      if (t.includes('double') && t.includes('digit')) return { val: 15, text: g.target }
-      const nums = g.target.match(/[\d.]+/g)?.map(Number).filter(n => n < 200)
-      return nums?.length ? { val: nums.reduce((a, b) => a + b, 0) / nums.length, text: g.target } : null
-    }
-    const latestG = getGrowth(latest), prevG = getGrowth(prev)
-    if (latestG && prevG) {
-      const delta = latestG.val - prevG.val
-      if (delta > 3) { signals.push(`📈 Guidance raised: ${prevG.text} → ${latestG.text}`); positives += 2 }
-      else if (delta < -3) { signals.push(`📉 Guidance cut: ${prevG.text} → ${latestG.text}`); negatives += 2 }
-      else signals.push(`Guidance steady: ${latestG.text}`)
-    } else if (prevG && !latestG) {
-      signals.push(`⚠️ Guidance withdrawn (was ${prevG.text})`); negatives += 2
-    } else if (latestG && !prevG) {
-      signals.push(`New guidance: ${latestG.text}`); positives++
-    }
+    if (tDelta > 0) { parts.push(`Tone: ${prev.tone} → ${latest.tone}`); positives++ }
+    if (tDelta < -1) { parts.push(`Tone: ${prev.tone} → ${latest.tone}`); negatives++ }
   } else {
-    // Single quarter — just show what we have
-    const g = latest.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
-    if (g) signals.push(`Guides ${g.metric}: ${g.target}`)
+    // Single quarter
+    if (latestG) {
+      if (revGrowth && latestG.val < revGrowth * 0.8) {
+        parts.push(`⚠️ Guides ${latestG.text} but growing ${revGrowth}%`); negatives++
+      } else {
+        parts.push(`Guides ${latestG.text}`)
+      }
+    }
+  }
+
+  // Revenue growth as one compact number
+  if (revGrowth) {
+    if (revGrowth >= 20) { parts.push(`Revenue ${revGrowth > 0 ? '+' : ''}${revGrowth}%`); positives++ }
+    else if (revGrowth < 0) { parts.push(`Revenue ${revGrowth}%`); negatives++ }
   }
 
   // Guidance track record
   if (latest.prev_guidance_met?.length) {
     const beats = latest.prev_guidance_met.filter(g => g.verdict === 'beat').length
     const misses = latest.prev_guidance_met.filter(g => g.verdict === 'missed').length
-    if (beats > misses) { signals.push(`Beat ${beats} prior targets`); positives++ }
-    if (misses > beats) { signals.push(`Missed ${misses} prior targets`); negatives++ }
+    if (beats > misses) { parts.push(`Beat ${beats} targets`); positives++ }
+    if (misses > beats) { parts.push(`Missed ${misses} targets`); negatives++ }
   }
-
-  // Actuals highlights
-  const strongActuals = latest.actuals.filter(a => {
-    const chg = a.yoy_change?.match(/[+-]?\d+/)
-    return chg && parseInt(chg[0]) > 20
-  })
-  if (strongActuals.length) signals.push(`Strong: ${strongActuals.map(a => `${a.metric} ${a.yoy_change}`).join(', ')}`)
 
   const sentiment = positives > negatives ? 'positive' : negatives > positives ? 'negative' : 'neutral'
   let action: string | undefined
-  if (sentiment === 'positive' && positives >= 2) action = '🟢 Consider increasing'
-  else if (sentiment === 'negative' && negatives >= 2) action = '🔴 Review — consider trimming'
-  else if (sentiment === 'negative') action = '🟡 Watch closely'
+  if (sentiment === 'positive' && positives >= 2) action = '🟢 Increase'
+  else if (sentiment === 'negative' && negatives >= 2) action = '🔴 Trim'
+  else if (sentiment === 'negative') action = '🟡 Watch'
 
-  return { signals, sentiment, action }
+  return { summary: parts.join(' · '), sentiment, action }
 }
 
 function ToneBadge({ tone }: { tone: string }) {
@@ -114,55 +132,61 @@ function ToneBadge({ tone }: { tone: string }) {
 }
 
 
-// ── Concall Story Card — the core UI element ─────────────────────────────────
+// Normalize metric names for consistency across stocks
+function normalizeMetric(name: string): string {
+  const n = name.toLowerCase().trim()
+  if (/^(total )?revenue|net sales|total income|revenue from operations/.test(n)) return 'Revenue'
+  if (/ebitda margin|operating margin|stand-?alone ebitda margin/.test(n)) return 'EBITDA Margin'
+  if (/^ebitda|operating profit/.test(n)) return 'EBITDA'
+  if (/^pat |net profit|profit after tax/.test(n)) return 'PAT'
+  if (/pat margin|net margin/.test(n)) return 'PAT Margin'
+  if (/total gross income/.test(n)) return 'Revenue'
+  if (/total net income/.test(n)) return 'Net Revenue'
+  return name
+}
+
+function cleanYoY(v: string | undefined): string | null {
+  if (!v || v === 'N/A' || v === 'None' || v === 'stable' || v === '' || v === 'null') return null
+  return v
+}
+
+// ── Concall Story Card ───────────────────────────────────────────────────────
 function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; quarters: CQ[]; fund?: Fund; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen || false)
   const latest = quarters[0]
   if (!latest) return null
-  const { signals, sentiment, action } = analyzeChanges(quarters)
+  const { summary, sentiment, action } = analyzeChanges(quarters)
   const borderColor = sentiment === 'positive' ? 'border-bull/30' : sentiment === 'negative' ? 'border-bear/30' : 'border-[var(--border)]'
 
-  // Build quarterly trend data (oldest → newest, max 4)
   const trendQs = quarters.slice(0, 4).reverse()
 
-  // Extract key actuals metric across quarters for trend
-  const getActual = (q: CQ, metric: string) => {
-    const a = q.actuals.find(a => a.metric.toLowerCase().includes(metric.toLowerCase()))
-    return a ? { value: a.value, yoy: a.yoy_change } : null
+  const getActual = (q: CQ, normalizedName: string) => {
+    const a = q.actuals.find(a => normalizeMetric(a.metric) === normalizedName)
+    return a ? { value: a.value, yoy: cleanYoY(a.yoy_change) } : null
   }
-  // Find which metrics exist across quarters
-  const metricNames = latest.actuals.map(a => a.metric)
 
-  // Extract growth drivers from highlights (until we have structured growth_drivers)
+  // Deduplicated metric names from latest quarter
+  const metricNames = [...new Set(latest.actuals.map(a => normalizeMetric(a.metric)))]
+
+  // Growth drivers from highlights
   const growthDrivers = latest.highlights.filter(h =>
-    /store|plant|capex|capacity|expansion|launch|market share|utiliz|new product|new geograph|entering/i.test(h)
+    /store|plant|capex|capacity|expansion|launch|market share|utiliz|new product|new geograph|entering|commissioning/i.test(h)
   )
   const otherHighlights = latest.highlights.filter(h => !growthDrivers.includes(h))
 
-  // Guidance with timeframe clarity
-  const guidanceItems = latest.guidance.map(g => ({
-    ...g,
-    label: `${g.metric}: ${g.target}`,
-    context: g.timeframe ? `for ${g.timeframe}` : '',
-  }))
-
   return (
     <div className={`rounded-xl border ${borderColor} bg-[var(--surface)] overflow-hidden`}>
-      {/* Collapsed: one-line summary */}
+      {/* Collapsed: compact summary */}
       <div onClick={() => setOpen(!open)} className="px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-2">
           <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
             className="font-semibold text-body text-accent hover:underline">{symbol}</Link>
           <ToneBadge tone={latest.tone} />
-          <span className="text-label text-[var(--text-muted)]">{latest.quarter}</span>
-          <div className="flex-1" />
-          {action && <span className="text-label font-medium">{action}</span>}
-          <span className={`text-[var(--text-muted)] text-body transition ${open ? 'rotate-180' : ''}`}>▾</span>
-        </div>
-        <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-          {signals.map((s, i) => (
-            <span key={i} className={`text-label ${/📈|Beat|Tone improved|Strong|New guidance/.test(s) ? 'text-bull' : /📉|⚠|Missed|Tone weakened/.test(s) ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s}</span>
-          ))}
+          <div className="flex-1 min-w-0">
+            <span className="text-label text-[var(--text-muted)] truncate block">{summary}</span>
+          </div>
+          {action && <span className="text-label font-medium flex-shrink-0">{action}</span>}
+          <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ${open ? 'rotate-180' : ''}`}>▾</span>
         </div>
       </div>
 
@@ -197,7 +221,6 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
                   <tbody>
                     {metricNames.slice(0, 5).map(metric => {
                       const vals = trendQs.map(q => getActual(q, metric))
-                      // Skip if only latest has data
                       if (vals.filter(v => v).length < 1) return null
                       return (
                         <tr key={metric} className="border-t border-[var(--border)]/50">
@@ -207,8 +230,8 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
                               {v ? (
                                 <span>
                                   {v.value}
-                                  {v.yoy && v.yoy !== 'N/A' && v.yoy !== 'stable' && v.yoy !== '' && (
-                                    <span className={`ml-1 ${v.yoy.startsWith('+') ? 'text-bull' : v.yoy.startsWith('-') ? 'text-bear' : ''}`}>{v.yoy}</span>
+                                  {v.yoy && (
+                                    <span className={`ml-1 text-[10px] ${v.yoy.includes('+') || (v.yoy.match(/^\d/) && !v.yoy.includes('-')) ? 'text-bull' : v.yoy.startsWith('-') ? 'text-bear' : ''}`}>{v.yoy}</span>
                                   )}
                                 </span>
                               ) : <span className="text-[var(--text-muted)]/30">—</span>}
@@ -263,13 +286,6 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
             <div>
               <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Risks</div>
               {latest.risks.slice(0, 3).map((r, i) => <div key={i} className="text-label text-bear/70">⚠ {r}</div>)}
-            </div>
-          )}
-
-          {/* Other highlights (non-growth-driver) */}
-          {otherHighlights.length > 0 && (
-            <div>
-              {otherHighlights.slice(0, 2).map((h, i) => <div key={i} className="text-label text-[var(--text-muted)]">• {h}</div>)}
             </div>
           )}
 
@@ -426,7 +442,6 @@ export default function InvestingPage() {
                 const cc = concalls[s.symbol]
                 const isExp = expanded === `pf_${s.symbol}`
                 const changes = cc?.length ? analyzeChanges(cc) : null
-
                 return (
                   <div key={s.symbol}>
                     <div onClick={() => setExpanded(isExp ? null : `pf_${s.symbol}`)}
