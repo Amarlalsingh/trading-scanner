@@ -47,9 +47,24 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
   "prev_guidance_met": [
     {"metric": "Revenue Growth", "guided": "15%", "actual": "18%", "verdict": "beat"}
   ],
+  "growth_drivers": [
+    {"driver": "New plant commissioning in Q4", "category": "capex", "impact": "high"},
+    {"driver": "Shifting to premium product mix", "category": "margin_expansion", "impact": "medium"}
+  ],
+  "market_position": {
+    "gaining_share": true,
+    "evidence": "Market share increased from 12% to 15% in cables segment",
+    "competitive_moat": "Distribution network of 4,500+ dealers"
+  },
+  "capex_cycle": {
+    "total_capex": "₹1,500 Cr over 2 years",
+    "utilization_current": "75%",
+    "utilization_target": "90% by FY27",
+    "new_capacity_online": "Q4 FY26"
+  },
   "highlights": ["one line each, max 5"],
   "risks": ["one line each, max 3"],
-  "analyst_concerns": ["one line each, max 3 — topics analysts repeatedly questioned"],
+  "analyst_concerns": ["one line each, max 3"],
   "key_quote": "single most important verbatim sentence from management",
   "tone": "confident",
   "tone_reasoning": "one sentence"
@@ -60,11 +75,13 @@ STRICT RULES:
 - actuals: ONLY 5 most important metrics: Revenue, PAT/Profit, EBITDA/Operating Profit, Margin %, one key business KPI.
 - actuals.yoy_change: format as "+12%" or "-3%" or "stable". Empty string if unknown.
 - prev_guidance_met: only if management explicitly discusses meeting/missing their own previous guidance. verdict must be "beat", "met", or "missed".
-- analyst_concerns: topics that multiple analysts asked about (e.g. "margin pressure", "debt levels", "competition"). Empty array if no clear pattern.
+- growth_drivers: CRITICAL — what will drive FUTURE growth? Max 5. category must be one of: "capex", "margin_expansion", "market_share", "new_product", "geographic_expansion", "utilization", "pricing_power", "operating_leverage". impact: "high", "medium", "low".
+- market_position: Is the company gaining or losing market share? Include specific evidence (% share, rank, competitive advantage). Set gaining_share to null if unclear.
+- capex_cycle: Current and planned capital expenditure. What capacity is being built? When does it come online? What is current utilization? Set fields to null if not discussed.
+- analyst_concerns: topics that multiple analysts asked about. Empty array if no clear pattern.
 - key_quote: the single most actionable/important verbatim sentence from management. Must be a direct quote.
 - tone: "confident" | "cautious" | "defensive" | "neutral". Most should be "neutral".
-- highlights: array of strings (not objects).
-- risks: array of strings (not objects).
+- highlights, risks: arrays of strings (not objects).
 - Return ONLY the JSON object. No explanation, no markdown.'''
 
 
@@ -189,6 +206,12 @@ def _normalize_concall(data: dict) -> dict:
                 result.append({k: str(item.get(k, '')) for k in keys})
         return result
 
+    def clean_dict(val, defaults):
+        """Ensure dict with default values."""
+        if not isinstance(val, dict):
+            return defaults
+        return {k: val.get(k, v) for k, v in defaults.items()}
+
     return {
         'quarter': str(data.get('quarter') or ''),
         'tone': str(data.get('tone') or 'neutral').lower(),
@@ -197,6 +220,9 @@ def _normalize_concall(data: dict) -> dict:
         'guidance': clean_list(data.get('guidance', []), ['metric', 'target', 'timeframe']),
         'actuals': clean_list(data.get('actuals', []), ['metric', 'value', 'yoy_change']),
         'prev_guidance_met': clean_list(data.get('prev_guidance_met', []), ['metric', 'guided', 'actual', 'verdict']),
+        'growth_drivers': clean_list(data.get('growth_drivers', []), ['driver', 'category', 'impact']),
+        'market_position': clean_dict(data.get('market_position'), {'gaining_share': None, 'evidence': '', 'competitive_moat': ''}),
+        'capex_cycle': clean_dict(data.get('capex_cycle'), {'total_capex': None, 'utilization_current': None, 'utilization_target': None, 'new_capacity_online': None}),
         'highlights': [str(h) for h in (data.get('key_highlights') or data.get('highlights') or []) if h][:5],
         'risks': [str(r) for r in (data.get('risks') or []) if r][:3],
         'analyst_concerns': [str(c) for c in (data.get('analyst_concerns') or []) if c][:3],
@@ -290,7 +316,7 @@ def main():
                 if guidance.get('analyst_concerns'):
                     risks = risks + [f"📊 {c}" for c in guidance['analyst_concerns']]
 
-                sb.table('concall_guidance').upsert({
+                row = {
                     'symbol': symbol,
                     'quarter': quarter,
                     'transcript_url': link['url'],
@@ -301,7 +327,17 @@ def main():
                     'tone': guidance['tone'],
                     'tone_reasoning': guidance['tone_reasoning'],
                     'prev_guidance_met': guidance['prev_guidance_met'],
-                }, on_conflict='symbol,quarter').execute()
+                }
+                # New fields — store in highlights/risks if DB columns don't exist yet
+                try:
+                    row['growth_drivers'] = guidance.get('growth_drivers', [])
+                    row['market_position'] = guidance.get('market_position', {})
+                    row['capex_cycle'] = guidance.get('capex_cycle', {})
+                    sb.table('concall_guidance').upsert(row, on_conflict='symbol,quarter').execute()
+                except Exception:
+                    # Columns don't exist yet — store without new fields
+                    del row['growth_drivers'], row['market_position'], row['capex_cycle']
+                    sb.table('concall_guidance').upsert(row, on_conflict='symbol,quarter').execute()
 
                 existing_quarters.add((symbol, quarter))
                 existing_urls.add(link['url'])

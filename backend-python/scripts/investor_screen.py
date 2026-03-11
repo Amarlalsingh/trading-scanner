@@ -105,123 +105,165 @@ def build_investor_profile() -> Dict:
 
 # ── 2. Score all stocks against the investor checklist ────────────────────────
 #
-# Investment Checklist (from investor presentation):
-# 1. Understand business model & industry → sunrise sector?
-# 2. Gaining market share? (leaders or fast gainers)
-# 3. High sales growth visibility for 2-3 years?
-# 4. High pace of growth from structural CAPEX? (past investments producing growth)
-# 5. Operating leverage? (OPM expanding, product mix, economies of scale)
-# 6. Valuation vs Growth → PEG ratio
-# Final: "This company deserves my money"
+# Investment Checklist (forward-looking, concall-first):
+# 1. Sunrise sector? → eliminate sunset
+# 2. Gaining market share? → concall evidence of share gain
+# 3. Future growth visibility? → concall guidance with specific numbers
+# 4. Growth drivers clear? → capex, margin expansion, utilization, new products
+# 5. Operating leverage? → OPM expanding + concall confirms margin trajectory
+# 6. Forward PEG → PE / guided growth rate
+# 7. Management credibility → beat prior guidance
+#
+# Past fundamentals are VALIDATION only, not primary signal.
 
-# Sunset sectors — structurally declining
 SUNSET_SECTORS = {'Textiles', 'Sugar', 'Paper', 'Fertilizers', 'Mining & Minerals'}
 
+def _parse_growth_from_guidance(guidance_list: list) -> Optional[float]:
+    """Extract a numeric growth % from concall guidance entries."""
+    import re
+    for g in guidance_list:
+        metric = (g.get('metric') or '').lower()
+        target = g.get('target', '')
+        if any(k in metric for k in ('revenue', 'sales', 'growth', 'topline')):
+            # Parse "15-18%" → take midpoint, "20%" → 20, ">25%" → 25
+            nums = re.findall(r'[\d.]+', str(target))
+            if nums:
+                vals = [float(n) for n in nums if float(n) < 200]  # sanity cap
+                if vals:
+                    return sum(vals) / len(vals)
+    return None
+
 def score_stock(fund: Dict, profile: Dict, concall: Optional[Dict] = None) -> Dict:
-    """Score a stock against the investor's actual checklist."""
+    """Score a stock — concall-first, forward-looking."""
     score = 0
-    max_score = 14
+    max_score = 16
     reasons = []
     flags = []
 
     sg = fund.get('sales_growth_ttm')
-    sg3 = fund.get('sales_growth_3y')
     pg = fund.get('profit_growth_ttm')
-    pg3 = fund.get('profit_growth_3y')
     opm = fund.get('opm_latest')
     roe = fund.get('roe_3y')
     pe = fund.get('pe_ratio')
     sector = fund.get('sector')
 
-    # ── 1. Sunrise sector (not sunset) ────────────────────────────────────
+    # ── 1. Sunrise sector ─────────────────────────────────────────────────
     if sector in SUNSET_SECTORS:
-        flags.append(f"⛔ Sunset sector: {sector}")
-        return {'symbol': fund['symbol'], 'score': 0, 'reasons': [], 'flags': flags,
-                'sector': sector, 'mcap': fund.get('market_cap'), 'pe': pe,
+        return {'symbol': fund['symbol'], 'score': 0, 'max_score': max_score,
+                'reasons': [], 'flags': ['⛔ Sunset sector'], 'sector': sector,
+                'mcap': fund.get('market_cap'), 'pe': pe, 'peg': None,
                 'sales_growth': sg, 'profit_growth': pg, 'roe': roe, 'opm': opm,
-                'peg': None, 'tone': None, 'checklist': '⛔'}
+                'opm_expanding': None, 'tone': None, 'checklist': '⛔',
+                'guided_growth': None, 'growth_drivers': [], 'gaining_share': None}
 
-    # ── 2. Gaining market share — sales growing faster than industry ──────
-    # Proxy: high sales growth TTM + 3Y consistency
-    if sg is not None and sg >= 20:
-        score += 2
-        reasons.append(f"Sales growth {sg}% — gaining share")
-    elif sg is not None and sg >= 10:
-        score += 1
-        reasons.append(f"Sales growth {sg}%")
+    guided_growth = None
+    growth_drivers = []
+    gaining_share = None
 
-    if sg3 is not None and sg3 >= 15:
-        score += 1
-        reasons.append(f"3Y sales CAGR {sg3}% — consistent grower")
+    if concall:
+        # ── 2. Gaining market share (from concall) ────────────────────────
+        mp = concall.get('market_position') or {}
+        if mp.get('gaining_share') is True:
+            score += 3
+            evidence = mp.get('evidence', '')
+            reasons.append(f"Gaining share: {evidence[:60]}" if evidence else "Gaining market share ✓")
+            gaining_share = True
+        elif mp.get('gaining_share') is False:
+            flags.append("⚠ Losing market share")
+            gaining_share = False
 
-    # ── 3. High sales growth visibility (2-3 years) ──────────────────────
-    # Proxy: both TTM and 3Y growth strong = runway likely continues
-    if sg is not None and sg3 is not None and sg >= 15 and sg3 >= 15:
-        score += 2
-        reasons.append("Growth runway: TTM + 3Y both strong")
-    # Concall guidance confirms visibility
-    if concall and concall.get('guidance'):
-        growth_guidance = [g for g in concall['guidance']
-                          if any(k in g.get('metric', '').lower() for k in ('revenue', 'sales', 'growth'))]
-        if growth_guidance:
+        # ── 3. Future growth visibility (from guidance) ───────────────────
+        guidance = concall.get('guidance') or []
+        guided_growth = _parse_growth_from_guidance(guidance)
+        if guided_growth:
+            if guided_growth >= 20:
+                score += 3
+                reasons.append(f"Guided growth {guided_growth:.0f}% — strong visibility")
+            elif guided_growth >= 10:
+                score += 2
+                reasons.append(f"Guided growth {guided_growth:.0f}%")
+            else:
+                score += 1
+                reasons.append(f"Guided growth {guided_growth:.0f}% — modest")
+
+        # ── 4. Growth drivers — HOW will growth come? ─────────────────────
+        drivers = concall.get('growth_drivers') or []
+        growth_drivers = drivers
+        high_impact = [d for d in drivers if d.get('impact') == 'high']
+        if len(high_impact) >= 2:
+            score += 3
+            cats = [d.get('category', '?') for d in high_impact[:3]]
+            reasons.append(f"Multiple growth drivers: {', '.join(cats)}")
+        elif high_impact:
+            score += 2
+            reasons.append(f"Growth driver: {high_impact[0].get('driver', '')[:50]}")
+        elif drivers:
             score += 1
-            reasons.append(f"Mgmt guides: {growth_guidance[0].get('target', '?')}")
+            reasons.append(f"{len(drivers)} growth drivers identified")
 
-    # ── 4. Structural CAPEX producing growth ─────────────────────────────
-    # Proxy: profit growth > sales growth = past CAPEX paying off
-    if pg is not None and sg is not None and pg > sg and pg >= 20:
-        score += 2
-        reasons.append(f"Profit {pg}% > Sales {sg}% — CAPEX paying off")
-    elif pg is not None and pg >= 20:
-        score += 1
-        reasons.append(f"Profit growth {pg}%")
+        # Capex cycle — structural growth from investment
+        capex = concall.get('capex_cycle') or {}
+        if capex.get('new_capacity_online'):
+            score += 1
+            reasons.append(f"New capacity: {capex['new_capacity_online']}")
+        if capex.get('utilization_current') and capex.get('utilization_target'):
+            reasons.append(f"Utilization {capex['utilization_current']} → {capex['utilization_target']}")
 
-    # ── 5. Operating leverage ────────────────────────────────────────────
-    # OPM expanding = operating leverage kicking in
-    if fund.get('opm_expanding'):
-        score += 2
-        reasons.append(f"OPM expanding ({opm}%) — operating leverage ✓")
-    elif opm is not None and opm >= 15:
-        score += 1
-        reasons.append(f"OPM {opm}%")
+        # ── 5. Operating leverage (concall + fundamentals) ────────────────
+        margin_drivers = [d for d in drivers if d.get('category') in ('margin_expansion', 'operating_leverage', 'pricing_power')]
+        if margin_drivers and fund.get('opm_expanding'):
+            score += 2
+            reasons.append(f"OPM expanding + mgmt confirms margin trajectory")
+        elif fund.get('opm_expanding'):
+            score += 1
+            reasons.append(f"OPM expanding ({opm}%)")
+        elif margin_drivers:
+            score += 1
+            reasons.append(f"Margin driver: {margin_drivers[0].get('driver', '')[:40]}")
 
-    # ROE as quality check
-    if roe is not None and roe >= 15:
-        score += 1
-        reasons.append(f"ROE {roe}%")
+        # ── 7. Management credibility ─────────────────────────────────────
+        prev = concall.get('prev_guidance_met') or []
+        beats = sum(1 for g in prev if g.get('verdict') == 'beat')
+        misses = sum(1 for g in prev if g.get('verdict') == 'missed')
+        if beats > misses:
+            score += 1
+            reasons.append(f"Beat {beats} prior guidance — credible mgmt")
+        elif misses > beats:
+            flags.append(f"⚠ Missed {misses} prior guidance")
 
-    # ── 6. Valuation vs Growth — PEG ratio ───────────────────────────────
+        # Tone
+        tone = concall.get('tone', '')
+        if tone == 'confident':
+            score += 1
+            reasons.append("Mgmt tone: confident")
+        elif tone == 'defensive':
+            flags.append("⚠ Mgmt tone: defensive")
+
+    # ── 6. Forward PEG (PE / guided growth) ───────────────────────────────
     peg = None
-    growth_rate = pg if pg and pg > 0 else (sg if sg and sg > 0 else None)
-    if pe is not None and pe > 0 and growth_rate and growth_rate > 0:
-        peg = round(pe / growth_rate, 2)
+    fwd_growth = guided_growth or (pg if pg and pg > 0 else (sg if sg and sg > 0 else None))
+    if pe and pe > 0 and fwd_growth and fwd_growth > 0:
+        peg = round(pe / fwd_growth, 2)
         if peg <= 1.0:
             score += 2
-            reasons.append(f"PEG {peg} ≤ 1 — growth at reasonable price ✓")
+            reasons.append(f"Fwd PEG {peg} ≤ 1 ✓")
         elif peg <= 2.0:
             score += 1
-            reasons.append(f"PEG {peg}")
+            reasons.append(f"Fwd PEG {peg}")
         elif peg > 3.0:
-            flags.append(f"⚠ PEG {peg} — expensive vs growth")
+            flags.append(f"⚠ Fwd PEG {peg} — expensive")
 
-    # ── Bonus: Concall signals ───────────────────────────────────────────
-    if concall:
-        tone = concall.get('tone', '')
-        if tone in ('confident', 'optimistic', 'bullish'):
-            score += 1
-            reasons.append(f"Mgmt tone: {tone}")
-        # Guidance met = management credibility
-        if concall.get('prev_guidance_met'):
-            beats = sum(1 for g in concall['prev_guidance_met'] if g.get('verdict') == 'beat')
-            if beats > 0:
-                score += 1
-                reasons.append(f"Beat {beats} prior guidance")
+    # ── Validation: past fundamentals confirm the story ───────────────────
+    if sg and sg >= 20:
+        reasons.append(f"Past SG {sg}% validates")
+    if roe and roe >= 15:
+        reasons.append(f"ROE {roe}%")
 
-    # Checklist verdict
+    # Verdict
     pct = score / max_score
-    if pct >= 0.6:
+    if pct >= 0.5:
         checklist = '✅ Deserves money'
-    elif pct >= 0.4:
+    elif pct >= 0.3:
         checklist = '🟡 Watchlist'
     else:
         checklist = '❌ Pass'
@@ -243,6 +285,9 @@ def score_stock(fund: Dict, profile: Dict, concall: Optional[Dict] = None) -> Di
         'opm_expanding': fund.get('opm_expanding'),
         'tone': concall.get('tone') if concall else None,
         'checklist': checklist,
+        'guided_growth': guided_growth,
+        'growth_drivers': [d.get('category') for d in growth_drivers],
+        'gaining_share': gaining_share,
     }
 
 
