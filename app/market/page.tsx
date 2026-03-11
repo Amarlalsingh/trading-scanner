@@ -317,7 +317,7 @@ export default function Market() {
 
   // --- Sector Rotation (RRG-inspired) ---
   const niftyWeekly = sectors.find(s => s.sector === 'Nifty 50')?.weekly_changes || []
-  const niftyChanges: Record<string, number> = ((sectors.find(s => s.sector === 'Nifty 50') as any)?.changes || {}) as Record<string, number>
+  const niftyChanges = ((sectors.find(s => s.sector === 'Nifty 50') as any)?.changes || {})
 
   // Use period-appropriate data for rotation
   const getNiftyPerf = () => {
@@ -333,7 +333,7 @@ export default function Market() {
     .filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap') && s.weekly_changes?.length >= 2)
     .map(s => {
       const name = s.sector.replace(/^(Nifty |NIFTY )/, '')
-      const sChanges: Record<string, number> = ((s as any).changes || {}) as Record<string, number>
+      const sChanges = ((s as any).changes || {})
       const perf = sChanges[rsPeriod] ?? (rsPeriod === '1w' ? s.weekly_changes[0] : rsPeriod === '1m' ? (s.weekly_changes[2] ?? s.weekly_changes[1] ?? 0) : s.weekly_changes[2] ?? 0)
       const rs = Math.round((perf - niftyPerf) * 10) / 10
       const prevPerf = sChanges[rsPeriod === '1w' ? '1d' : rsPeriod === '1m' ? '1w' : '1m'] ?? (s.weekly_changes[1] ?? 0)
@@ -344,7 +344,7 @@ export default function Market() {
       return { name, rs, mom, quadrant, change: s.daily_change }
     })
 
-  const QUAD_META: Record<string, { label: string; icon: string; color: string; desc: string }> = {
+  const QUAD_META = {
     leading:    { label: 'Leading',    icon: '🟢', color: 'border-bull/30',    desc: 'Strong & accelerating' },
     improving:  { label: 'Improving',  icon: '🔵', color: 'border-accent/30',  desc: 'Gaining momentum' },
     weakening:  { label: 'Weakening',  icon: '🟡', color: 'border-yellow-400/30', desc: 'Losing steam' },
