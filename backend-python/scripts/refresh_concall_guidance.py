@@ -396,13 +396,21 @@ def main():
     processed = 0
     rate_limit_hits = 0
 
+    # Count quarters per symbol for fast skip
+    quarters_per_symbol: dict = {}
+    for sym, q in existing_quarters:
+        quarters_per_symbol[sym] = quarters_per_symbol.get(sym, 0) + 1
+
     for symbol in to_process:
         try:
+            # Skip if already have 10 quarters
+            if quarters_per_symbol.get(symbol, 0) >= 10:
+                continue
+
             links = get_concall_links(symbol, client)
             if not links:
                 continue
 
-            # Process last 4 quarters — skip already-processed URLs
             new_links = [l for l in links[:10] if l['url'] not in existing_urls]
             if not new_links:
                 continue
