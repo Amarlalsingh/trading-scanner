@@ -287,8 +287,36 @@ def _normalize_concall(data: dict) -> dict:
     }
 
 
+def _is_recent_quarter(quarter: str, max_age_quarters: int = 2) -> bool:
+    """Check if quarter like 'Q3 FY26' is within last N quarters of today."""
+    import re
+    from datetime import datetime
+    m = re.match(r'Q(\d)\s*FY(\d{2,4})', quarter or '')
+    if not m:
+        return False
+    q, fy = int(m.group(1)), int(m.group(2))
+    if fy < 100:
+        fy += 2000
+    # FY quarter end months: Q1=Jun, Q2=Sep, Q3=Dec, Q4=Mar
+    # Convert to sequential: FY * 4 + q
+    q_seq = fy * 4 + q
+    now = datetime.now()
+    month = now.month
+    # Current FY quarter: Apr-Jun=Q1, Jul-Sep=Q2, Oct-Dec=Q3, Jan-Mar=Q4
+    if month <= 3:
+        cur_fy, cur_q = now.year, 4
+    else:
+        cur_fy = now.year + 1
+        cur_q = (month - 4) // 3 + 1
+    cur_seq = cur_fy * 4 + cur_q
+    return (cur_seq - q_seq) <= max_age_quarters
+
+
 def _notify_concall(symbol: str, quarter: str, guidance: dict, prev_guidance: dict | None = None):
     """Send Telegram alert when a concall is analyzed."""
+    if not _is_recent_quarter(quarter):
+        logger.info("  Skipping notification for old quarter %s %s", symbol, quarter)
+        return
     try:
         from app.telegram import _send
         import re
