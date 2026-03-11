@@ -117,6 +117,7 @@ export default function Market() {
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
   const [stockPopup, setStockPopup] = useState<StockListPopup>(null)
   const [rotationView, setRotationView] = useState<'grid' | 'chart'>('grid')
+  const [rrgHover, setRrgHover] = useState<string | null>(null)
   const { prefs } = usePrefs()
 
   useEffect(() => {
@@ -504,35 +505,9 @@ export default function Market() {
           const ticks: number[] = []
           for (let i = -range; i <= range; i += tickStep) if (i !== 0) ticks.push(i)
 
-          // Label collision avoidance: greedy placement
-          const sorted = [...rotationData].sort((a, b) => Math.abs(b.rs) + Math.abs(b.mom) - Math.abs(a.rs) - Math.abs(a.mom)) // prominent sectors first
-          const placed: { x: number; y: number }[] = []
-          const labelOffsets: Record<string, { dx: number; dy: number }> = {}
-          const OFFSETS = [
-            { dx: 0, dy: -9 },   // above
-            { dx: 0, dy: 13 },   // below
-            { dx: 20, dy: 2 },   // right
-            { dx: -20, dy: 2 },  // left
-            { dx: 15, dy: -9 },  // top-right
-            { dx: -15, dy: -9 }, // top-left
-            { dx: 15, dy: 13 },  // bottom-right
-            { dx: -15, dy: 13 }, // bottom-left
-          ]
-          for (const d of sorted) {
-            const px = scaleX(d.rs), py = scaleY(d.mom)
-            let best = OFFSETS[0]
-            for (const off of OFFSETS) {
-              const lx = px + off.dx, ly = py + off.dy
-              const collides = placed.some(p => Math.abs(lx - p.x) < 32 && Math.abs(ly - p.y) < 10)
-              if (!collides) { best = off; break }
-            }
-            placed.push({ x: px + best.dx, y: py + best.dy })
-            labelOffsets[d.name] = best
-          }
-
           return (
             <div className="flex-1 flex flex-col">
-              <svg viewBox={`0 0 ${W} ${H}`} className="w-full flex-1" style={{ minHeight: 220 }}>
+              <svg viewBox={`0 0 ${W} ${H}`} className="w-full flex-1" style={{ minHeight: 220 }} onMouseLeave={() => setRrgHover(null)}>
                 {quadColors.map((q, i) => <rect key={i} x={q.x} y={q.y} width={q.w} height={q.h} fill={q.fill} />)}
 
                 {/* Grid */}
@@ -547,7 +522,7 @@ export default function Market() {
                 <line x1={PAD} y1={cy} x2={PAD + plotW} y2={cy} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
                 <line x1={cx} y1={PADT} x2={cx} y2={PADT + plotH} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
                 <text x={PAD + plotW} y={cy - 5} textAnchor="end" fontSize={9} fill="var(--text-muted)" opacity={0.5}>RS →</text>
-                <text x={cx + 5} y={PADT + 10} fontSize={9} fill="var(--text-muted)" opacity={0.5}>Momentum ↑</text>
+                <text x={cx + 5} y={PADT + 10} fontSize={9} fill="var(--text-muted)" opacity={0.5}>Mom ↑</text>
 
                 {/* Tick labels */}
                 {ticks.map(t => (
@@ -562,21 +537,31 @@ export default function Market() {
                   <text key={i} x={l.x} y={l.y} textAnchor={l.anchor} fontSize={9} fontWeight={600} fill={l.color}>{l.text}</text>
                 ))}
 
-                {/* Data points */}
+                {/* Data points — labels only on hover/selected */}
                 {rotationData.map(d => {
                   const x = scaleX(d.rs), y = scaleY(d.mom)
                   const dotColor = d.quadrant === 'leading' ? '#22c55e' : d.quadrant === 'improving' ? '#3b82f6' : d.quadrant === 'weakening' ? '#eab308' : '#ef4444'
                   const isSelected = rsFilter === d.name
-                  const ly = labelOffsets[d.name] ?? { dx: 0, dy: -8 }
+                  const isHovered = rrgHover === d.name
+                  const showLabel = isSelected || isHovered
                   return (
-                    <g key={d.name} className="cursor-pointer" onClick={() => setRsFilter(rsFilter === d.name ? 'watchlist' : d.name)}>
+                    <g key={d.name} className="cursor-pointer"
+                      onMouseEnter={() => setRrgHover(d.name)} onClick={() => setRsFilter(rsFilter === d.name ? 'watchlist' : d.name)}>
+                      {/* Larger invisible hit area */}
+                      <circle cx={x} cy={y} r={12} fill="transparent" />
                       {isSelected && <circle cx={x} cy={y} r={10} fill={dotColor} opacity={0.15} />}
-                      <circle cx={x} cy={y} r={isSelected ? 5 : 4} fill={dotColor} opacity={0.9} stroke={isSelected ? 'var(--text)' : 'none'} strokeWidth={1} />
-                      <text x={x + ly.dx} y={y + ly.dy} textAnchor="middle" fontSize={8.5} fontWeight={isSelected ? 700 : 500}
-                        fill={isSelected ? 'var(--text)' : 'var(--text-muted)'}>
-                        {d.name.length > 12 ? d.name.slice(0, 11) + '…' : d.name}
-                      </text>
-                      <title>{`${d.name}\nRS: ${d.rs >= 0 ? '+' : ''}${d.rs}%\nMomentum: ${d.mom >= 0 ? '+' : ''}${d.mom}\nToday: ${d.change >= 0 ? '+' : ''}${d.change.toFixed(1)}%`}</title>
+                      <circle cx={x} cy={y} r={isSelected ? 5 : isHovered ? 5 : 3.5} fill={dotColor} opacity={0.9}
+                        stroke={showLabel ? 'var(--surface)' : 'none'} strokeWidth={1.5} />
+                      {showLabel && (
+                        <g>
+                          <rect x={x + 8} y={y - 22} width={Math.max(d.name.length * 5.5 + 8, 50)} height={28} rx={4}
+                            fill="var(--surface)" stroke="var(--border)" strokeWidth={0.5} opacity={0.95} />
+                          <text x={x + 12} y={y - 10} fontSize={8.5} fontWeight={600} fill="var(--text)">{d.name}</text>
+                          <text x={x + 12} y={y} fontSize={7.5} fill="var(--text-muted)">
+                            RS {d.rs >= 0 ? '+' : ''}{d.rs}% · Mom {d.mom >= 0 ? '+' : ''}{d.mom}
+                          </text>
+                        </g>
+                      )}
                     </g>
                   )
                 })}
