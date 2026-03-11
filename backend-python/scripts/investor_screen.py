@@ -103,99 +103,146 @@ def build_investor_profile() -> Dict:
     return profile
 
 
-# ── 2. Score all stocks against the profile ───────────────────────────────────
+# ── 2. Score all stocks against the investor checklist ────────────────────────
+#
+# Investment Checklist (from investor presentation):
+# 1. Understand business model & industry → sunrise sector?
+# 2. Gaining market share? (leaders or fast gainers)
+# 3. High sales growth visibility for 2-3 years?
+# 4. High pace of growth from structural CAPEX? (past investments producing growth)
+# 5. Operating leverage? (OPM expanding, product mix, economies of scale)
+# 6. Valuation vs Growth → PEG ratio
+# Final: "This company deserves my money"
+
+# Sunset sectors — structurally declining
+SUNSET_SECTORS = {'Textiles', 'Sugar', 'Paper', 'Fertilizers', 'Mining & Minerals'}
 
 def score_stock(fund: Dict, profile: Dict, concall: Optional[Dict] = None) -> Dict:
-    """Score a stock against the investor profile. Returns score breakdown."""
+    """Score a stock against the investor's actual checklist."""
     score = 0
+    max_score = 14
     reasons = []
+    flags = []
 
-    # Sales growth TTM
     sg = fund.get('sales_growth_ttm')
-    p = profile['sales_growth_ttm']
-    if sg is not None and p['min'] is not None:
-        if sg >= p['median']:
-            score += 2
-            reasons.append(f"Sales growth {sg}% ≥ median {p['median']}%")
-        elif sg >= p['min']:
-            score += 1
-            reasons.append(f"Sales growth {sg}% ≥ min {p['min']}%")
-
-    # Profit growth TTM
-    pg = fund.get('profit_growth_ttm')
-    p = profile['profit_growth_ttm']
-    if pg is not None and p['min'] is not None:
-        if pg >= p['median']:
-            score += 2
-            reasons.append(f"Profit growth {pg}% ≥ median {p['median']}%")
-        elif pg >= p['min']:
-            score += 1
-
-    # 3Y sales growth
     sg3 = fund.get('sales_growth_3y')
-    p = profile['sales_growth_3y']
-    if sg3 is not None and p['min'] is not None:
-        if sg3 >= p['median']:
-            score += 1
-            reasons.append(f"3Y sales growth {sg3}%")
-
-    # ROE
-    roe = fund.get('roe_3y')
-    p = profile['roe_3y']
-    if roe is not None and p['min'] is not None:
-        if roe >= p['median']:
-            score += 2
-            reasons.append(f"ROE {roe}% ≥ median {p['median']}%")
-        elif roe >= p['min']:
-            score += 1
-
-    # OPM
+    pg = fund.get('profit_growth_ttm')
+    pg3 = fund.get('profit_growth_3y')
     opm = fund.get('opm_latest')
-    p = profile['opm_latest']
-    if opm is not None and p['min'] is not None:
-        if opm >= p['median']:
-            score += 1
-        if fund.get('opm_expanding'):
-            score += 1
-            reasons.append("OPM expanding")
-
-    # PE — investor tolerates high PE for growth
+    roe = fund.get('roe_3y')
     pe = fund.get('pe_ratio')
-    p = profile['pe_ratio']
-    if pe is not None and p['max'] is not None:
-        if pe <= p['median']:
-            score += 1
-            reasons.append(f"PE {pe} ≤ median {p['median']}")
+    sector = fund.get('sector')
 
-    # Sector match
-    if fund.get('sector') in profile['preferred_sectors']:
-        score += 1
-        reasons.append(f"Sector: {fund['sector']}")
+    # ── 1. Sunrise sector (not sunset) ────────────────────────────────────
+    if sector in SUNSET_SECTORS:
+        flags.append(f"⛔ Sunset sector: {sector}")
+        return {'symbol': fund['symbol'], 'score': 0, 'reasons': [], 'flags': flags,
+                'sector': sector, 'mcap': fund.get('market_cap'), 'pe': pe,
+                'sales_growth': sg, 'profit_growth': pg, 'roe': roe, 'opm': opm,
+                'peg': None, 'tone': None, 'checklist': '⛔'}
 
-    # Concall tone
-    if concall and concall.get('tone') in ('confident', 'optimistic', 'bullish'):
+    # ── 2. Gaining market share — sales growing faster than industry ──────
+    # Proxy: high sales growth TTM + 3Y consistency
+    if sg is not None and sg >= 20:
         score += 2
-        reasons.append(f"Concall tone: {concall['tone']}")
+        reasons.append(f"Sales growth {sg}% — gaining share")
+    elif sg is not None and sg >= 10:
+        score += 1
+        reasons.append(f"Sales growth {sg}%")
 
-    # Guidance met (management credibility)
-    if concall and concall.get('prev_guidance_met'):
-        beats = sum(1 for g in concall['prev_guidance_met'] if g.get('verdict') == 'beat')
-        if beats > 0:
+    if sg3 is not None and sg3 >= 15:
+        score += 1
+        reasons.append(f"3Y sales CAGR {sg3}% — consistent grower")
+
+    # ── 3. High sales growth visibility (2-3 years) ──────────────────────
+    # Proxy: both TTM and 3Y growth strong = runway likely continues
+    if sg is not None and sg3 is not None and sg >= 15 and sg3 >= 15:
+        score += 2
+        reasons.append("Growth runway: TTM + 3Y both strong")
+    # Concall guidance confirms visibility
+    if concall and concall.get('guidance'):
+        growth_guidance = [g for g in concall['guidance']
+                          if any(k in g.get('metric', '').lower() for k in ('revenue', 'sales', 'growth'))]
+        if growth_guidance:
             score += 1
-            reasons.append(f"Beat {beats} guidance targets")
+            reasons.append(f"Mgmt guides: {growth_guidance[0].get('target', '?')}")
+
+    # ── 4. Structural CAPEX producing growth ─────────────────────────────
+    # Proxy: profit growth > sales growth = past CAPEX paying off
+    if pg is not None and sg is not None and pg > sg and pg >= 20:
+        score += 2
+        reasons.append(f"Profit {pg}% > Sales {sg}% — CAPEX paying off")
+    elif pg is not None and pg >= 20:
+        score += 1
+        reasons.append(f"Profit growth {pg}%")
+
+    # ── 5. Operating leverage ────────────────────────────────────────────
+    # OPM expanding = operating leverage kicking in
+    if fund.get('opm_expanding'):
+        score += 2
+        reasons.append(f"OPM expanding ({opm}%) — operating leverage ✓")
+    elif opm is not None and opm >= 15:
+        score += 1
+        reasons.append(f"OPM {opm}%")
+
+    # ROE as quality check
+    if roe is not None and roe >= 15:
+        score += 1
+        reasons.append(f"ROE {roe}%")
+
+    # ── 6. Valuation vs Growth — PEG ratio ───────────────────────────────
+    peg = None
+    growth_rate = pg if pg and pg > 0 else (sg if sg and sg > 0 else None)
+    if pe is not None and pe > 0 and growth_rate and growth_rate > 0:
+        peg = round(pe / growth_rate, 2)
+        if peg <= 1.0:
+            score += 2
+            reasons.append(f"PEG {peg} ≤ 1 — growth at reasonable price ✓")
+        elif peg <= 2.0:
+            score += 1
+            reasons.append(f"PEG {peg}")
+        elif peg > 3.0:
+            flags.append(f"⚠ PEG {peg} — expensive vs growth")
+
+    # ── Bonus: Concall signals ───────────────────────────────────────────
+    if concall:
+        tone = concall.get('tone', '')
+        if tone in ('confident', 'optimistic', 'bullish'):
+            score += 1
+            reasons.append(f"Mgmt tone: {tone}")
+        # Guidance met = management credibility
+        if concall.get('prev_guidance_met'):
+            beats = sum(1 for g in concall['prev_guidance_met'] if g.get('verdict') == 'beat')
+            if beats > 0:
+                score += 1
+                reasons.append(f"Beat {beats} prior guidance")
+
+    # Checklist verdict
+    pct = score / max_score
+    if pct >= 0.6:
+        checklist = '✅ Deserves money'
+    elif pct >= 0.4:
+        checklist = '🟡 Watchlist'
+    else:
+        checklist = '❌ Pass'
 
     return {
         'symbol': fund['symbol'],
         'score': score,
+        'max_score': max_score,
         'reasons': reasons,
-        'sector': fund.get('sector'),
+        'flags': flags,
+        'sector': sector,
         'mcap': fund.get('market_cap'),
         'pe': pe,
+        'peg': peg,
         'sales_growth': sg,
         'profit_growth': pg,
         'roe': roe,
         'opm': opm,
+        'opm_expanding': fund.get('opm_expanding'),
         'tone': concall.get('tone') if concall else None,
+        'checklist': checklist,
     }
 
 
@@ -232,7 +279,7 @@ def screen_stocks(profile: Dict) -> List[Dict]:
             continue
         concall = all_concalls.get(sym)
         scored = score_stock(fund, profile, concall)
-        if scored['score'] >= 3:  # minimum threshold
+        if scored['score'] >= 3 or scored.get('checklist', '').startswith('✅'):
             results.append(scored)
 
     results.sort(key=lambda x: x['score'], reverse=True)
@@ -258,15 +305,20 @@ def main():
     logger.info("\nScreening all stocks...")
     candidates = screen_stocks(profile)
 
-    logger.info("\n🎯 TOP CANDIDATES (score ≥ 5):")
-    for i, c in enumerate(candidates[:20], 1):
-        tone_str = f" | tone={c['tone']}" if c['tone'] else ""
-        logger.info("  %2d. %-15s score=%d | %s | PE=%s SG=%s%% PG=%s%% ROE=%s%% OPM=%s%%%s",
-                     i, c['symbol'], c['score'], c['sector'] or '?',
-                     c['pe'] or '?', c['sales_growth'] or '?', c['profit_growth'] or '?',
-                     c['roe'] or '?', c['opm'] or '?', tone_str)
+    logger.info("\n🎯 TOP CANDIDATES:")
+    for i, c in enumerate(candidates[:25], 1):
+        peg_str = f" PEG={c['peg']}" if c.get('peg') else ""
+        tone_str = f" | {c['tone']}" if c['tone'] else ""
+        logger.info("  %2d. %-15s %s  %d/%d | %s | SG=%s%% PG=%s%% OPM=%s%% ROE=%s%% PE=%s%s%s",
+                     i, c['symbol'], c['checklist'], c['score'], c['max_score'],
+                     c['sector'] or '?',
+                     c['sales_growth'] or '?', c['profit_growth'] or '?',
+                     c['opm'] or '?', c['roe'] or '?', c['pe'] or '?',
+                     peg_str, tone_str)
         if c['reasons']:
-            logger.info("      → %s", ' · '.join(c['reasons'][:4]))
+            logger.info("      → %s", ' · '.join(c['reasons'][:5]))
+        if c.get('flags'):
+            logger.info("      ⚠ %s", ' · '.join(c['flags']))
 
     # Store results in market_cache for frontend display
     top_30 = candidates[:30]

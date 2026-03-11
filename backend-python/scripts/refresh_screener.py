@@ -198,11 +198,33 @@ def main():
     sb = get_supabase_client()
 
     symbols = get_relevant_symbols()
-    # Screener.in rate-limits heavily — only fetch watchlist stocks (not all signal stocks)
-    # NSE fundamentals script already covers basic PE/market cap for the rest
+    # Priority: portfolio + watchlist first, then all tracked stocks
+    priority = set()
+    
+    # Portfolio stocks
+    pf = sb.table('market_cache').select('data').eq('sector', '_portfolio').limit(1).execute()
+    if pf.data:
+        for cat in ('increase', 'new', 'hold', 'trim', 'eliminate'):
+            for s in pf.data[0]['data'].get(cat, []):
+                priority.add(s['symbol'])
+    
+    # Watchlist
     wl = sb.table('watchlist').select('symbol').execute()
-    symbols = sorted(set(r['symbol'] for r in (wl.data or [])))
-    logger.info("Fetching Screener data for %d watchlist symbols", len(symbols))
+    if wl.data:
+        priority.update(r['symbol'] for r in wl.data)
+
+    # All tracked stocks — skip those already having fresh growth data
+    existing = sb.table('fundamentals').select('symbol, updated_at').not_.is_('sales_growth_ttm', 'null').execute()
+    from datetime import datetime, timedelta
+    stale_cutoff = (datetime.utcnow() - timedelta(days=7)).isoformat()
+    fresh = set(r['symbol'] for r in (existing.data or []) if r.get('updated_at', '') > stale_cutoff)
+    
+    all_tracked = set(s['symbol'] for s in (sb.table('prices').select('symbol').execute().data or []))
+    remaining = all_tracked - priority - fresh
+    
+    symbols = sorted(priority) + sorted(remaining)
+    logger.info("Fetching Screener data: %d priority + %d remaining (%d fresh, skipped)", 
+                len(priority), len(remaining), len(fresh))
 
     all_rows = []
     with httpx.Client(headers=HEADERS, timeout=15) as client:
