@@ -13,7 +13,6 @@ import { supabase } from '../lib/supabase'
 import { fetchCDN } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
-import FadeIn from '../components/FadeIn'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: Record<string, number>; sector?: string; mcap?: number }
@@ -242,93 +241,78 @@ export default function Market() {
 
   // --- Market Regime ---
   const regimePanel = breadth && regime && (
-    <FadeIn>
-    <div className="space-y-4">
-      {/* Hero: Regime + Nifty */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-        <div className="flex items-center gap-3 mb-4">
-          {nifty && (
-            <div>
-              <span className="text-label uppercase text-[var(--text-muted)]">Nifty 50</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-title font-semibold">{nifty.close.toLocaleString('en-IN')}</span>
-                <span className={`font-mono text-body ${nifty.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>{nifty.daily_change >= 0 ? '+' : ''}{nifty.daily_change.toFixed(2)}%</span>
-              </div>
-            </div>
-          )}
-          <div className="flex-1" />
-          <div className="text-right">
-            <div className="text-label text-[var(--text-muted)]">Market Regime</div>
-            <div className={`text-title font-bold ${regime.color}`}>{regime.text}</div>
-          </div>
-        </div>
-        <div className="text-body text-[var(--text-muted)] mb-3">{regime.detail}</div>
-
-        {/* Highs vs Lows */}
-        <div className="flex items-center gap-3 mb-3">
-          <div className="flex-1">
-            <div className="flex justify-between text-label mb-1">
-              <button onClick={() => breadth.high_stocks?.length ? setStockPopup({ title: '52W Highs', stocks: breadth.high_stocks }) : null}
-                className={`text-bull ${breadth.high_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.new_52w_highs} highs</button>
-              <button onClick={() => breadth.low_stocks?.length ? setStockPopup({ title: '52W Lows', stocks: breadth.low_stocks }) : null}
-                className={`text-bear ${breadth.low_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.new_52w_lows} lows</button>
-            </div>
-            <div className="h-2 bg-bear/20 rounded-full overflow-hidden flex">
-              <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.new_52w_highs / Math.max(breadth.new_52w_highs + breadth.new_52w_lows, 1) * 100}%` }} />
-            </div>
-          </div>
-        </div>
-
-        {/* Advance / Decline */}
-        {breadth.advancing != null && (
-          <div className="flex items-center gap-3 mb-3">
-            <div className="flex-1">
-              <div className="flex justify-between text-label mb-1">
-                <button onClick={() => breadth.adv_stocks?.length ? setStockPopup({ title: 'Advancing', stocks: breadth.adv_stocks }) : null}
-                  className={`text-bull ${breadth.adv_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.advancing} advancing</button>
-                <button onClick={() => breadth.dec_stocks?.length ? setStockPopup({ title: 'Declining', stocks: breadth.dec_stocks }) : null}
-                  className={`text-bear ${breadth.dec_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.declining} declining</button>
-              </div>
-              <div className="h-2 bg-bear/20 rounded-full overflow-hidden flex">
-                <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.advancing / Math.max(breadth.advancing + (breadth.declining ?? 0), 1) * 100}%` }} />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Breadth — stocks above key SMAs (today) */}
-        <div className="space-y-1.5">
-          <div className="text-label text-[var(--text-muted)]">Stocks above SMA <span className="opacity-50">(today)</span></div>
-          {[
-            { label: '200d', pct: breadth.above_200_pct, count: breadth.above_200_sma },
-            { label: '50d', pct: breadth.above_50_pct, count: breadth.above_50_sma },
-            { label: '20d', pct: breadth.above_20_pct ?? 0, count: breadth.above_20_sma ?? 0 },
-          ].map(g => (
-            <div key={g.label} className="flex items-center gap-2">
-              <span className="text-label text-[var(--text-muted)] w-[28px]">{g.label}</span>
-              <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                <div className={`h-full rounded-full ${g.pct >= 55 ? 'bg-bull/70' : g.pct >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.pct}%` }} />
-              </div>
-              <span className="font-mono text-label w-[32px] text-right">{g.pct}%</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Breadth sparkline */}
-        {breadthHistory.length >= 5 && (
-          <div className="mt-3 pt-3 border-t border-[var(--border)]">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full">
+      <div className="flex items-center gap-3 mb-3">
+        {nifty && (
+          <div>
+            <span className="text-label uppercase text-[var(--text-muted)]">Nifty 50</span>
             <div className="flex items-center gap-2">
-              <span className="text-label text-[var(--text-muted)]">Breadth trend{breadthHistory.length > 0 ? ` · ${breadthHistory[0]?.date?.slice(5) || ''} to ${breadthHistory[breadthHistory.length-1]?.date?.slice(5) || ''}` : ''}</span>
-              <div className="flex-1" />
-              <Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} />
+              <span className="font-mono text-title font-semibold">{nifty.close.toLocaleString('en-IN')}</span>
+              <span className={`font-mono text-body ${nifty.daily_change >= 0 ? 'text-bull' : 'text-bear'}`}>{nifty.daily_change >= 0 ? '+' : ''}{nifty.daily_change.toFixed(2)}%</span>
             </div>
           </div>
         )}
+        <div className="flex-1" />
+        <div className="text-right">
+          <div className="text-label text-[var(--text-muted)]">Regime</div>
+          <div className={`text-title font-bold ${regime.color}`}>{regime.text}</div>
+        </div>
+      </div>
+      <div className="text-label text-[var(--text-muted)] mb-3">{regime.detail}</div>
+
+      {/* Highs vs Lows */}
+      <div className="mb-2">
+        <div className="flex justify-between text-label mb-1">
+          <button onClick={() => breadth.high_stocks?.length ? setStockPopup({ title: '52W Highs', stocks: breadth.high_stocks }) : null}
+            className={`text-bull ${breadth.high_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.new_52w_highs} highs</button>
+          <button onClick={() => breadth.low_stocks?.length ? setStockPopup({ title: '52W Lows', stocks: breadth.low_stocks }) : null}
+            className={`text-bear ${breadth.low_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.new_52w_lows} lows</button>
+        </div>
+        <div className="h-1.5 bg-bear/20 rounded-full overflow-hidden flex">
+          <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.new_52w_highs / Math.max(breadth.new_52w_highs + breadth.new_52w_lows, 1) * 100}%` }} />
+        </div>
       </div>
 
-      {lastUpdated && <div className="text-label text-[var(--text-muted)] opacity-40">Updated {lastUpdated}</div>}
+      {/* Advance / Decline */}
+      {breadth.advancing != null && (
+        <div className="mb-2">
+          <div className="flex justify-between text-label mb-1">
+            <button onClick={() => breadth.adv_stocks?.length ? setStockPopup({ title: 'Advancing', stocks: breadth.adv_stocks }) : null}
+              className={`text-bull ${breadth.adv_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.advancing} adv</button>
+            <button onClick={() => breadth.dec_stocks?.length ? setStockPopup({ title: 'Declining', stocks: breadth.dec_stocks }) : null}
+              className={`text-bear ${breadth.dec_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.declining} dec</button>
+          </div>
+          <div className="h-1.5 bg-bear/20 rounded-full overflow-hidden flex">
+            <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.advancing / Math.max(breadth.advancing + (breadth.declining ?? 0), 1) * 100}%` }} />
+          </div>
+        </div>
+      )}
+
+      {/* SMA breadth bars */}
+      <div className="space-y-1">
+        {[
+          { label: '200d', pct: breadth.above_200_pct },
+          { label: '50d', pct: breadth.above_50_pct },
+          { label: '20d', pct: breadth.above_20_pct ?? 0 },
+        ].map(g => (
+          <div key={g.label} className="flex items-center gap-2">
+            <span className="text-label text-[var(--text-muted)] w-[28px]">{g.label}</span>
+            <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
+              <div className={`h-full rounded-full ${g.pct >= 55 ? 'bg-bull/70' : g.pct >= 40 ? 'bg-yellow-400/70' : 'bg-bear/70'}`} style={{ width: `${g.pct}%` }} />
+            </div>
+            <span className="font-mono text-label w-[28px] text-right">{g.pct}%</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Breadth sparkline */}
+      {breadthHistory.length >= 5 && (
+        <div className="mt-2 pt-2 border-t border-[var(--border)]/50 flex items-center gap-2">
+          <span className="text-label text-[var(--text-muted)]">Trend</span>
+          <Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} />
+        </div>
+      )}
     </div>
-    </FadeIn>
   )
 
   // --- Sector Rotation (RRG-inspired) ---
@@ -354,16 +338,16 @@ export default function Market() {
   }
 
   const rotationPanel = rotationData.length > 0 && (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full flex flex-col">
       <div className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-3">Sector Rotation</div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 flex-1">
         {(['leading', 'weakening', 'improving', 'lagging'] as const).map(q => {
           const meta = QUAD_META[q]
           const items = rotationData.filter(s => s.quadrant === q)
           return (
-            <div key={q} className={`rounded-lg border ${meta.color} bg-[var(--surface-light)]/30 p-2.5 min-h-[60px]`}>
-              <div className="flex items-center gap-1 mb-1.5">
-                <span className="text-xs">{meta.icon}</span>
+            <div key={q} className={`rounded-lg border ${meta.color} bg-[var(--surface-light)]/30 p-2 min-h-[50px]`}>
+              <div className="flex items-center gap-1 mb-1">
+                <span className="text-[10px]">{meta.icon}</span>
                 <span className="text-label font-semibold">{meta.label}</span>
               </div>
               {items.length > 0 ? (
@@ -428,18 +412,16 @@ export default function Market() {
           {rsFilter === 'all' ? 'Data populates after next daily scan' : 'No data for this filter'}
         </div>
       ) : (
-        <div className="space-y-1">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]/30">
           {displayRS.map((s, i) => {
             const hasRS = s.rs !== 0 || (s.rs_periods && Object.values(s.rs_periods).some(v => v !== 0))
             const chg1d = s.changes['1d'] ?? (s.price && s.stock_change ? s.stock_change : null)
             return (
-            <FadeIn key={i} delay={Math.min(i * 30, 300)}>
-            <Link href={`/scan?symbol=${s.symbol}`}
-              className="block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 hover:border-accent/20 transition card-glow">
-              <div className="flex items-center gap-3">
-                <div className="min-w-[70px]">
+            <Link key={i} href={`/scan?symbol=${s.symbol}`}
+              className="flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--surface-light)]/50 transition">
+                <div className="min-w-[80px]">
                   <div className="text-body font-medium">{s.symbol}</div>
-                  {s.sector && <div className="text-label text-[var(--text-muted)] truncate max-w-[80px] opacity-50">{s.sector}</div>}
+                  {s.sector && <div className="text-label text-[var(--text-muted)] truncate max-w-[90px] opacity-50">{s.sector}</div>}
                 </div>
                 <div className="flex-1" />
                 <div className="flex items-center gap-3 flex-shrink-0">
@@ -462,7 +444,6 @@ export default function Market() {
                 </div>
               </div>
             </Link>
-            </FadeIn>
           )})}
         </div>
       )}
