@@ -100,7 +100,9 @@ function analyzeChanges(quarters: CQ[]): { summary: string; sentiment: 'positive
 }
 
 function ToneBadge({ tone }: { tone: string }) {
-  const cls = tone === 'confident' ? 'bg-bull/15 text-bull' : tone === 'cautious' ? 'bg-yellow-500/15 text-yellow-400' : tone === 'defensive' ? 'bg-bear/15 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
+  // Only show non-confident tones — confident is the default/expected state
+  if (tone === 'confident') return null
+  const cls = tone === 'cautious' ? 'bg-yellow-500/15 text-yellow-400' : tone === 'defensive' ? 'bg-bear/15 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'
   return <span className={`px-1.5 py-0.5 rounded text-label font-bold ${cls}`}>{tone}</span>
 }
 
@@ -136,10 +138,12 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
   const { summary, sentiment, action } = analyzeChanges(quarters)
   const borderColor = sentiment === 'positive' ? 'border-bull/30' : sentiment === 'negative' ? 'border-bear/30' : 'border-[var(--border)]'
 
-  // Revenue growth for collapsed view
-  const revActual = latest.actuals.find(a => /(revenue|total income|net sales)/i.test(normalizeMetric(a.metric)))
-  const revYoyMatch = revActual?.yoy_change?.match(/[+-]?\d+/)
-  const revGrowth = revYoyMatch ? parseInt(revYoyMatch[0]) : null
+  // Revenue growth — prefer fundamentals (always available), fallback to concall actuals
+  const revGrowth = fund?.sales_growth_ttm ?? (() => {
+    const revActual = latest.actuals.find(a => /(revenue|total income|net sales)/i.test(normalizeMetric(a.metric)))
+    const m = revActual?.yoy_change?.match(/[+-]?\d+/)
+    return m ? parseInt(m[0]) : null
+  })()
 
   const trendQs = quarters.slice(0, 4).reverse()
 
@@ -169,13 +173,13 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
       {/* Collapsed: fixed columns */}
       <div onClick={() => setOpen(!open)} className="flex items-center px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
         <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
-          className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0">{symbol}</Link>
-        <span className="w-[72px] flex-shrink-0"><ToneBadge tone={latest.tone} /></span>
+          className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{symbol}</Link>
+        <ToneBadge tone={latest.tone} />
         <span className="font-mono text-label text-[var(--text-muted)] w-[80px] flex-shrink-0 text-right">{(() => {
           const g = latest.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
           return g && /%|percent|double.digit|single.digit/i.test(g.target) ? g.target : '—'
         })()}</span>
-        <span className={`font-mono text-label w-[55px] flex-shrink-0 text-right ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
+        <span className={`font-mono text-label w-[55px] flex-shrink-0 text-right ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth != null ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
         <span className="flex-1" />
         {action && <span className={`text-label font-medium flex-shrink-0 ${action === 'Increase' ? 'text-bull' : 'text-bear'}`}>{action}</span>}
         <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ml-2 ${open ? 'rotate-180' : ''}`}>▾</span>
@@ -416,8 +420,7 @@ export default function InvestingPage() {
                 {/* Column header — only for groups with concall data */}
                 {g.key !== 'nodata' && (
                   <div className="flex items-center px-3 py-1 text-[10px] text-[var(--text-muted)] uppercase tracking-wider">
-                    <span className="w-[90px] flex-shrink-0">Symbol</span>
-                    <span className="w-[72px] flex-shrink-0">Tone</span>
+                    <span className="w-[100px] flex-shrink-0">Symbol</span>
                     <span className="w-[80px] flex-shrink-0 text-right">Guidance</span>
                     <span className="w-[55px] flex-shrink-0 text-right">Rev</span>
                     <span className="flex-1" />
@@ -428,9 +431,10 @@ export default function InvestingPage() {
                     return <ConcallCard key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} />
                   }
                   return (
-                    <div key={s.symbol} className="flex items-center gap-2 px-3 py-2">
-                      <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline min-w-[80px]">{s.symbol}</Link>
+                    <div key={s.symbol} className="flex items-center px-3 py-2">
+                      <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{s.symbol}</Link>
                       <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.name}</span>
+                      {s.fund?.sales_growth_ttm != null && <span className={`font-mono text-label ${s.fund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{s.fund.sales_growth_ttm > 0 ? '+' : ''}{s.fund.sales_growth_ttm}%</span>}
                     </div>
                   )
                 })}
