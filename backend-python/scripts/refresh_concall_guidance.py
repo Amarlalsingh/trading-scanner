@@ -289,10 +289,14 @@ def main():
                 existing_urls.add(link['url'])
                 logger.info("  %s %s: %s", symbol, quarter, guidance['tone'])
                 processed += 1
-                time.sleep(5)  # 5s between Gemini calls
+                time.sleep(15)  # 15s between Gemini calls to avoid rate limits
 
             if rate_limited:
                 logger.info("Stopping — Gemini quota likely exhausted. %d concalls processed this run.", processed)
+                break
+
+            if processed >= 5:
+                logger.info("Reached max 5 concalls per run — will continue next run.")
                 break
 
             processed += 1

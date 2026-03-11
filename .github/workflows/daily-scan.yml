@@ -46,7 +46,6 @@ jobs:
         run: |
           python scripts/refresh_results.py
           python scripts/refresh_result_history.py
-          python scripts/refresh_concall_guidance.py
 
   weekly-fundamentals:
     if: >
