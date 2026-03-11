@@ -212,14 +212,30 @@ def main():
 
     sb = get_supabase_client()
 
-    # Get symbols: watchlist + upcoming results
+    # Get symbols: portfolio (priority) + watchlist + upcoming results + all tracked stocks
     symbols = set()
+    priority_symbols = set()
+
+    # Portfolio stocks first (highest priority)
+    pf = sb.table('market_cache').select('data').eq('sector', '_portfolio').limit(1).execute()
+    if pf.data:
+        for cat in ('increase', 'new', 'hold', 'trim', 'eliminate'):
+            for s in pf.data[0]['data'].get(cat, []):
+                priority_symbols.add(s['symbol'])
+
     wl = sb.table('watchlist').select('symbol').execute()
     if wl.data:
-        symbols.update(r['symbol'] for r in wl.data)
+        priority_symbols.update(r['symbol'] for r in wl.data)
     cal = sb.table('result_calendar').select('symbol').execute()
     if cal.data:
-        symbols.update(r['symbol'] for r in cal.data)
+        priority_symbols.update(r['symbol'] for r in cal.data)
+
+    # All tracked stocks (broader coverage for investor screening)
+    prices = sb.table('prices').select('symbol').execute()
+    if prices.data:
+        symbols.update(r['symbol'] for r in prices.data)
+
+    symbols.update(priority_symbols)
 
     # Check what's already processed — skip specific transcript URLs
     existing_urls: set[str] = set()
@@ -233,9 +249,10 @@ def main():
     except Exception:
         pass
 
-    to_process = sorted(symbols)
-    logger.info("Processing concalls: %d symbols, %d already done",
-                len(to_process), len(existing_quarters))
+    # Priority stocks first, then rest alphabetically
+    to_process = sorted(priority_symbols) + sorted(symbols - priority_symbols)
+    logger.info("Processing concalls: %d priority + %d others, %d already done",
+                len(priority_symbols), len(symbols - priority_symbols), len(existing_quarters))
 
     client = httpx.Client(headers={'User-Agent': 'Mozilla/5.0'}, timeout=30)
     processed = 0
