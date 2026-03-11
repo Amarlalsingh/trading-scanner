@@ -218,7 +218,7 @@ export default function Market() {
         }
         // Fall back to filtering allStocks by sector name
         const matcher = (s: StockRS) => mapped ? mapped.some(m => s.sector === m) : s.sector?.toLowerCase().includes(key.toLowerCase())
-        return allStocks.filter(matcher).sort((a, b) => Math.abs(b.stock_change) - Math.abs(a.stock_change))
+        return allStocks.filter(matcher).sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
       })()
   ).filter(mcapFilter).slice(0, rsFilter === 'watchlist' ? 999 : 50)
   filteredRS.sort((a, b) => (b.rs_periods?.[rsPeriod] ?? b.rs) - (a.rs_periods?.[rsPeriod] ?? a.rs))
@@ -496,7 +496,7 @@ export default function Market() {
                       })()}
                     </div>
                     {/* RS score */}
-                    <div className="w-10 text-right">
+                    <div className="w-12 text-right">
                       <div className="text-label text-[var(--text-muted)]">RS</div>
                       <div className={`text-body font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
                     </div>
