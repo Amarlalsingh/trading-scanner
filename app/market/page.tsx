@@ -278,9 +278,9 @@ export default function Market() {
         <div className="mb-2">
           <div className="flex justify-between text-label mb-1">
             <button onClick={() => breadth.adv_stocks?.length ? setStockPopup({ title: 'Advancing', stocks: breadth.adv_stocks }) : null}
-              className={`text-bull ${breadth.adv_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.advancing} adv</button>
+              className={`text-bull ${breadth.adv_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.advancing} advancing</button>
             <button onClick={() => breadth.dec_stocks?.length ? setStockPopup({ title: 'Declining', stocks: breadth.dec_stocks }) : null}
-              className={`text-bear ${breadth.dec_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.declining} dec</button>
+              className={`text-bear ${breadth.dec_stocks?.length ? 'hover:underline cursor-pointer' : ''}`}>{breadth.declining} declining</button>
           </div>
           <div className="h-1.5 bg-bear/20 rounded-full overflow-hidden flex">
             <div className="h-full bg-bull/70 rounded-full" style={{ width: `${breadth.advancing / Math.max(breadth.advancing + (breadth.declining ?? 0), 1) * 100}%` }} />
@@ -309,7 +309,7 @@ export default function Market() {
       {breadthHistory.length >= 5 && (
         <div className="mt-2 pt-2 border-t border-[var(--border)]/50 flex items-center gap-2">
           <span className="text-label text-[var(--text-muted)]">Trend</span>
-          <Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} />
+          <div className="flex-1"><Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} width={200} /></div>
         </div>
       )}
     </div>
@@ -430,8 +430,9 @@ export default function Market() {
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]/30">
             {displayRS.map((s, i) => {
               const hasRS = s.rs !== 0 || (s.rs_periods && Object.values(s.rs_periods).some(v => v !== 0))
-              const chg1d = s.changes['1d'] ?? (s.price && s.stock_change ? s.stock_change : null)
+              const chg1d = s.changes?.['1d'] ?? (s.price && s.stock_change ? s.stock_change : null)
               const pct = s.changes?.[rsPeriod] ?? chg1d
+              const rsVal = getRS(s)
               return (
                 <Link key={i} href={`/scan?symbol=${s.symbol}`}
                   className="flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--surface-light)]/50 transition">
@@ -441,16 +442,19 @@ export default function Market() {
                   </div>
                   <div className="flex-1" />
                   <div className="w-16 text-right">
-                    <div className="text-body font-mono tabular-nums">₹{s.price?.toLocaleString('en-IN') || '—'}</div>
-                  </div>
-                  <div className="w-14 text-right">
                     {pct != null ? (
-                      <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
+                      <div>
+                        <div className="text-[9px] text-[var(--text-muted)] uppercase">{rsPeriod}</div>
+                        <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
+                      </div>
                     ) : <div className="text-[var(--text-muted)]">—</div>}
                   </div>
                   <div className="w-12 text-right">
-                    {hasRS ? (
-                      <div className={`text-body font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
+                    {rsVal !== 0 || hasRS ? (
+                      <div>
+                        <div className="text-[9px] text-[var(--text-muted)]">RS</div>
+                        <div className={`text-body font-mono font-bold tabular-nums ${rsVal >= 0 ? 'text-bull' : 'text-bear'}`}>{rsVal}</div>
+                      </div>
                     ) : <div className="text-[var(--text-muted)]">—</div>}
                   </div>
                 </Link>
