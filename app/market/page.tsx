@@ -260,14 +260,36 @@ export default function Market() {
   const nifty = sectors.find(s => s.sector === 'Nifty 50')
   const maxSectorChange = Math.max(...sectors.map(s => Math.abs(s.weekly_changes?.[0] ?? 0)), 0.1)
 
-  if (loading) return <div className="flex items-center justify-center h-[80vh]">
-    <div className="w-full max-w-xs px-8 space-y-4">
-      <div className="animate-pulse space-y-2">
-        <div className="h-4 w-24 bg-[var(--surface-light)] rounded" />
-        <div className="h-2 w-full bg-[var(--surface-light)] rounded" />
-        <div className="h-2 w-full bg-[var(--surface-light)] rounded" />
-        <div className="h-2 w-3/4 bg-[var(--surface-light)] rounded" />
+  if (loading) return <div className="h-[80vh] max-w-5xl mx-auto p-4 space-y-4">
+    {/* Skeleton: regime + rotation */}
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {[0, 1].map(i => (
+        <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
+          <div className="h-5 w-32 bg-[var(--surface-light)] rounded mb-3" />
+          <div className="space-y-2">
+            <div className="h-3 w-full bg-[var(--surface-light)] rounded" />
+            <div className="h-3 w-3/4 bg-[var(--surface-light)] rounded" />
+            <div className="h-3 w-5/6 bg-[var(--surface-light)] rounded" />
+          </div>
+          <div className="h-24 w-full bg-[var(--surface-light)] rounded mt-3" />
+        </div>
+      ))}
+    </div>
+    {/* Skeleton: FII/DII + heatmap */}
+    <div className="grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-4">
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
+        <div className="h-4 w-24 bg-[var(--surface-light)] rounded mb-3" />
+        <div className="grid grid-cols-3 gap-3">{[0,1,2].map(i => <div key={i} className="h-12 bg-[var(--surface-light)] rounded" />)}</div>
       </div>
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
+        <div className="h-4 w-28 bg-[var(--surface-light)] rounded mb-3" />
+        <div className="grid grid-cols-4 gap-1">{Array.from({length: 12}).map((_, i) => <div key={i} className="aspect-[4/3] bg-[var(--surface-light)] rounded" />)}</div>
+      </div>
+    </div>
+    {/* Skeleton: stock list */}
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse space-y-2">
+      <div className="h-4 w-20 bg-[var(--surface-light)] rounded" />
+      {[0,1,2,3,4].map(i => <div key={i} className="h-8 w-full bg-[var(--surface-light)] rounded" />)}
     </div>
   </div>
 
@@ -683,8 +705,11 @@ export default function Market() {
             {rotationPanel}
           </div>
 
+          {/* FII/DII + Heatmap side by side */}
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-4">
+
           {/* FII/DII Flows */}
-          {fiiDii.length > 0 && (() => {
+          {fiiDii.length > 0 ? (() => {
             const today = fiiDii[0] || {}
             const week = fiiDii.slice(0, 5)
             const month = fiiDii.slice(0, 22)
@@ -703,40 +728,41 @@ export default function Market() {
               : today.fii_net > 0 && today.dii_net < 0 ? 'FII buying, DII booking profits'
               : 'Both FII & DII selling — risk-off'
 
-            const cols = [
+            const rows = [
               { label: 'Today', fii: today.fii_net || 0, dii: today.dii_net || 0 },
               { label: 'Week', fii: fiiWeek, dii: diiWeek },
               { label: 'Month', fii: fiiMonth, dii: diiMonth },
             ]
+            const maxBar = Math.max(...rows.flatMap(r => [Math.abs(r.fii), Math.abs(r.dii)]), 1)
 
             return (
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
                 <div className="flex items-center mb-3">
                   <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">FII / DII Flows</span>
-                  {fiiStreak > 1 && <span className="ml-2 text-[9px] text-bear opacity-60">FII {fiiStreak}-day sell streak</span>}
-                  {diiStreak > 1 && <span className="ml-2 text-[9px] text-bull opacity-60">DII {diiStreak}-day buy streak</span>}
+                  {fiiStreak > 1 && <span className="ml-2 text-[9px] text-bear opacity-60">FII {fiiStreak}d sell</span>}
+                  {diiStreak > 1 && <span className="ml-2 text-[9px] text-bull opacity-60">DII {diiStreak}d buy</span>}
                 </div>
-                <div className="grid grid-cols-3 gap-3">
-                  {cols.map(c => (
-                    <div key={c.label} className="text-center">
-                      <div className="text-[9px] text-[var(--text-muted)] uppercase mb-1">{c.label}</div>
-                      <div className="space-y-0.5">
-                        <div className="flex items-center justify-between px-1">
-                          <span className="text-[9px] text-[var(--text-muted)]">FII</span>
-                          <span className={`text-label font-mono font-semibold ${c.fii >= 0 ? 'text-bull' : 'text-bear'}`}>{fmt(c.fii)}</span>
+                <div className="space-y-3">
+                  {rows.map(r => (
+                    <div key={r.label}>
+                      <div className="text-[9px] text-[var(--text-muted)] uppercase mb-1">{r.label}</div>
+                      {[{ label: 'FII', val: r.fii }, { label: 'DII', val: r.dii }].map(f => (
+                        <div key={f.label} className="flex items-center gap-2 h-5">
+                          <span className="text-[9px] text-[var(--text-muted)] w-6">{f.label}</span>
+                          <div className="flex-1 h-2 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${f.val >= 0 ? 'bg-bull/60' : 'bg-bear/60'}`}
+                              style={{ width: `${Math.min(Math.abs(f.val) / maxBar * 100, 100)}%` }} />
+                          </div>
+                          <span className={`text-[10px] font-mono font-semibold w-[72px] text-right ${f.val >= 0 ? 'text-bull' : 'text-bear'}`}>{fmt(f.val)}</span>
                         </div>
-                        <div className="flex items-center justify-between px-1">
-                          <span className="text-[9px] text-[var(--text-muted)]">DII</span>
-                          <span className={`text-label font-mono font-semibold ${c.dii >= 0 ? 'text-bull' : 'text-bear'}`}>{fmt(c.dii)}</span>
-                        </div>
-                      </div>
+                      ))}
                     </div>
                   ))}
                 </div>
-                <div className="text-label text-[var(--text-muted)] mt-2 opacity-60">{summary}</div>
+                <div className="text-[10px] text-[var(--text-muted)] mt-2 opacity-60">{summary}</div>
               </div>
             )
-          })()}
+          })() : <div />}
 
           {/* Sector Heatmap */}
           {sectors.filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap')).length > 0 && (() => {
@@ -752,8 +778,8 @@ export default function Market() {
 
             const heatColor = (v: number) => {
               const intensity = Math.min(Math.abs(v) / maxChg, 1)
-              if (v >= 0) return `rgba(34,197,94,${0.1 + intensity * 0.5})`
-              return `rgba(239,68,68,${0.1 + intensity * 0.5})`
+              if (v >= 0) return `rgba(34,197,94,${0.15 + intensity * 0.55})`
+              return `rgba(239,68,68,${0.15 + intensity * 0.55})`
             }
 
             return (
@@ -762,21 +788,52 @@ export default function Market() {
                   <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Sector Heatmap</span>
                   <span className="text-[9px] text-[var(--text-muted)] opacity-40 ml-2">{rsPeriod.toUpperCase()} change</span>
                 </div>
-              <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-1">
-                  {heatSectors.map(s => (
-                    <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'all' : s.name)}
-                      className={`rounded-md p-2 transition border aspect-[4/3] flex flex-col items-center justify-center ${rsFilter === s.name ? 'border-accent/50 ring-1 ring-accent/30' : 'border-transparent'}`}
-                      style={{ backgroundColor: heatColor(s.change) }}>
-                      <div className="text-[9px] font-medium text-[var(--text)] truncate w-full text-center leading-tight">{s.name}</div>
-                      <div className={`text-[13px] font-mono font-bold ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>
-                        {s.change >= 0 ? '+' : ''}{s.change.toFixed(1)}%
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                {/* Weighted treemap: top movers get more space */}
+                {(() => {
+                  const totalWeight = heatSectors.reduce((a, s) => a + Math.abs(s.change) + 0.5, 0)
+                  // Split into rows of ~3-4 items, weighted by change magnitude
+                  const rows: typeof heatSectors[] = []
+                  let row: typeof heatSectors = [], rowWeight = 0
+                  const targetRowWeight = totalWeight / Math.ceil(heatSectors.length / 4)
+                  for (const s of heatSectors) {
+                    const w = Math.abs(s.change) + 0.5
+                    row.push(s)
+                    rowWeight += w
+                    if (rowWeight >= targetRowWeight && row.length >= 2) {
+                      rows.push(row); row = []; rowWeight = 0
+                    }
+                  }
+                  if (row.length) rows.push(row)
+                  return (
+                    <div className="space-y-1">
+                      {rows.map((r, ri) => {
+                        const rTotal = r.reduce((a, s) => a + Math.abs(s.change) + 0.5, 0)
+                        return (
+                          <div key={ri} className="flex gap-1" style={{ height: 56 }}>
+                            {r.map(s => {
+                              const flex = (Math.abs(s.change) + 0.5) / rTotal
+                              return (
+                                <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'all' : s.name)}
+                                  className={`rounded-md transition border flex flex-col items-center justify-center overflow-hidden ${rsFilter === s.name ? 'border-accent/50 ring-1 ring-accent/30' : 'border-transparent'}`}
+                                  style={{ backgroundColor: heatColor(s.change), flex }}>
+                                  <div className="text-[9px] font-medium text-[var(--text)] truncate px-1 leading-tight">{s.name}</div>
+                                  <div className={`text-[13px] font-mono font-bold ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>
+                                    {s.change >= 0 ? '+' : ''}{s.change.toFixed(1)}%
+                                  </div>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
               </div>
             )
-          })()}
+          })() || <div />}
+
+          </div>{/* end FII/DII + Heatmap grid */}
 
           {/* Market Cap Breadth */}
           {breadth?.mcap_breadth && Object.keys(breadth.mcap_breadth).length > 0 && (
