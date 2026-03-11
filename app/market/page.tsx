@@ -490,35 +490,24 @@ export default function Market() {
                   {s.sector && <div className="text-label text-[var(--text-muted)] truncate max-w-[80px] opacity-50">{s.sector}</div>}
                 </div>
                 <div className="flex-1" />
-                {hasRS ? (
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    {/* Price */}
-                    <div className="w-16 text-right">
-                      <div className="text-label text-[var(--text-muted)]">Price</div>
-                      <div className="text-body font-mono tabular-nums">₹{s.price.toLocaleString('en-IN')}</div>
-                    </div>
-                    {/* Period change */}
-                    <div className="w-14 text-right">
-                      {(() => {
-                        const pct = s.changes[rsPeriod as '1w'|'1m'|'3m'|'6m'|'1y'] ?? null
-                        return pct != null ? <>
-                          <div className="text-label text-accent uppercase">{rsPeriod}</div>
-                          <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
-                        </> : <div className="text-label text-[var(--text-muted)]">—</div>
-                      })()}
-                    </div>
-                    {/* RS score */}
-                    <div className="w-12 text-right">
-                      <div className="text-label text-[var(--text-muted)]">RS</div>
-                      <div className={`text-body font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
-                    </div>
+                <div className="flex items-center gap-3 flex-shrink-0">
+                  <div className="w-16 text-right">
+                    <div className="text-body font-mono tabular-nums">₹{s.price?.toLocaleString('en-IN') || '—'}</div>
                   </div>
-                ) : (
-                  <>
-                    {s.price > 0 && <span className="font-mono text-body">₹{s.price.toLocaleString('en-IN')}</span>}
-                    {chg1d != null && <span className={`font-mono text-body ${chg1d >= 0 ? 'text-bull' : 'text-bear'}`}>{chg1d >= 0 ? '+' : ''}{chg1d}%</span>}
-                  </>
-                )}
+                  <div className="w-14 text-right">
+                    {(() => {
+                      const pct = s.changes?.[rsPeriod as '1w'|'1m'|'3m'|'6m'|'1y'] ?? chg1d
+                      return pct != null ? (
+                        <div className={`text-body font-mono tabular-nums ${pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct >= 0 ? '+' : ''}{pct}%</div>
+                      ) : <div className="text-[var(--text-muted)]">—</div>
+                    })()}
+                  </div>
+                  <div className="w-12 text-right">
+                    {hasRS ? (
+                      <div className={`text-body font-mono font-bold tabular-nums ${getRS(s) >= 0 ? 'text-bull' : 'text-bear'}`}>{getRS(s)}</div>
+                    ) : <div className="text-[var(--text-muted)]">—</div>}
+                  </div>
+                </div>
               </div>
             </Link>
             </FadeIn>
