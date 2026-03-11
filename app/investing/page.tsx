@@ -38,7 +38,6 @@ function analyzeChanges(quarters: CQ[]): { summary: string; sentiment: 'positive
   if (!quarters.length) return { summary: '', sentiment: 'neutral' }
   const latest = quarters[0]
   let positives = 0, negatives = 0
-  const parts: string[] = []
 
   const getGrowthNum = (q: CQ) => {
     const g = q.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
@@ -60,58 +59,42 @@ function analyzeChanges(quarters: CQ[]): { summary: string; sentiment: 'positive
     const prev = quarters[1]
     const prevG = getGrowthNum(prev)
 
-    // Guidance trajectory
     if (latestG && prevG) {
       const delta = latestG.val - prevG.val
-      if (delta > 3) { parts.push(`📈 Guidance raised to ${latestG.text}`); positives += 2 }
-      else if (delta < -3) { parts.push(`📉 Guidance cut to ${latestG.text} (was ${prevG.text})`); negatives += 2 }
-      else parts.push(`Guidance steady ${latestG.text}`)
+      if (delta > 3) positives += 2
+      else if (delta < -3) negatives += 2
     } else if (prevG && !latestG) {
-      parts.push(`⚠️ Guidance withdrawn (was ${prevG.text})`); negatives += 2
+      negatives += 2
     } else if (latestG && !prevG) {
-      // Compare guidance vs actual — if guiding lower than current growth, it's a slowdown signal
-      if (revGrowth && latestG.val < revGrowth * 0.8) {
-        parts.push(`⚠️ Guides ${latestG.text} but growing ${revGrowth}% — slowdown ahead?`); negatives++
-      } else {
-        parts.push(`Guides ${latestG.text} for ${latestG.tf || 'next year'}`); positives++
-      }
+      if (revGrowth && latestG.val < revGrowth * 0.8) negatives++
+      else positives++
     }
 
-    // Tone shift
     const toneRank: Record<string, number> = { confident: 3, neutral: 2, cautious: 1, defensive: 0 }
     const tDelta = (toneRank[latest.tone] ?? 2) - (toneRank[prev.tone] ?? 2)
-    if (tDelta > 0) { parts.push(`Tone: ${prev.tone} → ${latest.tone}`); positives++ }
-    if (tDelta < -1) { parts.push(`Tone: ${prev.tone} → ${latest.tone}`); negatives++ }
-  } else {
-    // Single quarter
-    if (latestG) {
-      if (revGrowth && latestG.val < revGrowth * 0.8) {
-        parts.push(`⚠️ Guides ${latestG.text} but growing ${revGrowth}%`); negatives++
-      } else {
-        parts.push(`Guides ${latestG.text}`)
-      }
-    }
+    if (tDelta > 0) positives++
+    if (tDelta < -1) negatives++
   }
 
-  // Revenue growth as one compact number
-  if (revGrowth) {
-    if (revGrowth >= 20) { parts.push(`Revenue ${revGrowth > 0 ? '+' : ''}${revGrowth}%`); positives++ }
-    else if (revGrowth < 0) { parts.push(`Revenue ${revGrowth}%`); negatives++ }
-  }
+  if (revGrowth && revGrowth >= 20) positives++
+  else if (revGrowth && revGrowth < 0) negatives++
 
-  // Guidance track record
   if (latest.prev_guidance_met?.length) {
     const beats = latest.prev_guidance_met.filter(g => g.verdict === 'beat').length
     const misses = latest.prev_guidance_met.filter(g => g.verdict === 'missed').length
-    if (beats > misses) { parts.push(`Beat ${beats} targets`); positives++ }
-    if (misses > beats) { parts.push(`Missed ${misses} targets`); negatives++ }
+    if (beats > misses) positives++
+    if (misses > beats) negatives++
   }
+
+  // Build a consistent one-line summary: guidance + revenue (if available)
+  const parts: string[] = []
+  if (latestG) parts.push(`Guides ${latestG.text}`)
+  if (revGrowth) parts.push(`Rev ${revGrowth > 0 ? '+' : ''}${revGrowth}%`)
 
   const sentiment = positives > negatives ? 'positive' : negatives > positives ? 'negative' : 'neutral'
   let action: string | undefined
-  if (sentiment === 'positive' && positives >= 2) action = '🟢 Increase'
-  else if (sentiment === 'negative' && negatives >= 2) action = '🔴 Trim'
-  else if (sentiment === 'negative') action = '🟡 Watch'
+  if (sentiment === 'positive' && positives >= 2) action = 'Increase'
+  else if (sentiment === 'negative' && negatives >= 2) action = 'Trim'
 
   return { summary: parts.join(' · '), sentiment, action }
 }
@@ -178,18 +161,15 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
 
   return (
     <div className={`rounded-xl border ${borderColor} bg-[var(--surface)] overflow-hidden`}>
-      {/* Collapsed: compact summary */}
-      <div onClick={() => setOpen(!open)} className="px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
-        <div className="flex items-center gap-2">
-          <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
-            className="font-semibold text-body text-accent hover:underline">{symbol}</Link>
-          <ToneBadge tone={latest.tone} />
-          <div className="flex-1 min-w-0">
-            <span className="text-label text-[var(--text-muted)] truncate block">{summary}</span>
-          </div>
-          {action && <span className="text-label font-medium flex-shrink-0">{action}</span>}
-          <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ${open ? 'rotate-180' : ''}`}>▾</span>
-        </div>
+      {/* Collapsed: consistent format */}
+      <div onClick={() => setOpen(!open)} className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
+        <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
+          className="font-semibold text-body text-accent hover:underline min-w-[80px]">{symbol}</Link>
+        <ToneBadge tone={latest.tone} />
+        {summary && <span className="text-label text-[var(--text-muted)] truncate flex-1 min-w-0">{summary}</span>}
+        {!summary && <span className="flex-1" />}
+        {action && <span className={`text-label font-medium flex-shrink-0 ${action === 'Increase' ? 'text-bull' : 'text-bear'}`}>{action}</span>}
+        <span className={`text-[var(--text-muted)] text-body transition flex-shrink-0 ${open ? 'rotate-180' : ''}`}>▾</span>
       </div>
 
       {/* Expanded: full story */}
