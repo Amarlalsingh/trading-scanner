@@ -13,6 +13,9 @@ import { supabase } from '../lib/supabase'
 import { fetchCDN } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
+import FiiDiiPanel from './components/FiiDiiPanel'
+import SectorHeatmap from './components/SectorHeatmap'
+import RRGScatter from './components/RRGScatter'
 
 interface Sector { sector: string; close: number; daily_change: number; pe: number | null; weekly_changes: number[]; avg_weekly: number; momentum?: number }
 interface StockRS { symbol: string; price: number; rs: number; rs_periods?: Record<string, number>; stock_change: number; nifty_change: number; changes: Record<string, number>; sector?: string; mcap?: number }
@@ -126,7 +129,6 @@ export default function Market() {
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set())
   const [stockPopup, setStockPopup] = useState<StockListPopup>(null)
   const [rotationView, setRotationView] = useState<'grid' | 'chart'>('grid')
-  const [rrgHover, setRrgHover] = useState<string | null>(null)
   const { prefs } = usePrefs()
 
   useEffect(() => {
@@ -488,95 +490,7 @@ export default function Market() {
       ) : (
         /* ── RRG Scatter Plot ── */
         (() => {
-          const W = 320, H = 260, PAD = 36, PADT = 12
-          const plotW = W - PAD * 2, plotH = H - PAD - PADT
-          const maxAbs = Math.max(...rotationData.map(d => Math.max(Math.abs(d.rs), Math.abs(d.mom))), 1)
-          const range = Math.ceil(maxAbs) + 1
-          const scaleX = (v: number) => PAD + (v + range) / (range * 2) * plotW
-          const scaleY = (v: number) => PADT + (range - v) / (range * 2) * plotH
-          const cx = scaleX(0), cy = scaleY(0)
-
-          const quadColors = [
-            { x: PAD, y: PADT, w: cx - PAD, h: cy - PADT, fill: 'rgba(59,130,246,0.06)' },
-            { x: cx, y: PADT, w: PAD + plotW - cx, h: cy - PADT, fill: 'rgba(34,197,94,0.06)' },
-            { x: PAD, y: cy, w: cx - PAD, h: PADT + plotH - cy, fill: 'rgba(239,68,68,0.06)' },
-            { x: cx, y: cy, w: PAD + plotW - cx, h: PADT + plotH - cy, fill: 'rgba(234,179,8,0.06)' },
-          ]
-          const quadLabels: { text: string; x: number; y: number; anchor: 'start' | 'end'; color: string }[] = [
-            { text: 'Improving', x: PAD + 4, y: PADT + 12, anchor: 'start', color: 'rgba(59,130,246,0.35)' },
-            { text: 'Leading', x: PAD + plotW - 4, y: PADT + 12, anchor: 'end', color: 'rgba(34,197,94,0.35)' },
-            { text: 'Lagging', x: PAD + 4, y: PADT + plotH - 4, anchor: 'start', color: 'rgba(239,68,68,0.35)' },
-            { text: 'Weakening', x: PAD + plotW - 4, y: PADT + plotH - 4, anchor: 'end', color: 'rgba(234,179,8,0.35)' },
-          ]
-
-          // Sparse ticks to avoid clutter
-          const tickStep = range > 20 ? 10 : range > 10 ? 5 : range > 5 ? 2 : 1
-          const ticks: number[] = []
-          for (let i = -range; i <= range; i += tickStep) if (i !== 0) ticks.push(i)
-
-          return (
-            <div className="flex-1 flex flex-col">
-              <svg viewBox={`0 0 ${W} ${H}`} className="w-full flex-1" style={{ minHeight: 220 }} onMouseLeave={() => setRrgHover(null)}>
-                {quadColors.map((q, i) => <rect key={i} x={q.x} y={q.y} width={q.w} height={q.h} fill={q.fill} />)}
-
-                {/* Grid */}
-                {ticks.map(t => (
-                  <g key={t} opacity={0.12}>
-                    <line x1={scaleX(t)} y1={PADT} x2={scaleX(t)} y2={PADT + plotH} stroke="var(--text-muted)" strokeWidth={0.5} strokeDasharray="2,3" />
-                    <line x1={PAD} y1={scaleY(t)} x2={PAD + plotW} y2={scaleY(t)} stroke="var(--text-muted)" strokeWidth={0.5} strokeDasharray="2,3" />
-                  </g>
-                ))}
-
-                {/* Axes */}
-                <line x1={PAD} y1={cy} x2={PAD + plotW} y2={cy} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
-                <line x1={cx} y1={PADT} x2={cx} y2={PADT + plotH} stroke="var(--text-muted)" strokeWidth={0.75} opacity={0.4} />
-                <text x={PAD + plotW} y={cy - 5} textAnchor="end" fontSize={9} fill="var(--text-muted)" opacity={0.5}>RS →</text>
-                <text x={cx + 5} y={PADT + 10} fontSize={9} fill="var(--text-muted)" opacity={0.5}>Momentum ↑</text>
-
-                {/* Tick labels */}
-                {ticks.map(t => (
-                  <g key={`t${t}`}>
-                    <text x={scaleX(t)} y={PADT + plotH + 12} textAnchor="middle" fontSize={8} fill="var(--text-muted)" opacity={0.4}>{t > 0 ? `+${t}` : t}</text>
-                    <text x={PAD - 5} y={scaleY(t) + 3} textAnchor="end" fontSize={8} fill="var(--text-muted)" opacity={0.4}>{t > 0 ? `+${t}` : t}</text>
-                  </g>
-                ))}
-
-                {/* Quadrant labels */}
-                {quadLabels.map((l, i) => (
-                  <text key={i} x={l.x} y={l.y} textAnchor={l.anchor} fontSize={9} fontWeight={600} fill={l.color}>{l.text}</text>
-                ))}
-
-                {/* Data points — labels only on hover/selected */}
-                {rotationData.map(d => {
-                  const x = scaleX(d.rs), y = scaleY(d.mom)
-                  const dotColor = d.quadrant === 'leading' ? '#22c55e' : d.quadrant === 'improving' ? '#3b82f6' : d.quadrant === 'weakening' ? '#eab308' : '#ef4444'
-                  const isSelected = rsFilter === d.name
-                  const isHovered = rrgHover === d.name
-                  const showLabel = isSelected || isHovered
-                  return (
-                    <g key={d.name} className="cursor-pointer"
-                      onMouseEnter={() => setRrgHover(d.name)} onClick={() => setRsFilter(rsFilter === d.name ? 'watchlist' : d.name)}>
-                      {/* Larger invisible hit area */}
-                      <circle cx={x} cy={y} r={12} fill="transparent" />
-                      {isSelected && <circle cx={x} cy={y} r={10} fill={dotColor} opacity={0.15} />}
-                      <circle cx={x} cy={y} r={isSelected ? 5 : isHovered ? 5 : 3.5} fill={dotColor} opacity={0.9}
-                        stroke={showLabel ? 'var(--surface)' : 'none'} strokeWidth={1.5} />
-                      {showLabel && (
-                        <g>
-                          <rect x={x + 8} y={y - 22} width={Math.max(d.name.length * 5.5 + 8, 50)} height={28} rx={4}
-                            fill="var(--surface)" stroke="var(--border)" strokeWidth={0.5} opacity={0.95} />
-                          <text x={x + 12} y={y - 10} fontSize={8.5} fontWeight={600} fill="var(--text)">{d.name}</text>
-                          <text x={x + 12} y={y} fontSize={7.5} fill="var(--text-muted)">
-                            RS {d.rs >= 0 ? '+' : ''}{d.rs}% · Momentum {d.mom >= 0 ? '+' : ''}{d.mom}
-                          </text>
-                        </g>
-                      )}
-                    </g>
-                  )
-                })}
-              </svg>
-            </div>
-          )
+          return <RRGScatter data={rotationData} rsFilter={rsFilter} onFilter={n => setRsFilter(rsFilter === n ? 'watchlist' : n)} />
         })()
       )}
 
@@ -701,132 +615,9 @@ export default function Market() {
 
           {/* FII/DII + Heatmap side by side */}
           <div className="grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-4">
-
-          {/* FII/DII Flows */}
-          {fiiDii.length > 0 ? (() => {
-            const today = fiiDii[0] || {}
-            const week = fiiDii.slice(0, 5)
-            const month = fiiDii.slice(0, 22)
-            const sum = (arr: any[], key: string) => Math.round(arr.reduce((a, d) => a + (d[key] || 0), 0))
-            const fiiWeek = sum(week, 'fii_net'), diiWeek = sum(week, 'dii_net')
-            const fiiMonth = sum(month, 'fii_net'), diiMonth = sum(month, 'dii_net')
-            const fmt = (v: number) => {
-              const abs = Math.abs(v)
-              const s = abs >= 10000 ? `${(abs / 1000).toFixed(0)}K` : abs >= 1000 ? `${(abs / 1000).toFixed(1)}K` : `${abs}`
-              return `${v >= 0 ? '+' : '-'}₹${s} Cr`
-            }
-            const fiiStreak = fiiDii.findIndex(d => (d.fii_net || 0) >= 0)
-            const diiStreak = fiiDii.findIndex(d => (d.dii_net || 0) <= 0)
-            const summary = today.fii_net < 0 && today.dii_net > 0 ? 'FII selling, DII absorbing'
-              : today.fii_net > 0 && today.dii_net > 0 ? 'Both FII & DII buying — strong inflows'
-              : today.fii_net > 0 && today.dii_net < 0 ? 'FII buying, DII booking profits'
-              : 'Both FII & DII selling — risk-off'
-
-            const rows = [
-              { label: 'Today', fii: today.fii_net || 0, dii: today.dii_net || 0 },
-              { label: 'Week', fii: fiiWeek, dii: diiWeek },
-              { label: 'Month', fii: fiiMonth, dii: diiMonth },
-            ]
-            const maxBar = Math.max(...rows.flatMap(r => [Math.abs(r.fii), Math.abs(r.dii)]), 1)
-
-            return (
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-                <div className="flex items-center mb-3">
-                  <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">FII / DII Flows</span>
-                  {fiiStreak > 1 && <span className="ml-2 text-[9px] text-bear opacity-60">FII {fiiStreak}d sell</span>}
-                  {diiStreak > 1 && <span className="ml-2 text-[9px] text-bull opacity-60">DII {diiStreak}d buy</span>}
-                </div>
-                <div className="space-y-3">
-                  {rows.map(r => (
-                    <div key={r.label}>
-                      <div className="text-[9px] text-[var(--text-muted)] uppercase mb-1">{r.label}</div>
-                      {[{ label: 'FII', val: r.fii }, { label: 'DII', val: r.dii }].map(f => (
-                        <div key={f.label} className="flex items-center gap-2 h-5">
-                          <span className="text-[9px] text-[var(--text-muted)] w-6">{f.label}</span>
-                          <div className="flex-1 h-2 bg-[var(--surface-light)] rounded-full overflow-hidden">
-                            <div className={`h-full rounded-full ${f.val >= 0 ? 'bg-bull/60' : 'bg-bear/60'}`}
-                              style={{ width: `${Math.min(Math.abs(f.val) / maxBar * 100, 100)}%` }} />
-                          </div>
-                          <span className={`text-[10px] font-mono font-semibold w-[72px] text-right ${f.val >= 0 ? 'text-bull' : 'text-bear'}`}>{fmt(f.val)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)] mt-2 opacity-60">{summary}</div>
-              </div>
-            )
-          })() : <div />}
-
-          {/* Sector Heatmap */}
-          {sectors.filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap')).length > 0 && (() => {
-            const heatSectors = sectors
-              .filter(s => s.sector !== 'Nifty 50' && !s.sector.includes('Midcap') && !s.sector.includes('Smallcap'))
-              .map(s => {
-                const sChanges = (s as any).changes || {}
-                const chg = sChanges[rsPeriod] ?? s.weekly_changes?.[0] ?? s.daily_change ?? 0
-                return { name: s.sector.replace(/^(Nifty |NIFTY )/, ''), change: chg, pe: s.pe }
-              })
-              .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
-            const maxChg = Math.max(...heatSectors.map(s => Math.abs(s.change)), 0.5)
-
-            const heatColor = (v: number) => {
-              const intensity = Math.min(Math.abs(v) / maxChg, 1)
-              if (v >= 0) return `rgba(34,197,94,${0.15 + intensity * 0.55})`
-              return `rgba(239,68,68,${0.15 + intensity * 0.55})`
-            }
-
-            return (
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-                <div className="flex items-center mb-3">
-                  <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Sector Heatmap</span>
-                  <span className="text-[9px] text-[var(--text-muted)] opacity-40 ml-2">{rsPeriod.toUpperCase()} change</span>
-                </div>
-                {/* Weighted treemap: top movers get more space */}
-                {(() => {
-                  const totalWeight = heatSectors.reduce((a, s) => a + Math.abs(s.change) + 0.5, 0)
-                  // Split into rows of ~3-4 items, weighted by change magnitude
-                  const rows: typeof heatSectors[] = []
-                  let row: typeof heatSectors = [], rowWeight = 0
-                  const targetRowWeight = totalWeight / Math.ceil(heatSectors.length / 4)
-                  for (const s of heatSectors) {
-                    const w = Math.abs(s.change) + 0.5
-                    row.push(s)
-                    rowWeight += w
-                    if (rowWeight >= targetRowWeight && row.length >= 2) {
-                      rows.push(row); row = []; rowWeight = 0
-                    }
-                  }
-                  if (row.length) rows.push(row)
-                  return (
-                    <div className="space-y-1">
-                      {rows.map((r, ri) => {
-                        const rTotal = r.reduce((a, s) => a + Math.abs(s.change) + 0.5, 0)
-                        return (
-                          <div key={ri} className="flex gap-1" style={{ height: 56 }}>
-                            {r.map(s => {
-                              const flex = (Math.abs(s.change) + 0.5) / rTotal
-                              return (
-                                <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'all' : s.name)}
-                                  className={`rounded-md transition border flex flex-col items-center justify-center overflow-hidden ${rsFilter === s.name ? 'border-accent/50 ring-1 ring-accent/30' : 'border-transparent'}`}
-                                  style={{ backgroundColor: heatColor(s.change), flex }}>
-                                  <div className="text-[9px] font-medium text-[var(--text)] truncate px-1 leading-tight">{s.name}</div>
-                                  <div className={`text-[13px] font-mono font-bold ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>
-                                    {s.change >= 0 ? '+' : ''}{s.change.toFixed(1)}%
-                                  </div>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )
-                })()}
-              </div>
-            )
-          })() || <div />}
-
+          <FiiDiiPanel data={fiiDii} />
+          <SectorHeatmap sectors={sectors.map(s => ({ ...s, changes: (s as any).changes }))} rsPeriod={rsPeriod} rsFilter={rsFilter}
+            onFilter={n => setRsFilter(rsFilter === n ? 'all' : n)} />
           </div>{/* end FII/DII + Heatmap grid */}
 
           {/* Market Cap Breadth */}
