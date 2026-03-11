@@ -8,7 +8,7 @@
  *   - sectorPanel   : Sector performance list with sparklines
  *   - stockList     : RS-ranked stock list with period selector
  */
-import { useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { fetchCDN } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
@@ -53,8 +53,18 @@ function MiniWeeklyBars({ changes }: { changes: number[] }) {
   )
 }
 
-function Sparkline({ data, width = 200, height = 32, dates }: { data: number[]; width?: number; height?: number; dates?: string[] }) {
+function Sparkline({ data, width: widthProp = 200, height = 32, dates }: { data: number[]; width?: number | string; height?: number; dates?: string[] }) {
   const [hover, setHover] = useState<number | null>(null)
+  const containerRef = React.useRef<HTMLDivElement>(null)
+  const [measuredW, setMeasuredW] = useState(typeof widthProp === 'number' ? widthProp : 200)
+  React.useEffect(() => {
+    if (typeof widthProp !== 'number' && containerRef.current) {
+      const ro = new ResizeObserver(entries => { if (entries[0]) setMeasuredW(entries[0].contentRect.width) })
+      ro.observe(containerRef.current)
+      return () => ro.disconnect()
+    }
+  }, [widthProp])
+  const width = typeof widthProp === 'number' ? widthProp : measuredW
   if (data.length < 2) return null
   const min = Math.min(...data), max = Math.max(...data)
   const range = max - min || 1
@@ -73,9 +83,8 @@ function Sparkline({ data, width = 200, height = 32, dates }: { data: number[]; 
   }
 
   return (
-    <div style={{ width }} className="relative">
+    <div ref={containerRef} style={{ width: widthProp }} className="relative">
       <svg width={width} height={height} className="block" onMouseMove={handleMouse} onMouseLeave={() => setHover(null)}>
-        {/* Y-axis min/max */}
         <text x={width - 1} y={8} textAnchor="end" fontSize={7} fill="var(--text-muted)" opacity={0.4}>{max.toFixed(0)}%</text>
         <text x={width - 1} y={height - 1} textAnchor="end" fontSize={7} fill="var(--text-muted)" opacity={0.4}>{min.toFixed(0)}%</text>
         <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -378,8 +387,8 @@ export default function Market() {
               <span className="text-label text-[var(--text-muted)]">Stocks above 50 DMA — {rsPeriod.toUpperCase()} trend</span>
               <span className="text-label font-mono text-[var(--text-muted)]">{last?.above_50_pct}%</span>
             </div>
-            <Sparkline data={trendData.map(b => b.above_50_pct)} width={200} dates={trendDates} />
-            <div className="flex justify-between text-[9px] text-[var(--text-muted)] opacity-50 mt-0.5" style={{ width: 200 }}>
+            <Sparkline data={trendData.map(b => b.above_50_pct)} width="100%" dates={trendDates} />
+            <div className="flex justify-between text-[9px] text-[var(--text-muted)] opacity-50 mt-0.5">
               <span>{firstDate}</span>
               <span>{lastDate}</span>
             </div>
