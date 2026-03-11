@@ -171,7 +171,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
   return (
     <div className={`rounded-xl border ${borderColor} bg-[var(--surface)] overflow-hidden`}>
       {/* Collapsed: fixed columns */}
-      <div onClick={() => setOpen(!open)} className="flex items-center px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
+      <div onClick={() => setOpen(!open)} className="flex items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
         <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
           className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{symbol}</Link>
         <ToneBadge tone={latest.tone} />
@@ -187,11 +187,11 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
 
       {/* Expanded: full story */}
       {open && (
-        <div className="px-3 py-3 border-t border-[var(--border)] space-y-4">
+        <div className="px-3 py-2.5 border-t border-[var(--border)] space-y-3">
 
           {/* 1. Quarterly Trend Table — PROOF */}
           {trendQs.length >= 1 && metricNames.length > 0 && (
-            <div className="overflow-x-auto -mx-1">
+            <div className="overflow-x-auto -mx-1 mb-1">
               <table className="w-full text-label" style={{ tableLayout: 'fixed' }}>
                 <colgroup>
                   <col style={{ width: '90px' }} />
@@ -258,7 +258,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           {/* 2. Guidance track record */}
           {latest.prev_guidance_met && latest.prev_guidance_met.length > 0 && (
             <div>
-              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Guidance vs Actual</div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-0.5">Guidance vs Actual</div>
               {latest.prev_guidance_met.map((g, i) => (
                 <div key={i} className="text-label flex items-center gap-2">
                   <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${g.verdict === 'beat' ? 'bg-bull' : g.verdict === 'missed' ? 'bg-bear' : 'bg-[var(--text-muted)]'}`} />
@@ -272,7 +272,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           {/* 3. Growth Drivers — WHY future growth */}
           {growthDrivers.length > 0 && (
             <div>
-              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Growth Drivers</div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-0.5">Growth Drivers</div>
               {growthDrivers.map((d, i) => <div key={i} className="text-label text-bull/80">🚀 {d}</div>)}
             </div>
           )}
@@ -280,7 +280,7 @@ function ConcallCard({ symbol, quarters, fund, defaultOpen }: { symbol: string; 
           {/* 4. Risks */}
           {latest.risks.length > 0 && (
             <div>
-              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Risks</div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-0.5">Risks</div>
               {latest.risks.slice(0, 3).map((r, i) => <div key={i} className="text-label text-bear/70">⚠ {r}</div>)}
             </div>
           )}
@@ -359,7 +359,7 @@ export default function InvestingPage() {
     .sort((a, b) => a.days - b.days)
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-4 space-y-4">
+    <div className="max-w-3xl mx-auto px-4 py-5 space-y-5">
       <div className="flex items-center gap-3">
         <h1 className="text-lg font-bold">Investing</h1>
         {portfolio && <span className="text-label text-[var(--text-muted)]">{allPfSymbols.length} stocks · {portfolio.updated}</span>}
@@ -412,14 +412,14 @@ export default function InvestingPage() {
           if (!stocks.length) return null
           return (
             <div key={g.key}>
-              <div className={`flex items-center gap-2 px-3 py-1.5 rounded-t-lg ${g.bg}`}>
+              <div className={`flex items-center gap-2 px-3 py-2 rounded-t-lg ${g.bg}`}>
                 <span className={`font-semibold text-body ${g.color}`}>{g.label}</span>
                 <span className="text-label text-[var(--text-muted)]">{stocks.length}</span>
               </div>
               <div className="border border-[var(--border)] border-t-0 rounded-b-lg divide-y divide-[var(--border)]">
                 {/* Column header — only for groups with concall data */}
                 {g.key !== 'nodata' && (
-                  <div className="flex items-center px-3 py-1 text-[10px] text-[var(--text-muted)] uppercase tracking-wider">
+                  <div className="flex items-center px-3 py-1.5 text-[10px] text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]/50">
                     <span className="w-[100px] flex-shrink-0">Symbol</span>
                     <span className="w-[80px] flex-shrink-0 text-right">Guidance</span>
                     <span className="w-[55px] flex-shrink-0 text-right">Rev</span>
@@ -431,7 +431,7 @@ export default function InvestingPage() {
                     return <ConcallCard key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} />
                   }
                   return (
-                    <div key={s.symbol} className="flex items-center px-3 py-2">
+                    <div key={s.symbol} className="flex items-center px-3 py-2.5">
                       <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline w-[100px] flex-shrink-0">{s.symbol}</Link>
                       <span className="text-label text-[var(--text-muted)] truncate flex-1">{s.name}</span>
                       {s.fund?.sales_growth_ttm != null && <span className={`font-mono text-label ${s.fund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}`}>{s.fund.sales_growth_ttm > 0 ? '+' : ''}{s.fund.sales_growth_ttm}%</span>}
@@ -446,7 +446,7 @@ export default function InvestingPage() {
 
       {candidates.length > 0 && (
         <div>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-t-lg bg-accent/10">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-t-lg bg-accent/10">
             <span className="font-semibold text-body text-accent">🎯 Ideas</span>
             <span className="text-label text-[var(--text-muted)]">{candidates.length} · not in portfolio</span>
           </div>
@@ -460,7 +460,7 @@ export default function InvestingPage() {
               return (
                 <div key={c.symbol}>
                   <div onClick={() => setExpanded(isExp ? null : `idea_${c.symbol}`)}
-                    className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
+                    className="flex items-center gap-2 px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition">
                     <Link href={`/scan?symbol=${c.symbol}`} onClick={e => e.stopPropagation()}
                       className="font-semibold text-body text-accent hover:underline min-w-[80px]">{c.symbol}</Link>
                     {c.tone && <ToneBadge tone={c.tone} />}
