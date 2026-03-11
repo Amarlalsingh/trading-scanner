@@ -53,17 +53,46 @@ function MiniWeeklyBars({ changes }: { changes: number[] }) {
   )
 }
 
-function Sparkline({ data, width = 120, height = 28 }: { data: number[]; width?: number; height?: number }) {
+function Sparkline({ data, width = 200, height = 32, dates }: { data: number[]; width?: number; height?: number; dates?: string[] }) {
+  const [hover, setHover] = useState<number | null>(null)
   if (data.length < 2) return null
   const min = Math.min(...data), max = Math.max(...data)
   const range = max - min || 1
-  const pts = data.map((v, i) => `${(i / (data.length - 1)) * width},${height - ((v - min) / range) * (height - 4) - 2}`).join(' ')
+  const pad = 2
+  const xStep = (width - pad * 2) / (data.length - 1)
+  const yScale = (v: number) => height - pad - ((v - min) / range) * (height - pad * 2)
+  const pts = data.map((v, i) => `${pad + i * xStep},${yScale(v)}`).join(' ')
   const last = data[data.length - 1]
   const color = last >= data[0] ? '#22c55e' : '#ef4444'
+
+  const handleMouse = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const idx = Math.round((x - pad) / xStep)
+    setHover(Math.max(0, Math.min(data.length - 1, idx)))
+  }
+
   return (
-    <svg width={width} height={height} className="inline-block">
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <div style={{ width }} className="relative">
+      <svg width={width} height={height} className="block" onMouseMove={handleMouse} onMouseLeave={() => setHover(null)}>
+        {/* Y-axis min/max */}
+        <text x={width - 1} y={8} textAnchor="end" fontSize={7} fill="var(--text-muted)" opacity={0.4}>{max.toFixed(0)}%</text>
+        <text x={width - 1} y={height - 1} textAnchor="end" fontSize={7} fill="var(--text-muted)" opacity={0.4}>{min.toFixed(0)}%</text>
+        <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        {hover !== null && (
+          <>
+            <circle cx={pad + hover * xStep} cy={yScale(data[hover])} r={3} fill={color} stroke="var(--surface)" strokeWidth={1.5} />
+            <line x1={pad + hover * xStep} y1={0} x2={pad + hover * xStep} y2={height} stroke={color} strokeWidth={0.5} opacity={0.3} />
+          </>
+        )}
+      </svg>
+      {hover !== null && (
+        <div className="absolute -top-6 px-1.5 py-0.5 rounded bg-[var(--surface-light)] border border-[var(--border)] text-[9px] font-mono whitespace-nowrap pointer-events-none shadow-sm"
+          style={{ left: Math.min(Math.max(0, pad + hover * xStep - 30), width - 60) }}>
+          {dates?.[hover] ? `${dates[hover]}: ` : ''}{data[hover].toFixed(1)}%
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -319,13 +348,14 @@ export default function Market() {
         const last = trendData[trendData.length - 1]
         const firstDate = first?.date ? new Date(first.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
         const lastDate = last?.date ? new Date(last.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
+        const trendDates = trendData.map(b => b.date ? new Date(b.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '')
         return (
           <div className="mt-2 pt-2 border-t border-[var(--border)]/50">
             <div className="flex items-center justify-between mb-1">
               <span className="text-label text-[var(--text-muted)]">Stocks above 50 DMA — {rsPeriod.toUpperCase()} trend</span>
               <span className="text-label font-mono text-[var(--text-muted)]">{last?.above_50_pct}%</span>
             </div>
-            <Sparkline data={trendData.map(b => b.above_50_pct)} width={200} />
+            <Sparkline data={trendData.map(b => b.above_50_pct)} width={200} dates={trendDates} />
             <div className="flex justify-between text-[9px] text-[var(--text-muted)] opacity-50 mt-0.5" style={{ width: 200 }}>
               <span>{firstDate}</span>
               <span>{lastDate}</span>
@@ -732,13 +762,13 @@ export default function Market() {
                   <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Sector Heatmap</span>
                   <span className="text-[9px] text-[var(--text-muted)] opacity-40 ml-2">{rsPeriod.toUpperCase()} change</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-1">
                   {heatSectors.map(s => (
                     <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'all' : s.name)}
-                      className={`rounded-lg px-3 py-2 transition border ${rsFilter === s.name ? 'border-accent/50 ring-1 ring-accent/30' : 'border-transparent'}`}
-                      style={{ backgroundColor: heatColor(s.change), minWidth: 80 }}>
-                      <div className="text-[10px] font-medium text-[var(--text)] truncate">{s.name}</div>
-                      <div className={`text-body font-mono font-semibold ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>
+                      className={`rounded-md p-2 transition border aspect-[4/3] flex flex-col items-center justify-center ${rsFilter === s.name ? 'border-accent/50 ring-1 ring-accent/30' : 'border-transparent'}`}
+                      style={{ backgroundColor: heatColor(s.change) }}>
+                      <div className="text-[9px] font-medium text-[var(--text)] truncate w-full text-center leading-tight">{s.name}</div>
+                      <div className={`text-[13px] font-mono font-bold ${s.change >= 0 ? 'text-bull' : 'text-bear'}`}>
                         {s.change >= 0 ? '+' : ''}{s.change.toFixed(1)}%
                       </div>
                     </button>
