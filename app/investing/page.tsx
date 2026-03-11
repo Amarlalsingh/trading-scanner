@@ -139,6 +139,16 @@ function normalizeMetric(name: string): string {
   return name
 }
 
+function cleanYoY(v: string | undefined): string | null {
+  if (!v || v === 'N/A' || v === 'None' || v === 'stable' || v === '' || v === 'null') return null
+  return v
+}
+
+function cleanValue(v: string | undefined): string | null {
+  if (!v || v === 'N/A' || v === 'None' || v === '' || v === 'null') return null
+  return v
+}
+
 
 // ── Concall Row — click opens modal ──────────────────────────────────────────
 function ConcallRow({ symbol, quarters, fund, onSelect }: { symbol: string; quarters: CQ[]; fund?: Fund; onSelect: () => void }) {

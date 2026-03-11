@@ -254,18 +254,37 @@ def _normalize_concall(data: dict) -> dict:
     }
 
 
-def _notify_concall(symbol: str, quarter: str, guidance: dict):
+def _notify_concall(symbol: str, quarter: str, guidance: dict, prev_guidance: dict | None = None):
     """Send Telegram alert when a concall is analyzed."""
     try:
         from app.telegram import _send
+        import re
         tone = guidance.get('tone', 'neutral')
         tone_emoji = '🟢' if tone == 'confident' else '🟡' if tone == 'cautious' else '🔴' if tone == 'defensive' else '⚪'
 
         lines = [f"{tone_emoji} *{symbol}* — {quarter} Concall"]
 
-        # Guidance
+        # Guidance with trajectory comparison
+        def _parse_pct(text):
+            nums = re.findall(r'[\d.]+', str(text))
+            vals = [float(n) for n in nums if float(n) < 200]
+            return sum(vals) / len(vals) if vals else None
+
         for g in (guidance.get('guidance') or [])[:2]:
-            lines.append(f"📊 {g['metric']}: {g['target']} ({g['timeframe']})")
+            line = f"📊 {g['metric']}: *{g['target']}* ({g['timeframe']})"
+            # Compare with previous quarter's guidance
+            if prev_guidance:
+                prev_g = next((pg for pg in (prev_guidance.get('guidance') or [])
+                              if pg['metric'].lower() == g['metric'].lower()), None)
+                if prev_g:
+                    curr_val = _parse_pct(g['target'])
+                    prev_val = _parse_pct(prev_g['target'])
+                    if curr_val and prev_val:
+                        if curr_val > prev_val + 2:
+                            line += f" 📈 _(was {prev_g['target']})_"
+                        elif curr_val < prev_val - 2:
+                            line += f" 📉 _(was {prev_g['target']})_"
+            lines.append(line)
 
         # Key actuals
         for a in (guidance.get('actuals') or [])[:3]:
@@ -275,11 +294,6 @@ def _notify_concall(symbol: str, quarter: str, guidance: dict):
         # Key quote
         if guidance.get('key_quote'):
             lines.append(f"💬 _{guidance['key_quote'][:100]}_")
-
-        # Growth drivers
-        for d in (guidance.get('growth_drivers') or [])[:2]:
-            if isinstance(d, dict):
-                lines.append(f"🚀 {d.get('driver', '')[:60]}")
 
         _send('\n'.join(lines))
     except Exception as e:
@@ -408,8 +422,12 @@ def main():
                 existing_urls.add(link['url'])
                 logger.info("  %s %s: %s", symbol, quarter, guidance['tone'])
 
-                # Send Telegram notification
-                _notify_concall(symbol, quarter, guidance)
+                # Send Telegram notification (compare with previous quarter if exists)
+                prev_q = None
+                prev_data = sb.table('concall_guidance').select('guidance').eq('symbol', symbol).neq('quarter', quarter).order('created_at', desc=True).limit(1).execute()
+                if prev_data.data:
+                    prev_q = prev_data.data[0]
+                _notify_concall(symbol, quarter, guidance, prev_q)
 
                 processed += 1
                 rate_limit_hits = 0  # reset on success
