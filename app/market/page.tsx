@@ -218,7 +218,8 @@ export default function Market() {
     const bRS = b.rs_periods?.[rsPeriod] ?? b.rs ?? b.changes?.[rsPeriod] ?? 0
     return bRS - aRS
   })
-  const displayRS = filteredRS.slice(0, rsFilter === 'watchlist' ? 999 : 50)
+  const [showAll, setShowAll] = useState(false)
+  const displayRS = filteredRS.slice(0, rsFilter === 'watchlist' || showAll ? 999 : 50)
   const getRS = (s: StockRS) => s.rs_periods?.[rsPeriod] ?? s.rs ?? s.changes?.[rsPeriod] ?? 0
   const maxRS = Math.max(...displayRS.map(s => Math.abs(getRS(s))), 1)
   const rsSectors = Object.keys(sectorRS).sort()
@@ -305,13 +306,29 @@ export default function Market() {
         ))}
       </div>
 
-      {/* Breadth sparkline */}
-      {breadthHistory.length >= 5 && (
-        <div className="mt-2 pt-2 border-t border-[var(--border)]/50 flex items-center gap-2">
-          <span className="text-label text-[var(--text-muted)]">Trend</span>
-          <div className="flex-1"><Sparkline data={breadthHistory.slice(-30).map(b => b.above_50_pct)} width={200} /></div>
-        </div>
-      )}
+      {/* Breadth trend */}
+      {breadthHistory.length >= 5 && (() => {
+        const periodDays: Record<string, number> = { '1w': 7, '1m': 30, '3m': 90, '6m': 180, '1y': 365 }
+        const days = periodDays[rsPeriod] || 30
+        const trendData = breadthHistory.slice(-days)
+        const first = trendData[0]
+        const last = trendData[trendData.length - 1]
+        const firstDate = first?.date ? new Date(first.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
+        const lastDate = last?.date ? new Date(last.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
+        return (
+          <div className="mt-2 pt-2 border-t border-[var(--border)]/50">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-label text-[var(--text-muted)]">Stocks above 50 DMA — {rsPeriod.toUpperCase()} trend</span>
+              <span className="text-label font-mono text-[var(--text-muted)]">{last?.above_50_pct}%</span>
+            </div>
+            <Sparkline data={trendData.map(b => b.above_50_pct)} width={200} />
+            <div className="flex justify-between text-[9px] text-[var(--text-muted)] opacity-50 mt-0.5" style={{ width: 200 }}>
+              <span>{firstDate}</span>
+              <span>{lastDate}</span>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   ) : null;
 
@@ -371,9 +388,9 @@ export default function Market() {
                     return (
                       <button key={s.name} onClick={() => setRsFilter(rsFilter === s.name ? 'watchlist' : s.name)}
                         className={`flex items-center gap-1 w-full text-left hover:bg-[var(--surface-light)] rounded px-1 -mx-1 transition ${rsFilter === s.name ? 'bg-accent/10' : ''}`}>
-                        <span className="text-label truncate flex-1">{s.name}</span>
-                        {sectorData && <MiniWeeklyBars changes={sectorData.weekly_changes || []} />}
-                        <span className={`text-label font-mono ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>{s.rs >= 0 ? '+' : ''}{s.rs}%</span>
+                        <span className="text-label truncate w-[80px] flex-shrink-0">{s.name}</span>
+                        <span className="w-[40px] flex-shrink-0">{sectorData && <MiniWeeklyBars changes={sectorData.weekly_changes || []} />}</span>
+                        <span className={`text-label font-mono w-[42px] text-right flex-shrink-0 ${s.rs >= 0 ? 'text-bull' : 'text-bear'}`}>{s.rs >= 0 ? '+' : ''}{s.rs}%</span>
                       </button>
                     )
                   })}
@@ -385,7 +402,7 @@ export default function Market() {
           )
         })}
       </div>
-      <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">RS vs Nifty 50 · {rsPeriod.toUpperCase()} window</div>
+      <div className="text-label text-[var(--text-muted)] opacity-40 mt-2 text-center">Relative Strength vs Nifty 50 · {rsPeriod.toUpperCase()} window</div>
     </div>
   ) : null;
 
@@ -452,7 +469,7 @@ export default function Market() {
                   <div className="w-12 text-right">
                     {rsVal !== 0 || hasRS ? (
                       <div>
-                        <div className="text-[9px] text-[var(--text-muted)]">RS</div>
+                        <div className="text-[9px] text-[var(--text-muted)]" title="Relative Strength vs Nifty 50">RS</div>
                         <div className={`text-body font-mono font-bold tabular-nums ${rsVal >= 0 ? 'text-bull' : 'text-bear'}`}>{rsVal}</div>
                       </div>
                     ) : <div className="text-[var(--text-muted)]">—</div>}
@@ -461,6 +478,12 @@ export default function Market() {
               );
             })}
           </div>
+        )}
+        {!showAll && filteredRS.length > 50 && rsFilter !== 'watchlist' && (
+          <button onClick={() => setShowAll(true)}
+            className="w-full mt-2 py-2 text-body text-accent hover:underline">
+            Show all {filteredRS.length} stocks
+          </button>
         )}
       </div>
     );
