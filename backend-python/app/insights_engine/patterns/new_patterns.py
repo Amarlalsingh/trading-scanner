@@ -231,6 +231,15 @@ def detect_supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 3.
         rr = round((target - entry) / risk, 1)
         if rr < MIN_RR:
             return None
+        # Add drawing points for the supertrend line (last 20 bars)
+        drawing_points = []
+        for i in range(max(period + 1, len(st) - 20), len(st)):
+            if not np.isnan(st[i]):
+                drawing_points.append({
+                    'date': _to_date(df['ts'].iloc[i]),
+                    'price': float(st[i])
+                })
+        
         return {
             'pattern': 'Supertrend Crossover',
             'signal_type': 'BUY',
@@ -239,7 +248,7 @@ def detect_supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 3.
             'target_price': target,
             'risk_reward': rr,
             'extra': {'status': 'BREAKOUT', 'quality': 0.65,
-                      'supertrend': round(float(st[-1]), 2), 'drawing_points': None},
+                      'supertrend': round(float(st[-1]), 2), 'drawing_points': drawing_points},
         }
 
     if prev_dir == 1 and curr_dir == -1:
@@ -253,6 +262,15 @@ def detect_supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 3.
         rr = round((entry - target) / risk, 1)
         if rr < MIN_RR:
             return None
+        # Add drawing points for the supertrend line (last 20 bars)
+        drawing_points = []
+        for i in range(max(period + 1, len(st) - 20), len(st)):
+            if not np.isnan(st[i]):
+                drawing_points.append({
+                    'date': _to_date(df['ts'].iloc[i]),
+                    'price': float(st[i])
+                })
+        
         return {
             'pattern': 'Supertrend Crossover',
             'signal_type': 'SELL',
@@ -261,7 +279,7 @@ def detect_supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 3.
             'target_price': target,
             'risk_reward': rr,
             'extra': {'status': 'BREAKDOWN', 'quality': 0.65,
-                      'supertrend': round(float(st[-1]), 2), 'drawing_points': None},
+                      'supertrend': round(float(st[-1]), 2), 'drawing_points': drawing_points},
         }
 
     return None
