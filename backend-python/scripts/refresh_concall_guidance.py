@@ -239,6 +239,7 @@ def main():
 
     client = httpx.Client(headers={'User-Agent': 'Mozilla/5.0'}, timeout=30)
     processed = 0
+    rate_limit_hits = 0
 
     for symbol in to_process:
         try:
@@ -289,17 +290,17 @@ def main():
                 existing_urls.add(link['url'])
                 logger.info("  %s %s: %s", symbol, quarter, guidance['tone'])
                 processed += 1
+                rate_limit_hits = 0  # reset on success
                 time.sleep(15)  # 15s between Gemini calls to avoid rate limits
 
             if rate_limited:
-                logger.info("Stopping — Gemini quota likely exhausted. %d concalls processed this run.", processed)
-                break
-
-            if processed >= 5:
-                logger.info("Reached max 5 concalls per run — will continue next run.")
-                break
-
-            processed += 1
+                rate_limit_hits += 1
+                if rate_limit_hits >= 2:
+                    logger.info("Stopping — hit rate limit %d times. %d concalls processed this run.", rate_limit_hits, processed)
+                    break
+                logger.info("Rate limited once on %s — cooling down 120s before continuing", symbol)
+                time.sleep(120)
+                continue
 
         except Exception:
             logger.exception("Failed: %s", symbol)
