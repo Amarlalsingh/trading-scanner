@@ -36,21 +36,40 @@ export default function PortfolioPage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    Promise.all([
-      Promise.resolve(supabase.from('market_cache').select('data').eq('sector', '_portfolio').limit(1)
-        .then(r => r.data?.[0]?.data as Portfolio)
-        .catch(() => fetchCDN<{sector: string; data: any}[]>('api/market.json')
-          .then(rows => (rows.find(r => r.sector === '_portfolio')?.data as Portfolio) || null))),
-      fetchCDN<Fund[]>('api/fundamentals.json').catch(() => []),
-      fetchCDN<Record<string, Concall[]>>('api/concall_guidance.json').catch(() => ({})),
-    ]).then(([pf, fundList, cc]) => {
-      setPortfolio(pf || null)
-      const fm = new Map<string, Fund>()
-      for (const f of fundList) fm.set(f.symbol, f)
-      setFunds(fm)
-      setConcalls(cc)
-      setLoading(false)
-    })
+    const fetchData = async () => {
+      try {
+        // Try to fetch portfolio from Supabase first
+        const supabaseResult = await supabase.from('market_cache').select('data').eq('sector', '_portfolio').limit(1)
+        let portfolio = supabaseResult.data?.[0]?.data as Portfolio
+        
+        // If not found in Supabase, try CDN
+        if (!portfolio) {
+          try {
+            const marketData = await fetchCDN<{sector: string; data: any}[]>('api/market.json')
+            portfolio = marketData.find(r => r.sector === '_portfolio')?.data as Portfolio || null
+          } catch (cdnError) {
+            portfolio = null
+          }
+        }
+        
+        const [fundList, cc] = await Promise.all([
+          fetchCDN<Fund[]>('api/fundamentals.json').catch(() => []),
+          fetchCDN<Record<string, Concall[]>>('api/concall_guidance.json').catch(() => ({})),
+        ])
+        
+        setPortfolio(portfolio)
+        const fm = new Map<string, Fund>()
+        for (const f of fundList) fm.set(f.symbol, f)
+        setFunds(fm)
+        setConcalls(cc)
+        setLoading(false)
+      } catch (error) {
+        console.error('Error fetching portfolio data:', error)
+        setLoading(false)
+      }
+    }
+    
+    fetchData()
   }, [])
 
   if (loading) return <div className="flex items-center justify-center h-[60vh] text-[var(--text-muted)]">Loading...</div>
