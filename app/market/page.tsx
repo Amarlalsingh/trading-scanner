@@ -393,7 +393,8 @@ export default function Market() {
   const filterLabel = rsFilter === 'all' ? 'Top RS' : rsFilter === 'watchlist' ? 'Watchlist' : rsFilter;
   const isSectorFilter = rsFilter !== 'all' && rsFilter !== 'watchlist';
 
-  function StockList() { return (
+  function renderStockList() {
+    return (
     <div>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         {['watchlist', 'all'].map(f => (
@@ -464,7 +465,8 @@ export default function Market() {
       )}
     </div>
   </div>
-  ); }
+  );
+  }
 
   return (
     <div className="h-[calc(100vh-48px)] overflow-hidden relative">
@@ -497,7 +499,7 @@ export default function Market() {
             {regimePanel}
             {rotationPanel}
           </div>
-          <StockList />
+          {renderStockList()}
         </div>
       </div>
     </div>
