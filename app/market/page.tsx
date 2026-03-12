@@ -510,17 +510,6 @@ export default function Market() {
             </button>
           )}
           <div className="flex-1" />
-          <div className="flex items-center gap-1.5">
-            <span className="text-label text-[var(--text-muted)]">Sort by</span>
-            <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
-              {['1w','1m','3m','6m','1y'].map(p => (
-                <button key={p} onClick={() => setRsPeriod(p)}
-                  className={`px-2 py-1 rounded-md text-label font-medium transition ${
-                    rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
-                  }`}>{p.toUpperCase()}</button>
-              ))}
-            </div>
-          </div>
         </div>
         {displayRS.length === 0 ? (
           <div className="text-center py-12 text-[var(--text-muted)] text-body">
@@ -598,6 +587,22 @@ export default function Market() {
       {/* Single column layout */}
       <div className="h-full overflow-y-auto scrollbar-hide">
         <div className="max-w-5xl mx-auto p-4 space-y-4">
+          {/* Period selector — drives all panels */}
+          <div className="flex items-center justify-between">
+            <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Market Overview</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-label text-[var(--text-muted)]">Period</span>
+              <div className="flex bg-[var(--surface)] rounded-lg p-0.5 border border-[var(--border)]">
+                {['1w','1m','3m','6m','1y'].map(p => (
+                  <button key={p} onClick={() => setRsPeriod(p)}
+                    className={`px-2 py-1 rounded-md text-label font-medium transition ${
+                      rsPeriod === p ? 'bg-[var(--surface-light)] text-[var(--text)]' : 'text-[var(--text-muted)]'
+                    }`}>{p.toUpperCase()}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* 2×2 grid — all panels equal size */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {regimePanel}

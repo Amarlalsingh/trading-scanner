@@ -47,10 +47,10 @@ export default function SectorHeatmap({ sectors, rsPeriod, rsFilter, onFilter }:
           return (
             <div key={ri} className="flex gap-1 flex-1 min-h-0">
               {r.map(s => (
-                <button key={s.name} onClick={() => onFilter(s.name)}
+                <button key={s.name} onClick={() => onFilter(s.name)} title={s.name}
                   className={`rounded-md transition border flex flex-col items-center justify-center overflow-hidden min-w-0 ${rsFilter === s.name ? 'border-accent/50 ring-1 ring-accent/30' : 'border-transparent'}`}
                   style={{ backgroundColor: heatColor(s.change), flex: (Math.abs(s.change) + 0.5) / rTotal }}>
-                  <div className="text-[10px] font-medium truncate px-1 leading-tight" style={{ color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>{s.name}</div>
+                  <div className="text-[9px] font-medium px-1 leading-tight text-center line-clamp-2" style={{ color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>{s.name}</div>
                   <div className="text-[14px] font-mono font-bold" style={{ color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>
                     {s.change >= 0 ? '+' : ''}{s.change.toFixed(1)}%
                   </div>
