@@ -274,30 +274,18 @@ export default function Market() {
   const maxSectorChange = Math.max(...sectors.map(s => Math.abs(s.weekly_changes?.[0] ?? 0)), 0.1)
 
   if (loading) return <div className="h-[80vh] max-w-5xl mx-auto p-4 space-y-4">
-    {/* Skeleton: regime + rotation */}
+    {/* Skeleton: 2×2 grid */}
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {[0, 1].map(i => (
-        <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
+      {[0, 1, 2, 3].map(i => (
+        <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[480px] animate-pulse">
           <div className="h-5 w-32 bg-[var(--surface-light)] rounded mb-3" />
           <div className="space-y-2">
             <div className="h-3 w-full bg-[var(--surface-light)] rounded" />
             <div className="h-3 w-3/4 bg-[var(--surface-light)] rounded" />
             <div className="h-3 w-5/6 bg-[var(--surface-light)] rounded" />
           </div>
-          <div className="h-24 w-full bg-[var(--surface-light)] rounded mt-3" />
         </div>
       ))}
-    </div>
-    {/* Skeleton: FII/DII + heatmap */}
-    <div className="grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-4">
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
-        <div className="h-4 w-24 bg-[var(--surface-light)] rounded mb-3" />
-        <div className="grid grid-cols-3 gap-3">{[0,1,2].map(i => <div key={i} className="h-12 bg-[var(--surface-light)] rounded" />)}</div>
-      </div>
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
-        <div className="h-4 w-28 bg-[var(--surface-light)] rounded mb-3" />
-        <div className="grid grid-cols-4 gap-1">{Array.from({length: 12}).map((_, i) => <div key={i} className="aspect-[4/3] bg-[var(--surface-light)] rounded" />)}</div>
-      </div>
     </div>
     {/* Skeleton: stock list */}
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse space-y-2">
@@ -310,7 +298,7 @@ export default function Market() {
 
   // --- Market Regime ---
   const regimePanel = breadth && regime ? (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[420px] flex flex-col">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[480px] flex flex-col">
       <div className="flex items-center gap-3 mb-3">
         {nifty && (
           <div>
@@ -443,7 +431,7 @@ export default function Market() {
   }
 
   const rotationPanel = rotationData.length > 0 ? (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[420px] flex flex-col">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[480px] flex flex-col">
       <div className="flex items-center mb-3">
         <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Sector Rotation</span>
         <div className="flex-1" />
@@ -610,18 +598,14 @@ export default function Market() {
       {/* Single column layout */}
       <div className="h-full overflow-y-auto scrollbar-hide">
         <div className="max-w-5xl mx-auto p-4 space-y-4">
-          {/* Regime + Rotation side by side on desktop */}
+          {/* 2×2 grid — all panels equal size */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {regimePanel}
             {rotationPanel}
+            <FiiDiiPanel data={fiiDii} />
+            <SectorHeatmap sectors={sectors.map(s => ({ ...s, changes: (s as any).changes }))} rsPeriod={rsPeriod} rsFilter={rsFilter}
+              onFilter={n => setRsFilter(rsFilter === n ? 'all' : n)} />
           </div>
-
-          {/* FII/DII + Heatmap side by side */}
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-4">
-          <FiiDiiPanel data={fiiDii} />
-          <SectorHeatmap sectors={sectors.map(s => ({ ...s, changes: (s as any).changes }))} rsPeriod={rsPeriod} rsFilter={rsFilter}
-            onFilter={n => setRsFilter(rsFilter === n ? 'all' : n)} />
-          </div>{/* end FII/DII + Heatmap grid */}
 
           {/* Market Cap Breadth */}
           {breadth?.mcap_breadth && Object.keys(breadth.mcap_breadth).length > 0 && (

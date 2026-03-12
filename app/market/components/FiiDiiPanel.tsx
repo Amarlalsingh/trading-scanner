@@ -30,7 +30,7 @@ export default function FiiDiiPanel({ data }: { data: FiiDiiEntry[] }) {
   const maxBar = Math.max(...rows.flatMap(r => [Math.abs(r.fii), Math.abs(r.dii)]), 1)
 
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[480px] flex flex-col justify-center">
       <div className="flex items-center mb-3">
         <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">FII / DII Flows</span>
         {fiiStreak > 1 && <span className="ml-2 text-[9px] text-bear opacity-60">FII {fiiStreak}d sell</span>}
