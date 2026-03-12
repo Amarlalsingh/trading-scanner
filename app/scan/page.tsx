@@ -437,7 +437,7 @@ function Dashboard() {
       // Fallback to Supabase
       const [p, s, f] = await Promise.all([
         supabase.from('prices').select('symbol, close, prev_close').in('symbol', symbols),
-        supabase.from('signals').select('symbol, signal_type, pattern, confidence, drawing, buy_price').in('symbol', symbols).order('confidence', { ascending: false }).limit(symbols.length * 3),
+        supabase.from('signals').select('symbol, signal_type, pattern, confidence, drawing, buy_price, ml_score').in('symbol', symbols).order('confidence', { ascending: false }).limit(symbols.length * 3),
         supabase.from('fundamentals').select('symbol, market_cap, pe_ratio, fundamental_score').in('symbol', symbols),
       ])
       priceData = p.data || []

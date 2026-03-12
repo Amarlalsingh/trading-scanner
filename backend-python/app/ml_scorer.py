@@ -12,11 +12,21 @@ Usage:
 import os
 import logging
 import pickle
+import warnings
 import numpy as np
 import pandas as pd
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+# Suppress noisy sklearn warnings (version mismatch + feature names)
+warnings.filterwarnings('ignore', category=UserWarning, module='sklearn')
+warnings.filterwarnings('ignore', category=FutureWarning, module='sklearn')
+try:
+    from sklearn.exceptions import InconsistentVersionWarning
+    warnings.filterwarnings('ignore', category=InconsistentVersionWarning)
+except ImportError:
+    pass
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), '..', 'models', 'signal_scorer.pkl')
 THRESHOLD = 0.80      # stored in DB + shown in scan page (~56-60% realistic win rate)

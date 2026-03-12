@@ -373,7 +373,7 @@ export default function Market() {
         const lastDate = last?.date ? new Date(last.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
         const trendDates = trendData.map(b => b.date ? new Date(b.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '')
         return (
-          <div className="flex-1 flex flex-col mt-3 pt-3 border-t border-[var(--border)]/50 min-h-0">
+          <div className="flex-1 flex flex-col justify-center mt-3 pt-3 border-t border-[var(--border)]/50 min-h-0">
             <div className="flex items-center justify-between mb-1">
               <span className="text-label text-[var(--text-muted)]">Stocks above 50 DMA — {rsPeriod.toUpperCase()} trend</span>
               <span className="text-label font-mono text-[var(--text-muted)]">{last?.above_50_pct}%</span>

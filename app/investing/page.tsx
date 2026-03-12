@@ -23,6 +23,7 @@ interface CQ {
   prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[]
 }
 interface ResultEntry { symbol: string; company: string; meeting_date: string }
+interface ResultHistory { avg_move: number; bias: string; up_ratio: string }
 interface Candidate { symbol: string; score: number; max_score: number; checklist: string; reasons: string[]; flags: string[]; sector?: string; pe?: number; peg?: number; guided_growth?: number; tone?: string; trajectory?: string }
 
 function formatMcap(v: number) {
@@ -151,7 +152,7 @@ function cleanValue(v: string | undefined): string | null {
 
 
 // ── Concall Row — click opens modal ──────────────────────────────────────────
-function ConcallRow({ symbol, quarters, fund, onSelect }: { symbol: string; quarters: CQ[]; fund?: Fund; onSelect: () => void }) {
+function ConcallRow({ symbol, quarters, fund, resultHist, onSelect }: { symbol: string; quarters: CQ[]; fund?: Fund; resultHist?: ResultHistory; onSelect: () => void }) {
   const latest = quarters[0]
   if (!latest) return null
   const { sentiment, action } = analyzeChanges(quarters)
@@ -171,6 +172,10 @@ function ConcallRow({ symbol, quarters, fund, onSelect }: { symbol: string; quar
       })()}</span>
       <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
       <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${profitGrowth && profitGrowth > 0 ? 'text-bull' : profitGrowth && profitGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{profitGrowth ? `${profitGrowth > 0 ? '+' : ''}${profitGrowth}%` : '—'}</span>
+      {resultHist ? (
+        <span className={`font-mono text-label w-[70px] flex-shrink-0 text-right ml-2 hidden sm:block ${resultHist.bias === 'bullish' ? 'text-bull' : resultHist.bias === 'bearish' ? 'text-bear' : 'text-[var(--text-muted)]'}`}
+          title={`Result day: ${resultHist.bias} bias, ${resultHist.up_ratio} up`}>±{resultHist.avg_move}%</span>
+      ) : <span className="w-[70px] flex-shrink-0 ml-2 hidden sm:block" />}
       <span className="flex-1" />
     </div>
   )
@@ -298,6 +303,7 @@ export default function InvestingPage() {
   const [concalls, setConcalls] = useState<Record<string, CQ[]>>({})
   const [results, setResults] = useState<ResultEntry[]>([])
   const [candidates, setCandidates] = useState<Candidate[]>([])
+  const [resultHistory, setResultHistory] = useState<Record<string, ResultHistory>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -305,7 +311,7 @@ export default function InvestingPage() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [marketData, fundList, cc, cal] = await Promise.all([
+        const [marketData, fundList, cc, cal, rh] = await Promise.all([
           fetchCDN<{sector: string; data: any}[]>('api/market.json').catch(async () => {
             const r = await supabase.from('market_cache').select('sector, data').not('sector', 'like', '_sr_%')
             return (r.data || []) as any
@@ -313,12 +319,14 @@ export default function InvestingPage() {
           fetchCDN<Fund[]>('api/fundamentals.json').catch(() => []),
           fetchCDN<Record<string, CQ[]>>('api/concall_guidance.json').catch(() => ({})),
           fetchCDN<ResultEntry[]>('api/results.json').catch(() => []),
+          fetchCDN<Record<string, ResultHistory>>('api/result_history.json').catch(() => ({})),
         ])
         const fm = new Map<string, Fund>()
         for (const f of fundList) fm.set(f.symbol, f)
         setFunds(fm)
         setConcalls(cc)
         setResults(cal)
+        setResultHistory(rh)
         if (marketData) {
           const pfRow = marketData.find((r: any) => r.sector === '_portfolio')
           if (pfRow) setPortfolio(pfRow.data as Portfolio)
@@ -414,12 +422,13 @@ export default function InvestingPage() {
                   <span className="w-[70px] flex-shrink-0 text-right hidden sm:block">Guidance</span>
                   <span className="w-[50px] flex-shrink-0 text-right ml-2 whitespace-nowrap">Revenue YOY</span>
                   <span className="w-[50px] flex-shrink-0 text-right ml-1 whitespace-nowrap">Profit YOY</span>
+                  <span className="w-[70px] flex-shrink-0 text-right ml-2 hidden sm:block whitespace-nowrap">Result Day</span>
                   <span className="flex-1" />
                 </div>
               )}
               {stocks.map(s => {
                 if (s.cc?.length) {
-                  return <ConcallRow key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} onSelect={() => setSelected(s.symbol)} />
+                  return <ConcallRow key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} resultHist={resultHistory[s.symbol]} onSelect={() => setSelected(s.symbol)} />
                 }
                 return (
                   <div key={s.symbol} className="flex items-center px-3 py-2.5 border-t border-[var(--border)]/30">
@@ -446,7 +455,7 @@ export default function InvestingPage() {
           <div className="border border-[var(--border)] border-t-0 rounded-b-lg bg-[var(--surface)]">
             {candidates.map(c => {
               const cc = concalls[c.symbol]
-              if (cc?.length) return <ConcallRow key={c.symbol} symbol={c.symbol} quarters={cc} fund={funds.get(c.symbol)} onSelect={() => setSelected(c.symbol)} />
+              if (cc?.length) return <ConcallRow key={c.symbol} symbol={c.symbol} quarters={cc} fund={funds.get(c.symbol)} resultHist={resultHistory[c.symbol]} onSelect={() => setSelected(c.symbol)} />
               return (
                 <div key={c.symbol} className="flex items-center px-3 py-2.5 border-t border-[var(--border)]/30">
                   <Link href={`/scan?symbol=${c.symbol}`} className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0">{c.symbol}</Link>
