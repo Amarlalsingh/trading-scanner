@@ -310,7 +310,7 @@ export default function Market() {
 
   // --- Market Regime ---
   const regimePanel = breadth && regime ? (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex items-center gap-3 mb-3">
         {nifty && (
           <div>
@@ -609,7 +609,7 @@ export default function Market() {
       <div className="h-full overflow-y-auto scrollbar-hide">
         <div className="max-w-5xl mx-auto p-4 space-y-4">
           {/* Regime + Rotation side by side on desktop */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
             {regimePanel}
             {rotationPanel}
           </div>
