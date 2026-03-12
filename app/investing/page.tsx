@@ -23,7 +23,8 @@ interface CQ {
   prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[]
 }
 interface ResultEntry { symbol: string; company: string; meeting_date: string }
-interface ResultHistory { avg_move: number; bias: string; up_ratio: string }
+interface Reaction { date: string; change_pct: number; vol_ratio: number; week_after?: number }
+interface ResultHistory { avg_move: number; bias: string; up_ratio: string; reactions?: Reaction[] }
 interface Candidate { symbol: string; score: number; max_score: number; checklist: string; reasons: string[]; flags: string[]; sector?: string; pe?: number; peg?: number; guided_growth?: number; tone?: string; trajectory?: string }
 
 function formatMcap(v: number) {
@@ -162,27 +163,25 @@ function ConcallRow({ symbol, quarters, fund, resultHist, onSelect }: { symbol: 
 
   return (
     <div onClick={onSelect}
-      className={`flex items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition border-t border-[var(--border)]/30 ${leftBorder}`}>
+      className={`grid grid-cols-[1fr_1fr_1fr_1fr_1fr] sm:grid-cols-[1fr_1fr_1fr_1fr_1fr] items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--surface-light)]/50 transition border-t border-[var(--border)]/30 gap-2 ${leftBorder}`}>
       <Link href={`/scan?symbol=${symbol}`} onClick={e => e.stopPropagation()}
-        className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0 truncate">{symbol}</Link>
-      <ToneBadge tone={latest.tone} />
-      <span className="font-mono text-label text-[var(--text-muted)] w-[70px] flex-shrink-0 text-right hidden sm:block">{(() => {
+        className="font-semibold text-body text-accent hover:underline truncate">{symbol}</Link>
+      <span className="font-mono text-label text-[var(--text-muted)] text-right hidden sm:block truncate">{(() => {
         const g = latest.guidance.find(g => /(revenue|sales|growth|aum|topline)/i.test(g.metric))
         return g && /%|percent|double.digit|single.digit/i.test(g.target) ? g.target : '—'
       })()}</span>
-      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
-      <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${profitGrowth && profitGrowth > 0 ? 'text-bull' : profitGrowth && profitGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{profitGrowth ? `${profitGrowth > 0 ? '+' : ''}${profitGrowth}%` : '—'}</span>
+      <span className={`font-mono text-label text-right ${revGrowth && revGrowth > 0 ? 'text-bull' : revGrowth && revGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{revGrowth ? `${revGrowth > 0 ? '+' : ''}${revGrowth}%` : '—'}</span>
+      <span className={`font-mono text-label text-right ${profitGrowth && profitGrowth > 0 ? 'text-bull' : profitGrowth && profitGrowth < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{profitGrowth ? `${profitGrowth > 0 ? '+' : ''}${profitGrowth}%` : '—'}</span>
       {resultHist ? (
-        <span className={`font-mono text-label w-[70px] flex-shrink-0 text-right ml-2 hidden sm:block ${resultHist.bias === 'bullish' ? 'text-bull' : resultHist.bias === 'bearish' ? 'text-bear' : 'text-[var(--text-muted)]'}`}
+        <span className={`font-mono text-label text-right hidden sm:block ${resultHist.bias === 'bullish' ? 'text-bull' : resultHist.bias === 'bearish' ? 'text-bear' : 'text-[var(--text-muted)]'}`}
           title={`Result day: ${resultHist.bias} bias, ${resultHist.up_ratio} up`}>±{resultHist.avg_move}%</span>
-      ) : <span className="w-[70px] flex-shrink-0 ml-2 hidden sm:block" />}
-      <span className="flex-1" />
+      ) : <span className="hidden sm:block" />}
     </div>
   )
 }
 
 // ── Concall Detail Modal ─────────────────────────────────────────────────────
-function ConcallModal({ symbol, quarters, fund, onClose }: { symbol: string; quarters: CQ[]; fund?: Fund; onClose: () => void }) {
+function ConcallModal({ symbol, quarters, fund, resultHist, onClose }: { symbol: string; quarters: CQ[]; fund?: Fund; resultHist?: ResultHistory; onClose: () => void }) {
   const latest = quarters[0]
   if (!latest) return null
   const { action } = analyzeChanges(quarters)
@@ -249,6 +248,25 @@ function ConcallModal({ symbol, quarters, fund, onClose }: { symbol: string; qua
                 </tr>
               </tbody>
             </table>
+          )}
+
+          {/* Result day reactions */}
+          {resultHist?.reactions && resultHist.reactions.length > 0 && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Result Day · {resultHist.bias} · avg ±{resultHist.avg_move}%</div>
+              <div className="space-y-1">
+                {resultHist.reactions.slice(0, 6).map((r, i) => (
+                  <div key={i} className="flex items-center gap-2 text-label">
+                    <span className="text-[var(--text-muted)] font-mono w-[68px] text-[10px]">{r.date?.slice(0, 10)}</span>
+                    <div className="flex-1 h-1.5 bg-[var(--surface-light)] rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full ${r.change_pct >= 0 ? 'bg-bull/50' : 'bg-bear/50'}`}
+                        style={{ width: `${Math.min(Math.abs(r.change_pct) / Math.max(resultHist.avg_move * 2, 1) * 100, 100)}%` }} />
+                    </div>
+                    <span className={`font-mono w-[38px] text-right ${r.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}>{r.change_pct >= 0 ? '+' : ''}{r.change_pct}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
 
           {/* Guidance vs Actual */}
@@ -417,13 +435,12 @@ export default function InvestingPage() {
             <div className="border border-[var(--border)] border-t-0 rounded-b-lg bg-[var(--surface)]">
               {/* Column header */}
               {g.key !== 'nodata' && (
-                <div className="flex items-center px-3 py-1.5 text-[10px] text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]/50">
-                  <span className="w-[90px] flex-shrink-0">Symbol</span>
-                  <span className="w-[70px] flex-shrink-0 text-right hidden sm:block">Guidance</span>
-                  <span className="w-[50px] flex-shrink-0 text-right ml-2 whitespace-nowrap">Revenue YOY</span>
-                  <span className="w-[50px] flex-shrink-0 text-right ml-1 whitespace-nowrap">Profit YOY</span>
-                  <span className="w-[70px] flex-shrink-0 text-right ml-2 hidden sm:block whitespace-nowrap">Result Day</span>
-                  <span className="flex-1" />
+                <div className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr] sm:grid-cols-[1fr_1fr_1fr_1fr_1fr] px-3 py-1.5 text-[10px] text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]/50 gap-2">
+                  <span>Symbol</span>
+                  <span className="text-right hidden sm:block">Guidance</span>
+                  <span className="text-right">Rev YOY</span>
+                  <span className="text-right">Profit YOY</span>
+                  <span className="text-right hidden sm:block">Result Day</span>
                 </div>
               )}
               {stocks.map(s => {
@@ -431,12 +448,12 @@ export default function InvestingPage() {
                   return <ConcallRow key={s.symbol} symbol={s.symbol} quarters={s.cc} fund={s.fund} resultHist={resultHistory[s.symbol]} onSelect={() => setSelected(s.symbol)} />
                 }
                 return (
-                  <div key={s.symbol} className="flex items-center px-3 py-2.5 border-t border-[var(--border)]/30">
-                    <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline w-[90px] flex-shrink-0 truncate">{s.symbol}</Link>
-                    <span className="w-[70px] hidden sm:block" />
-                    <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-2 ${(s.fund?.sales_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.sales_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.sales_growth_ttm ? `${s.fund.sales_growth_ttm > 0 ? '+' : ''}${s.fund.sales_growth_ttm}%` : '—'}</span>
-                    <span className={`font-mono text-label w-[50px] flex-shrink-0 text-right ml-1 ${(s.fund?.profit_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.profit_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.profit_growth_ttm ? `${s.fund.profit_growth_ttm > 0 ? '+' : ''}${s.fund.profit_growth_ttm}%` : '—'}</span>
-                    <span className="flex-1" />
+                  <div key={s.symbol} className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr] sm:grid-cols-[1fr_1fr_1fr_1fr_1fr] items-center px-3 py-2.5 border-t border-[var(--border)]/30 gap-2">
+                    <Link href={`/scan?symbol=${s.symbol}`} className="font-semibold text-body text-accent hover:underline truncate">{s.symbol}</Link>
+                    <span className="hidden sm:block" />
+                    <span className={`font-mono text-label text-right ${(s.fund?.sales_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.sales_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.sales_growth_ttm ? `${s.fund.sales_growth_ttm > 0 ? '+' : ''}${s.fund.sales_growth_ttm}%` : '—'}</span>
+                    <span className={`font-mono text-label text-right ${(s.fund?.profit_growth_ttm ?? 0) > 0 ? 'text-bull' : (s.fund?.profit_growth_ttm ?? 0) < 0 ? 'text-bear' : 'text-[var(--text-muted)]'}`}>{s.fund?.profit_growth_ttm ? `${s.fund.profit_growth_ttm > 0 ? '+' : ''}${s.fund.profit_growth_ttm}%` : '—'}</span>
+                    <span className="hidden sm:block" />
                   </div>
                 )
               })}
@@ -474,7 +491,7 @@ export default function InvestingPage() {
 
       {/* Detail modal */}
       {selected && concalls[selected] && (
-        <ConcallModal symbol={selected} quarters={concalls[selected]} fund={funds.get(selected)} onClose={() => setSelected(null)} />
+        <ConcallModal symbol={selected} quarters={concalls[selected]} fund={funds.get(selected)} resultHist={resultHistory[selected]} onClose={() => setSelected(null)} />
       )}
     </div>
   )

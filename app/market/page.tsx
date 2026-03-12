@@ -525,11 +525,10 @@ export default function Market() {
               return (
                 <Link key={i} href={`/scan?symbol=${s.symbol}`}
                   className="flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--surface-light)]/50 transition">
-                  <div className="min-w-[80px]">
-                    <div className="text-body font-medium">{s.symbol}</div>
-                    {s.sector && <div className="text-label text-[var(--text-muted)] truncate max-w-[90px] opacity-50">{s.sector}</div>}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-body font-medium truncate">{s.symbol}</div>
+                    {s.sector && <div className="text-label text-[var(--text-muted)] truncate opacity-50">{s.sector}</div>}
                   </div>
-                  <div className="flex-1" />
                   <div className="w-16 text-right">
                     {pct != null ? (
                       <div>
