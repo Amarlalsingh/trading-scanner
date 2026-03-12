@@ -310,7 +310,7 @@ export default function Market() {
 
   // --- Market Regime ---
   const regimePanel = breadth && regime ? (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[420px] flex flex-col">
       <div className="flex items-center gap-3 mb-3">
         {nifty && (
           <div>
@@ -375,7 +375,7 @@ export default function Market() {
       </div>
 
       {/* Breadth trend */}
-      {breadthHistory.length >= 5 && (() => {
+      {breadthHistory.length >= 5 ? (() => {
         const periodDays: Record<string, number> = { '1w': 7, '1m': 30, '3m': 90, '6m': 180, '1y': 365 }
         const days = periodDays[rsPeriod] || 30
         const trendData = breadthHistory.slice(-days)
@@ -385,19 +385,21 @@ export default function Market() {
         const lastDate = last?.date ? new Date(last.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
         const trendDates = trendData.map(b => b.date ? new Date(b.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '')
         return (
-          <div className="mt-2 pt-2 border-t border-[var(--border)]/50">
+          <div className="flex-1 flex flex-col mt-3 pt-3 border-t border-[var(--border)]/50 min-h-0">
             <div className="flex items-center justify-between mb-1">
               <span className="text-label text-[var(--text-muted)]">Stocks above 50 DMA — {rsPeriod.toUpperCase()} trend</span>
               <span className="text-label font-mono text-[var(--text-muted)]">{last?.above_50_pct}%</span>
             </div>
-            <Sparkline data={trendData.map(b => b.above_50_pct)} width="100%" dates={trendDates} />
+            <div className="flex-1 min-h-0">
+              <Sparkline data={trendData.map(b => b.above_50_pct)} width="100%" height={80} dates={trendDates} />
+            </div>
             <div className="flex justify-between text-[9px] text-[var(--text-muted)] opacity-50 mt-0.5">
               <span>{firstDate}</span>
               <span>{lastDate}</span>
             </div>
           </div>
         )
-      })()}
+      })() : <div className="flex-1" />}
       {lastUpdated && (
         <div className="text-[9px] text-[var(--text-muted)] opacity-40 mt-2 text-right">
           Updated {new Date(lastUpdated).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
@@ -441,7 +443,7 @@ export default function Market() {
   }
 
   const rotationPanel = rotationData.length > 0 ? (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-full flex flex-col">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 h-[420px] flex flex-col">
       <div className="flex items-center mb-3">
         <span className="text-label font-semibold uppercase tracking-wide text-[var(--text-muted)]">Sector Rotation</span>
         <div className="flex-1" />
@@ -457,7 +459,7 @@ export default function Market() {
 
       {rotationView === 'grid' ? (
         /* ── Quadrant Grid (default) ── */
-        <div className="grid grid-cols-2 gap-2 flex-1">
+        <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-hidden">
           {(['leading', 'weakening', 'improving', 'lagging'] as const).map(q => {
             const meta = QUAD_META[q]
             const items = rotationData.filter(s => s.quadrant === q)
@@ -609,7 +611,7 @@ export default function Market() {
       <div className="h-full overflow-y-auto scrollbar-hide">
         <div className="max-w-5xl mx-auto p-4 space-y-4">
           {/* Regime + Rotation side by side on desktop */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {regimePanel}
             {rotationPanel}
           </div>
