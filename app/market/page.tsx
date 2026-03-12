@@ -56,7 +56,7 @@ function MiniWeeklyBars({ changes }: { changes: number[] }) {
   )
 }
 
-function Sparkline({ data, width: widthProp = 200, height = 32, dates }: { data: number[]; width?: number | string; height?: number; dates?: string[] }) {
+function Sparkline({ data, width: widthProp = 200, height = 40, dates }: { data: number[]; width?: number | string; height?: number; dates?: string[] }) {
   const [hover, setHover] = useState<number | null>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
   const [measuredW, setMeasuredW] = useState(typeof widthProp === 'number' ? widthProp : 200)
@@ -71,36 +71,37 @@ function Sparkline({ data, width: widthProp = 200, height = 32, dates }: { data:
   if (data.length < 2) return null
   const min = Math.min(...data), max = Math.max(...data)
   const range = max - min || 1
-  const pad = 2
-  const xStep = (width - pad * 2) / (data.length - 1)
-  const yScale = (v: number) => height - pad - ((v - min) / range) * (height - pad * 2)
-  const pts = data.map((v, i) => `${pad + i * xStep},${yScale(v)}`).join(' ')
+  const padX = 2, padTop = 4, padBot = 4
+  const xStep = (width - padX * 2) / (data.length - 1)
+  const yScale = (v: number) => padTop + (1 - (v - min) / range) * (height - padTop - padBot)
+  const pts = data.map((v, i) => `${padX + i * xStep},${yScale(v)}`).join(' ')
   const last = data[data.length - 1]
   const color = last >= data[0] ? '#22c55e' : '#ef4444'
 
   const handleMouse = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const x = e.clientX - rect.left
-    const idx = Math.round((x - pad) / xStep)
+    const idx = Math.round((x - padX) / xStep)
     setHover(Math.max(0, Math.min(data.length - 1, idx)))
   }
 
   return (
     <div ref={containerRef} style={{ width: widthProp }} className="relative">
       <svg width={width} height={height} className="block" onMouseMove={handleMouse} onMouseLeave={() => setHover(null)}>
-        <text x={width - 1} y={8} textAnchor="end" fontSize={7} fill="var(--text-muted)" opacity={0.4}>{max.toFixed(0)}%</text>
-        <text x={width - 1} y={height - 1} textAnchor="end" fontSize={7} fill="var(--text-muted)" opacity={0.4}>{min.toFixed(0)}%</text>
+        {/* Fill area under line */}
+        <polygon points={`${padX},${height - padBot} ${pts} ${padX + (data.length - 1) * xStep},${height - padBot}`}
+          fill={color} opacity={0.06} />
         <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         {hover !== null && (
           <>
-            <circle cx={pad + hover * xStep} cy={yScale(data[hover])} r={3} fill={color} stroke="var(--surface)" strokeWidth={1.5} />
-            <line x1={pad + hover * xStep} y1={0} x2={pad + hover * xStep} y2={height} stroke={color} strokeWidth={0.5} opacity={0.3} />
+            <circle cx={padX + hover * xStep} cy={yScale(data[hover])} r={3} fill={color} stroke="var(--surface)" strokeWidth={1.5} />
+            <line x1={padX + hover * xStep} y1={0} x2={padX + hover * xStep} y2={height} stroke={color} strokeWidth={0.5} opacity={0.3} />
           </>
         )}
       </svg>
       {hover !== null && (
-        <div className="absolute -top-6 px-1.5 py-0.5 rounded bg-[var(--surface-light)] border border-[var(--border)] text-[9px] font-mono whitespace-nowrap pointer-events-none shadow-sm"
-          style={{ left: Math.min(Math.max(0, pad + hover * xStep - 30), width - 60) }}>
+        <div className="absolute -top-5 px-1.5 py-0.5 rounded bg-[var(--surface-light)] border border-[var(--border)] text-[9px] font-mono whitespace-nowrap pointer-events-none shadow-sm z-10"
+          style={{ left: Math.min(Math.max(0, padX + hover * xStep - 30), width - 60) }}>
           {dates?.[hover] ? `${dates[hover]}: ` : ''}{data[hover].toFixed(1)}%
         </div>
       )}
@@ -173,7 +174,7 @@ export default function Market() {
             if ((breadthRow.data as Breadth).date) setLastUpdated((breadthRow.data as Breadth).date!)
           }
           const histRows = data.filter(r => r.sector.startsWith('_breadth_'))
-            .map(r => r.data as Breadth).sort((a, b) => (a.date || '').localeCompare(b.date || '')).slice(-30)
+            .map(r => r.data as Breadth).sort((a, b) => (a.date || '').localeCompare(b.date || ''))
           setBreadthHistory(histRows)
           const topRsRow = data.find(r => r.sector === '_top_rs')
           if (topRsRow) setTopRS(topRsRow.data as StockRS[])
