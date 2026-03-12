@@ -36,6 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${sym} — Concall Analysis, Result Reactions & Signals | ScanBreakout`,
     description: desc,
+    alternates: { canonical: `https://scanbreakout.com/stock/${sym}` },
     openGraph: { title: `${sym} Stock Analysis`, description: desc, url: `https://scanbreakout.com/stock/${sym}` },
   }
 }
@@ -215,6 +216,18 @@ export default async function StockPage({ params }: Props) {
           <Link href={`/scan?symbol=${sym}`} className="text-accent hover:underline text-body">View technical chart & patterns →</Link>
         </div>
       )}
+
+      {/* Sector cross-links */}
+      {fund?.sector && (() => {
+        const peers = (allFunds || []).filter(f => f.sector === fund.sector && f.symbol !== sym).sort((a, b) => (b.market_cap || 0) - (a.market_cap || 0)).slice(0, 8)
+        const slug = fund.sector.toLowerCase().replace(/\s+/g, '-')
+        return peers.length > 0 ? (
+          <div className="text-label text-[var(--text-muted)]">
+            <span>More in <Link href={`/sector/${encodeURIComponent(slug)}`} className="text-accent hover:underline">{fund.sector}</Link>: </span>
+            {peers.map((p, i) => <span key={p.symbol}>{i > 0 && ', '}<Link href={`/stock/${p.symbol}`} className="hover:underline hover:text-accent">{p.symbol}</Link></span>)}
+          </div>
+        ) : null
+      })()}
 
       {/* JSON-LD structured data */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({

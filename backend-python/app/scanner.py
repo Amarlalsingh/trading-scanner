@@ -600,7 +600,7 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
         from .ml_scorer import score_signal, THRESHOLD as ML_THRESHOLD, PA_THRESHOLD
         ml_prob = score_signal(df)
     except Exception:
-        PA_THRESHOLD = 0.90
+        PA_THRESHOLD = 0.80
         pass
 
     actionable = [s for s in signals if s.get('drawing', {}).get('status') in
