@@ -2,7 +2,7 @@ name: Refresh Concall Guidance
 
 on:
   schedule:
-    - cron: '0 3,9,15,21 * * 1-5'  # Every 6 hours on weekdays (UTC)
+    # - cron: '0 3,9,15,21 * * 1-5'  # Every 6 hours on weekdays (UTC)
   workflow_dispatch:
 
 jobs:
