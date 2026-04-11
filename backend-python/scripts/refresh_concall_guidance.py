@@ -12,6 +12,7 @@ import base64
 import json
 import logging
 import os
+import re
 import sys
 import time
 
@@ -42,6 +43,7 @@ GROQ_BASE = "https://api.groq.com/openai/v1/chat/completions"
 EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSON matching this EXACT schema (no markdown, no extra fields):
 {
   "quarter": "Q3 FY26",
+  "company_summary": "What this company does, where it is strong, and the one-sentence competitive edge",
   "guidance": [
     {"metric": "Revenue Growth", "target": "15-18%", "timeframe": "FY26"}
   ],
@@ -69,13 +71,13 @@ EXTRACT_PROMPT = '''Analyze this earnings call transcript. Return ONLY valid JSO
   "highlights": ["one line each, max 5"],
   "risks": ["one line each, max 3"],
   "analyst_concerns": ["one line each, max 3"],
-  "company_summary": "What this company does, its market position, and key competitive advantage in 1-2 sentences",
   "key_quote": "single most important verbatim sentence from management",
   "tone": "confident",
   "tone_reasoning": "one sentence"
 }
 STRICT RULES:
 - Use EXACTLY these field names. No variations.
+- company_summary: mandatory unless the transcript is unusable. Write 1-2 crisp sentences in plain English. Cover business model, main segment/product, and moat or market position. No hype.
 - guidance: forward-looking targets with SPECIFIC NUMBERS only. Max 5. Skip vague statements. ALWAYS express as growth % (e.g. "15-18%") not absolute numbers (e.g. "₹33,000 Cr"). If management gives absolute targets, calculate the implied growth % from previous year base.
 - actuals: ONLY 5 most important metrics: Revenue, PAT/Profit, EBITDA/Operating Profit, Margin %, one key business KPI.
 - actuals.yoy_change: format as "+12%" or "-3%" or "stable". Empty string if unknown.
@@ -86,12 +88,34 @@ STRICT RULES:
 - analyst_concerns: topics that multiple analysts asked about. Empty array if no clear pattern.
 - key_quote: the single most actionable/important verbatim sentence from management. Must be a direct quote.
 - tone: "confident" | "cautious" | "defensive" | "neutral". Most should be "neutral".
-- highlights, risks: arrays of strings (not objects).
+- tone_reasoning: explain the tone using evidence from guidance, demand, margins, or commentary. Mention if guidance improved, weakened, or was withdrawn.
+- highlights: arrays of strings (not objects). Focus on "what matters": what improved, what weakened, what changed vs prior commentary, and near-term triggers. Avoid generic praise.
+- risks: arrays of strings (not objects). Must be specific risks or weak spots management/analysts discussed, not boilerplate.
 - Return ONLY the JSON object. No explanation, no markdown.'''
 
 
 def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
     """Scrape Screener.in for concall transcript PDF links."""
+    def parse_quarter(text: str) -> str | None:
+        s = (text or '').upper()
+        m = re.search(r'Q([1-4])\s*FY\s*([0-9]{2,4})', s)
+        if m:
+            fy = m.group(2)
+            fy = fy[-2:] if len(fy) == 4 else fy
+            return f"Q{m.group(1)} FY{fy}"
+        m = re.search(r'(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s+([0-9]{4})', s)
+        if not m:
+            return None
+        month = m.group(1)
+        year = int(m.group(2))
+        if month in ('APR', 'MAY', 'JUN'):
+            return f"Q1 FY{str(year + 1)[-2:]}"
+        if month in ('JUL', 'AUG', 'SEP'):
+            return f"Q2 FY{str(year + 1)[-2:]}"
+        if month in ('OCT', 'NOV', 'DEC'):
+            return f"Q3 FY{str(year + 1)[-2:]}"
+        return f"Q4 FY{str(year)[-2:]}"
+
     for suffix in ['/consolidated/', '/']:
         url = f"https://www.screener.in/company/{symbol}{suffix}"
         try:
@@ -116,7 +140,7 @@ def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
                 if transcript_link:
                     # Try to extract quarter from nearby text
                     text = item.get_text(' ', strip=True)[:100]
-                    links.append({'url': transcript_link, 'context': text})
+                    links.append({'url': transcript_link, 'context': text, 'quarter': parse_quarter(text)})
 
             # Fallback: just find all transcript PDFs
             if not links:
@@ -124,9 +148,17 @@ def get_concall_links(symbol: str, client: httpx.Client) -> list[dict]:
                     title = (a.get('title') or '').lower()
                     href = a.get('href', '')
                     if 'transcript' in title and href.endswith('.pdf'):
-                        links.append({'url': href, 'context': title})
+                        links.append({'url': href, 'context': title, 'quarter': parse_quarter(title)})
 
-            return links[:10]  # last 4 quarters max
+            deduped = []
+            seen = set()
+            for link in links:
+                key = link.get('quarter') or link['url']
+                if key in seen:
+                    continue
+                seen.add(key)
+                deduped.append(link)
+            return deduped[:10]
         except Exception:
             continue
     return []
@@ -423,6 +455,7 @@ def main():
     client = httpx.Client(headers={'User-Agent': 'Mozilla/5.0'}, timeout=30)
     processed = 0
     rate_limit_hits = 0
+    notified_symbols: set[str] = set()
 
     # Build last-processed date and quarter count per symbol for smart skip
     latest_concall_date: dict = {}
@@ -434,26 +467,23 @@ def main():
             latest_concall_date[sym] = max(latest_concall_date.get(sym, ''), row.get('quarter', ''))
             quarters_per_symbol[sym] = quarters_per_symbol.get(sym, 0) + 1
 
-    # Build latest result date per symbol
-    result_dates: dict = {}
-    if cal.data:
-        for row in cal.data:
-            sym = row['symbol']
-            result_dates[sym] = max(result_dates.get(sym, ''), row.get('meeting_date', ''))
-
     for symbol in to_process:
         try:
-            # Smart skip: if stock has concall data AND no new result date, skip
+            # Only revisit processed symbols when a fresh result likely implies a new transcript.
             has_concalls = symbol in latest_concall_date
             has_new_result = symbol in just_reported_set
-            if has_concalls and not has_new_result and quarters_per_symbol.get(symbol, 0) >= 10:
+            if has_concalls and not has_new_result:
                 continue
 
             links = get_concall_links(symbol, client)
             if not links:
                 continue
 
-            new_links = [l for l in links[:10] if l['url'] not in existing_urls]
+            new_links = [
+                l for l in links[:10]
+                if l['url'] not in existing_urls
+                and not (l.get('quarter') and (symbol, l['quarter']) in existing_quarters)
+            ]
             if not new_links:
                 continue
 
@@ -469,6 +499,9 @@ def main():
 
                 guidance = _normalize_concall(guidance)
                 quarter = guidance['quarter'] or link.get('quarter', 'Unknown')
+                if (symbol, quarter) in existing_quarters:
+                    existing_urls.add(link['url'])
+                    continue
 
                 # Merge key_quote and analyst_concerns into existing columns
                 highlights = guidance['highlights']
@@ -482,6 +515,7 @@ def main():
                     'symbol': symbol,
                     'quarter': quarter,
                     'transcript_url': link['url'],
+                    'company_summary': guidance.get('company_summary', ''),
                     'guidance': guidance['guidance'],
                     'actuals': guidance['actuals'],
                     'highlights': highlights,
@@ -489,6 +523,8 @@ def main():
                     'tone': guidance['tone'],
                     'tone_reasoning': guidance['tone_reasoning'],
                     'prev_guidance_met': guidance['prev_guidance_met'],
+                    'key_quote': guidance.get('key_quote', ''),
+                    'analyst_concerns': guidance.get('analyst_concerns', []),
                 }
                 # New fields — store in highlights/risks if DB columns don't exist yet
                 try:
@@ -505,12 +541,14 @@ def main():
                 existing_urls.add(link['url'])
                 logger.info("  %s %s: %s", symbol, quarter, guidance['tone'])
 
-                # Send Telegram notification (compare with previous quarter if exists)
-                prev_q = None
-                prev_data = sb.table('concall_guidance').select('guidance').eq('symbol', symbol).neq('quarter', quarter).order('created_at', desc=True).limit(1).execute()
-                if prev_data.data:
-                    prev_q = prev_data.data[0]
-                _notify_concall(symbol, quarter, guidance, prev_q)
+                # Only notify once per symbol per run — the first processed link is the newest quarter.
+                if symbol not in notified_symbols:
+                    prev_q = None
+                    prev_data = sb.table('concall_guidance').select('guidance').eq('symbol', symbol).neq('quarter', quarter).order('created_at', desc=True).limit(1).execute()
+                    if prev_data.data:
+                        prev_q = prev_data.data[0]
+                    _notify_concall(symbol, quarter, guidance, prev_q)
+                    notified_symbols.add(symbol)
 
                 processed += 1
                 rate_limit_hits = 0  # reset on success

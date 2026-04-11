@@ -18,12 +18,14 @@ interface Reaction { date: string; change_pct: number; vol_ratio: number; week_a
 interface ResultHistory { reactions: Reaction[]; avg_move: number; bias: string; up_ratio: string; quarterly: any }
 interface ConcallQuarter {
   quarter: string
+  company_summary?: string
   tone: string
   tone_reasoning?: string
   key_quote?: string
   transcript_url?: string
   guidance: { metric: string; target: string; timeframe: string }[]
   actuals: { metric: string; value: string; yoy_change: string }[]
+  growth_drivers?: { driver: string; category: string; impact: string }[]
   highlights: string[]
   risks: string[]
   analyst_concerns?: string[]
@@ -341,6 +343,7 @@ function ResultDetail({ sym, hist, concalls, price, sigs, onClose }: {
             <span className={`text-label px-1.5 py-0.5 rounded font-medium ml-auto ${cc.tone === 'confident' ? 'bg-bull/10 text-bull' : cc.tone === 'cautious' ? 'bg-yellow-400/10 text-yellow-400' : cc.tone === 'defensive' ? 'bg-bear/10 text-bear' : 'bg-[var(--surface-light)] text-[var(--text-muted)]'}`}>{cc.tone}</span>
             {cred.total > 0 && <span className={`text-label px-1.5 py-0.5 rounded font-medium ${cred.color}`}>{cred.icon} guidance</span>}
           </div>
+          {cc.company_summary && <p className="text-label text-[var(--text-muted)]">{cc.company_summary}</p>}
           {cc.key_quote && <div className="border-l-2 border-accent/40 pl-3"><p className="text-label text-[var(--text-muted)] italic">"{cc.key_quote}"</p></div>}
           {cc.tone_reasoning && <p className="text-label text-[var(--text-muted)]">{cc.tone_reasoning}</p>}
           {cc.actuals?.length > 0 && (
@@ -392,6 +395,12 @@ function ResultDetail({ sym, hist, concalls, price, sigs, onClose }: {
               <div>
                 <div className="text-label text-[var(--text-muted)] mb-1">Highlights</div>
                 {cc.highlights.slice(0, 3).map((h: string, k: number) => <div key={k} className="text-label text-[var(--text-muted)] py-0.5 flex gap-1.5"><span className="text-bull">•</span>{h}</div>)}
+              </div>
+            )}
+            {cc.growth_drivers && cc.growth_drivers.length > 0 && (
+              <div>
+                <div className="text-label text-[var(--text-muted)] mb-1">Growth Drivers</div>
+                {cc.growth_drivers.slice(0, 3).map((d, k) => <div key={k} className="text-label text-[var(--text-muted)] py-0.5 flex gap-1.5"><span className="text-bull">↗</span>{d.driver}</div>)}
               </div>
             )}
             {cc.risks?.length > 0 && (

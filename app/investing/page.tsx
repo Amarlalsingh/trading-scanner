@@ -15,10 +15,11 @@ interface Stock { symbol: string; name: string }
 interface Portfolio { increase: Stock[]; new: Stock[]; hold: Stock[]; trim: Stock[]; eliminate: Stock[]; updated: string }
 interface Fund { symbol: string; sales_growth_ttm?: number; profit_growth_ttm?: number; opm_latest?: number; opm_expanding?: boolean; roe_latest?: number; roe_improving?: boolean; sales_growth_3y?: number; profit_growth_3y?: number; pe_ratio?: number; market_cap?: number; sector?: string }
 interface CQ {
-  quarter: string; tone: string; tone_reasoning?: string; key_quote?: string; transcript_url?: string
+  quarter: string; tone: string; tone_reasoning?: string; key_quote?: string; transcript_url?: string; company_summary?: string
   guidance: { metric: string; target: string; timeframe: string }[]
   actuals: { metric: string; value: string; yoy_change: string }[]
   highlights: string[]; risks: string[]
+  growth_drivers?: { driver: string; category: string; impact: string }[]
   analyst_concerns?: string[]
   prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[]
 }
@@ -198,8 +199,7 @@ function ConcallModal({ symbol, quarters, fund, resultHist, onClose }: { symbol:
   const allM = Array.from(new Set(latest.actuals.map(a => normalizeMetric(a.metric))))
   const metricNames = [...PRIORITY.filter(m => allM.includes(m)), ...allM.filter(m => !PRIORITY.includes(m))].slice(0, 5)
 
-  const growthDrivers = latest.highlights.filter(h =>
-    /store|plant|capex|capacity|expansion|launch|market share|utiliz|new product|new geograph|entering|commissioning/i.test(h))
+  const growthDrivers = (latest.growth_drivers || []).map(d => d.driver).filter(Boolean).slice(0, 4)
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm" onClick={onClose}>
@@ -288,6 +288,13 @@ function ConcallModal({ symbol, quarters, fund, resultHist, onClose }: { symbol:
             <div>
               <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Growth Drivers</div>
               {growthDrivers.map((d, i) => <div key={i} className="text-body text-bull/80 py-0.5">{d}</div>)}
+            </div>
+          )}
+
+          {latest.company_summary && (
+            <div>
+              <div className="text-label text-[var(--text-muted)] uppercase tracking-wide mb-1">Business Snapshot</div>
+              <div className="text-body text-[var(--text-muted)]">{latest.company_summary}</div>
             </div>
           )}
 

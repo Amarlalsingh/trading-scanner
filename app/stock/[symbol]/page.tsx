@@ -9,7 +9,7 @@ async function cdn<T>(path: string): Promise<T | null> {
   } catch { return null }
 }
 
-interface CQ { quarter: string; tone: string; tone_reasoning?: string; key_quote?: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[] }
+interface CQ { quarter: string; tone: string; tone_reasoning?: string; key_quote?: string; company_summary?: string; guidance: { metric: string; target: string; timeframe: string }[]; actuals: { metric: string; value: string; yoy_change: string }[]; highlights: string[]; risks: string[]; growth_drivers?: { driver: string; category: string; impact: string }[]; prev_guidance_met?: { metric: string; guided: string; actual: string; verdict: string }[] }
 interface Fund { symbol: string; sector?: string; market_cap?: number; pe?: number; roe?: number; sales_growth_ttm?: number; profit_growth_ttm?: number; rs_rank?: number }
 interface Reaction { date: string; change_pct: number; vol_ratio: number }
 interface ResultHist { avg_move: number; bias: string; up_ratio: string; reactions?: Reaction[] }
@@ -142,6 +142,7 @@ export default async function StockPage({ params }: Props) {
           {/* Latest quarter detail */}
           {latest && (
             <div className="space-y-3">
+              {latest.company_summary && <p className="text-label text-[var(--text-muted)]">{latest.company_summary}</p>}
               {latest.key_quote && <div className="text-body italic text-[var(--text-muted)] border-l-2 border-accent/30 pl-3">&ldquo;{latest.key_quote}&rdquo;</div>}
               {latest.tone_reasoning && <p className="text-label text-[var(--text-muted)]">{latest.tone_reasoning}</p>}
 
@@ -190,6 +191,12 @@ export default async function StockPage({ params }: Props) {
 
               {/* Highlights + Risks */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {latest.growth_drivers && latest.growth_drivers.length > 0 && (
+                  <div>
+                    <div className="text-label text-[var(--text-muted)] mb-1">Growth Drivers</div>
+                    {latest.growth_drivers.slice(0, 4).map((d, i) => <div key={i} className="text-label text-[var(--text-muted)] py-0.5"><span className="text-bull">↗</span> {d.driver}</div>)}
+                  </div>
+                )}
                 {latest.highlights.length > 0 && (
                   <div>
                     <div className="text-label text-[var(--text-muted)] mb-1">Highlights</div>

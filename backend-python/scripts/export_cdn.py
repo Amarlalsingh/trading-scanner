@@ -107,6 +107,7 @@ def export_all(sb) -> None:
             for row in rows:
                 cg.setdefault(row['symbol'], []).append({
                     'quarter':           row['quarter'],
+                    'company_summary':   row.get('company_summary', ''),
                     'guidance':          row.get('guidance', []),
                     'actuals':           row.get('actuals', []),
                     'highlights':        row.get('highlights', []),
@@ -116,6 +117,9 @@ def export_all(sb) -> None:
                     'prev_guidance_met': row.get('prev_guidance_met', []),
                     'key_quote':         row.get('key_quote', ''),
                     'analyst_concerns':  row.get('analyst_concerns', []),
+                    'growth_drivers':    row.get('growth_drivers', []),
+                    'market_position':   row.get('market_position', {}),
+                    'capex_cycle':       row.get('capex_cycle', {}),
                     'transcript_url':    row.get('transcript_url', ''),
                 })
             upload('api/concall_guidance.json', cg)
