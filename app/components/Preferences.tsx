@@ -103,6 +103,7 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
   const [alertsLoaded, setAlertsLoaded] = useState(false)
   const [telegramConnected, setTelegramConnected] = useState(false)
   const [telegramUsername, setTelegramUsername] = useState<string | null>(null)
+  const [telegramNotice, setTelegramNotice] = useState<string | null>(null)
   const [alertPrefs, setAlertPrefs] = useState({
     resultTMinus1: true,
     resultLive: true,
@@ -130,6 +131,7 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
         setAlertPrefs(data.preferences)
         setTelegramConnected(Boolean(data.telegram.connected))
         setTelegramUsername(data.telegram.username || null)
+        setTelegramNotice(null)
         setAlertsLoaded(true)
       })
       .catch(() => {})
@@ -157,9 +159,11 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
   const connectTelegram = async () => {
     try {
       const data = await createTelegramLink()
+      setTelegramNotice('Telegram opened. Press Start in the bot chat to finish linking.')
       window.open(data.botUrl, '_blank', 'noopener,noreferrer')
-    } catch {
-      alert('Telegram connect is not configured yet.')
+    } catch (error: any) {
+      const message = typeof error?.message === 'string' && error.message ? error.message : 'Telegram connect failed.'
+      alert(message)
     }
   }
 
@@ -205,7 +209,11 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
               </button>
             </div>
             <div className="text-[10px] text-[var(--text-muted)]">
-              {alertsLoading ? 'Loading alert settings...' : telegramConnected ? `Connected${telegramUsername ? ` as @${telegramUsername}` : ''}` : 'Connect the bot to receive watchlist result alerts.'}
+              {alertsLoading
+                ? 'Loading alert settings...'
+                : telegramConnected
+                  ? `Connected${telegramUsername ? ` as @${telegramUsername}` : ''}. Add stocks to your watchlist to receive result alerts here.`
+                  : telegramNotice || 'Connect the bot to receive watchlist result alerts.'}
             </div>
             <label className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
               <span>Result tomorrow</span>

@@ -18,6 +18,7 @@ export interface Env {
   DB: D1Database
   ALERTS_SERVICE_TOKEN: string
   INTERNAL_ALERTS_TOKEN: string
+  TELEGRAM_BOT_TOKEN?: string
   TELEGRAM_BOT_USERNAME?: string
   TELEGRAM_WEBHOOK_SECRET?: string
 }
@@ -59,6 +60,20 @@ function normalizeEmail(input: string) {
 
 function normalizeSymbol(input: string) {
   return input.trim().toUpperCase()
+}
+
+async function sendTelegramMessage(env: Env, chatId: string, text: string) {
+  if (!env.TELEGRAM_BOT_TOKEN || !chatId) return false
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: 'Markdown',
+    }),
+  }).catch(() => null)
+  return Boolean(res?.ok)
 }
 
 async function ensureUser(db: D1Database, email: string) {
@@ -142,6 +157,11 @@ async function handleTelegramWebhook(request: Request, env: Env) {
     WHERE token = ?
   `).bind(token).first<any>()
   if (!link || link.used_at || new Date(link.expires_at).getTime() < Date.now()) {
+    await sendTelegramMessage(
+      env,
+      chatId,
+      'This link is invalid or has expired. Go back to ScanBreakout and tap Connect Telegram again.'
+    )
     return json({ ok: true, linked: false })
   }
   const username = message?.from?.username ? String(message.from.username) : null
@@ -158,6 +178,11 @@ async function handleTelegramWebhook(request: Request, env: Env) {
   await env.DB.prepare(`
     UPDATE telegram_link_tokens SET used_at = CURRENT_TIMESTAMP WHERE token = ?
   `).bind(token).run()
+  await sendTelegramMessage(
+    env,
+    chatId,
+    `Telegram alerts are now linked to *${link.email}*.\n\nAdd stocks to your website watchlist to receive result alerts here.`
+  )
   return json({ ok: true, linked: true })
 }
 
