@@ -1,0 +1,16 @@
+name = "scanbreakout-alerts"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "scanbreakout-alerts"
+database_id = "replace-me"
+
+[vars]
+TELEGRAM_BOT_USERNAME = "ScanBreakoutBot"
+
+# Secrets to set with `wrangler secret put`:
+# ALERTS_SERVICE_TOKEN
+# INTERNAL_ALERTS_TOKEN
+# TELEGRAM_WEBHOOK_SECRET

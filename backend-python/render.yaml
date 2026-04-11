@@ -14,3 +14,47 @@ services:
         fromSecret: SUPABASE_URL
       - key: SUPABASE_SERVICE_ROLE_KEY
         fromSecret: SUPABASE_SERVICE_ROLE_KEY
+  - type: cron
+    name: result-reminder-alerts
+    env: python
+    region: oregon
+    plan: free
+    rootDir: backend-python
+    schedule: "30 13 * * 1-5"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/send_watchlist_result_alerts.py --mode reminder
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.13
+      - key: SUPABASE_URL
+        fromSecret: SUPABASE_URL
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        fromSecret: SUPABASE_SERVICE_ROLE_KEY
+      - key: ALERTS_SERVICE_URL
+        fromSecret: ALERTS_SERVICE_URL
+      - key: INTERNAL_ALERTS_TOKEN
+        fromSecret: INTERNAL_ALERTS_TOKEN
+      - key: TELEGRAM_BOT_TOKEN
+        fromSecret: TELEGRAM_BOT_TOKEN
+  - type: cron
+    name: result-live-alerts
+    env: python
+    region: oregon
+    plan: free
+    rootDir: backend-python
+    schedule: "*/10 10-16 * * 1-5"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/send_watchlist_result_alerts.py --mode live
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.13
+      - key: SUPABASE_URL
+        fromSecret: SUPABASE_URL
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        fromSecret: SUPABASE_SERVICE_ROLE_KEY
+      - key: ALERTS_SERVICE_URL
+        fromSecret: ALERTS_SERVICE_URL
+      - key: INTERNAL_ALERTS_TOKEN
+        fromSecret: INTERNAL_ALERTS_TOKEN
+      - key: TELEGRAM_BOT_TOKEN
+        fromSecret: TELEGRAM_BOT_TOKEN

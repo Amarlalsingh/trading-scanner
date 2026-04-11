@@ -35,6 +35,26 @@ def _send(text: str, parse_mode: str = "Markdown") -> bool:
         return False
 
 
+def send_direct_message(chat_id: str, text: str, parse_mode: str = "Markdown") -> bool:
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not token or not chat_id:
+        logger.warning("Telegram direct message not configured")
+        return False
+    try:
+        r = httpx.post(
+            API.format(token=token, method="sendMessage"),
+            json={"chat_id": chat_id, "text": text[:4096], "parse_mode": parse_mode},
+            timeout=10,
+        )
+        if r.status_code == 200 and r.json().get("ok"):
+            return True
+        logger.error("Telegram DM API: %s %s", r.status_code, r.text[:200])
+        return False
+    except Exception as e:
+        logger.error("Telegram DM failed: %s", e)
+        return False
+
+
 def _send_photo(photo_url: str, caption: str = "") -> bool:
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = os.getenv("TELEGRAM_CHANNEL_ID")

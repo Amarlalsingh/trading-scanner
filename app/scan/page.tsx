@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { PAYWALL_ENABLED, PLANS } from '../lib/paywall'
 import { supabase } from '../lib/supabase'
+import { addWatchlistSymbol, fetchUserWatchlist, removeWatchlistSymbol } from '../lib/user-api'
 import { fetchCDN, fetchSymbolSignals } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
 import StockChart from '../components/StockChart'
@@ -64,11 +65,12 @@ function useWatchlist() {
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
-    // RLS handles scoping: returns user's watchlist + global default
-    supabase.from('watchlist').select('symbol').then(({ data }) => {
-      setList(data?.map(r => r.symbol) || [])
-      setLoaded(true)
-    })
+    let active = true
+    fetchUserWatchlist()
+      .then(data => { if (active) setList(data.symbols || []) })
+      .catch(() => { if (active) setList([]) })
+      .finally(() => { if (active) setLoaded(true) })
+    return () => { active = false }
   }, [])
 
   const toggle = useCallback(async (sym: string) => {
@@ -80,7 +82,9 @@ function useWatchlist() {
     }
     setList(prev => {
       if (prev.includes(sym)) {
-        supabase.from('watchlist').delete().eq('symbol', sym).then()
+        removeWatchlistSymbol(sym).catch(() => {
+          setList(curr => curr.includes(sym) ? curr : [...curr, sym])
+        })
         return prev.filter(s => s !== sym)
       }
       // Paywall: limit watchlist size for free users
@@ -88,7 +92,9 @@ function useWatchlist() {
         alert(`Free plan allows up to ${PLANS.free.watchlistLimit} watchlist stocks. Upgrade to Pro for unlimited.`)
         return prev
       }
-      supabase.from('watchlist').upsert({ symbol: sym }).then()
+      addWatchlistSymbol(sym).catch(() => {
+        setList(curr => curr.filter(s => s !== sym))
+      })
       return [...prev, sym]
     })
   }, [])
@@ -254,7 +260,9 @@ function Dashboard() {
 
   useEffect(() => { loadCDNData() }, [])
 
-  useEffect(() => { fetchStocks() }, [])
+  useEffect(() => {
+    if (watchlist.loaded) fetchStocks()
+  }, [watchlist.loaded, watchlist.list.join(',')])
 
   // Live prices from Yahoo Finance during market hours
   useEffect(() => {
@@ -323,8 +331,7 @@ function Dashboard() {
 
   const fetchStocks = async () => {
     try {
-      const { data: wl } = await supabase.from('watchlist').select('symbol')
-      const wlSymbols = wl?.map(r => r.symbol) || []
+      const wlSymbols = watchlist.list
       if (wlSymbols.length) {
         const allRows: StockRow[] = []
         for (let i = 0; i < wlSymbols.length; i += 50) {

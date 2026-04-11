@@ -9,6 +9,7 @@
 import { useState, useEffect } from 'react'
 import { fetchCDN } from '../lib/cdn'
 import { supabase } from '../lib/supabase'
+import { fetchUserWatchlist } from '../lib/user-api'
 import Link from 'next/link'
 import FadeIn from '../components/FadeIn'
 
@@ -66,7 +67,7 @@ export default function Results() {
       fetchCDN<Record<string, ConcallQuarter[]>>('api/concall_guidance.json').catch(() => ({})),
       fetchCDN<PriceData[]>('api/prices.json').catch(() => []),
       fetchCDN<SignalData[]>('api/signals.json').catch(() => []),
-      supabase.from('watchlist').select('symbol').then(r => r.data || []),
+      fetchUserWatchlist().then(r => r.symbols.map(symbol => ({ symbol }))).catch(() => []),
     ]).then(([cal, hist, cc, px, sigs, wl]) => {
       setResults(cal)
       setHistory(hist)

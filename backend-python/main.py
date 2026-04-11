@@ -147,18 +147,6 @@ async def trigger_backfill(symbols: str = "", full: bool = False):
 
 # ── Admin: Run scanner ─────────────────────────────────
 
-# ── Admin: Run scanner ─────────────────────────────────
-
-@app.get("/api/news")
-async def get_news(days_back: int = 0):
-    """Fetch BSE news, result calendar, and actions for watchlist stocks."""
-    r = sb().table("watchlist").select("symbol").execute()
-    symbols = [row["symbol"] for row in r.data]
-    if not symbols:
-        return {"results": [], "announcements": [], "actions": []}
-    from app.news import fetch_news_for_symbols
-    return fetch_news_for_symbols(symbols, days_back=days_back)
-
 @app.post("/api/run_scanner")
 async def run_scanner(symbols: str = "", limit: int = 0):
     import asyncio

@@ -113,6 +113,8 @@ NEXT_PUBLIC_R2_URL=https://trading-scanner.amarlalsingh1503.workers.dev
 NEXT_PUBLIC_PAYWALL_ENABLED=false  (set true to enable paywall)
 NEXT_PUBLIC_PRO_WHITELIST=amarlalsingh1503@gmail.com
 NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_live_xxxx  (when ready)
+ALERTS_SERVICE_URL=https://scanbreakout-alerts.amarlalsingh1503.workers.dev
+ALERTS_SERVICE_TOKEN=<same value as Cloudflare Worker secret ALERTS_SERVICE_TOKEN>
 NEXTAUTH_URL=https://www.scanbreakout.com
 NEXTAUTH_SECRET=<generated>
 GOOGLE_CLIENT_ID=<from Google Cloud Console>
@@ -126,6 +128,8 @@ SUPABASE_SERVICE_KEY
 R2_ACCESS_KEY_ID
 R2_SECRET_ACCESS_KEY
 R2_BUCKET
+ALERTS_SERVICE_URL=https://scanbreakout-alerts.amarlalsingh1503.workers.dev
+INTERNAL_ALERTS_TOKEN=<same value as Cloudflare Worker secret INTERNAL_ALERTS_TOKEN>
 GEMINI_API_KEY
 TELEGRAM_BOT_TOKEN
 TELEGRAM_CHANNEL_ID

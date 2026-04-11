@@ -11,6 +11,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { fetchCDN } from '../lib/cdn'
+import { fetchUserWatchlist } from '../lib/user-api'
 import { usePrefs } from '../lib/prefs'
 import Link from 'next/link'
 import FiiDiiPanel from './components/FiiDiiPanel'
@@ -133,9 +134,9 @@ export default function Market() {
   const { prefs } = usePrefs()
 
   useEffect(() => {
-    supabase.from('watchlist').select('symbol').then(({ data }) => {
-      setWatchlistSymbols(new Set(data?.map(r => r.symbol) || []))
-    })
+    fetchUserWatchlist()
+      .then(data => setWatchlistSymbols(new Set(data.symbols || [])))
+      .catch(() => setWatchlistSymbols(new Set()))
   }, [])
 
   const [allStocks, setAllStocks] = useState<StockRS[]>([])

@@ -1,6 +1,7 @@
 'use client'
 import { useState, useRef, useEffect } from 'react'
 import { usePrefs } from '../lib/prefs'
+import { createTelegramLink, fetchUserAlerts, saveUserAlerts } from '../lib/user-api'
 
 const MCAP_OPTIONS = [
   { label: 'All stocks', value: 0 },
@@ -98,6 +99,17 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
   const { prefs, update } = usePrefs()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const [alertsLoading, setAlertsLoading] = useState(false)
+  const [alertsLoaded, setAlertsLoaded] = useState(false)
+  const [telegramConnected, setTelegramConnected] = useState(false)
+  const [telegramUsername, setTelegramUsername] = useState<string | null>(null)
+  const [alertPrefs, setAlertPrefs] = useState({
+    resultTMinus1: true,
+    resultLive: true,
+    quietHoursStart: '22:30',
+    quietHoursEnd: '07:30',
+    timezone: 'Asia/Kolkata',
+  })
 
   useEffect(() => {
     const handler = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
@@ -110,11 +122,45 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
   const [isDark, setIsDark] = useState(false)
   useEffect(() => { setIsDark(document.documentElement.classList.contains('dark')) }, [open])
 
+  useEffect(() => {
+    if (!open || alertsLoaded || !user.email) return
+    setAlertsLoading(true)
+    fetchUserAlerts()
+      .then(data => {
+        setAlertPrefs(data.preferences)
+        setTelegramConnected(Boolean(data.telegram.connected))
+        setTelegramUsername(data.telegram.username || null)
+        setAlertsLoaded(true)
+      })
+      .catch(() => {})
+      .finally(() => setAlertsLoading(false))
+  }, [open, alertsLoaded, user.email])
+
   const toggleTheme = () => {
     const next = !isDark
     document.documentElement.classList.toggle('dark', next)
     localStorage.theme = next ? 'dark' : 'light'
     setIsDark(next)
+  }
+
+  const updateAlerts = async (partial: Partial<typeof alertPrefs>) => {
+    const next = { ...alertPrefs, ...partial }
+    setAlertPrefs(next)
+    try {
+      const data = await saveUserAlerts(partial)
+      setAlertPrefs(data.preferences)
+      setTelegramConnected(Boolean(data.telegram.connected))
+      setTelegramUsername(data.telegram.username || null)
+    } catch {}
+  }
+
+  const connectTelegram = async () => {
+    try {
+      const data = await createTelegramLink()
+      window.open(data.botUrl, '_blank', 'noopener,noreferrer')
+    } catch {
+      alert('Telegram connect is not configured yet.')
+    }
   }
 
   return (
@@ -149,6 +195,26 @@ export function ProfileMenu({ user, onSignOut }: { user: { email?: string | null
             <button onClick={toggleTheme} className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] transition">
               {isDark ? '☀ Light' : '🌙 Dark'}
             </button>
+          </div>
+
+          <div className="pt-2 border-t border-[var(--border)] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Telegram Alerts</span>
+              <button onClick={connectTelegram} className="text-[10px] text-accent hover:underline">
+                {telegramConnected ? 'Reconnect' : 'Connect'}
+              </button>
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)]">
+              {alertsLoading ? 'Loading alert settings...' : telegramConnected ? `Connected${telegramUsername ? ` as @${telegramUsername}` : ''}` : 'Connect the bot to receive watchlist result alerts.'}
+            </div>
+            <label className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+              <span>Result tomorrow</span>
+              <input type="checkbox" className="accent-[var(--accent)]" checked={alertPrefs.resultTMinus1} onChange={e => updateAlerts({ resultTMinus1: e.target.checked })} />
+            </label>
+            <label className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+              <span>Result live</span>
+              <input type="checkbox" className="accent-[var(--accent)]" checked={alertPrefs.resultLive} onChange={e => updateAlerts({ resultLive: e.target.checked })} />
+            </label>
           </div>
 
           <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
