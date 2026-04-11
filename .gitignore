@@ -4,6 +4,8 @@ __pycache__/
 .env
 .env.local
 .env.production
+.codex
+.codex/
 .idea/
 .next/
 .venv/
@@ -20,6 +22,8 @@ __pycache__/
 # Database
 # Dependencies
 # Environment files
+.dev.vars
+.wrangler/
 # IDE
 # Logs
 # OS
