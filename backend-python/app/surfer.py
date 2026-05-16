@@ -37,13 +37,17 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
     high = df['high']
     low = df['low']
 
-    def _weeks_above_active_ema(close_s: pd.Series, ema_s: pd.Series) -> int:
+    def _consecutive_days_above_active_ema(close_s: pd.Series, ema_s: pd.Series) -> int:
         consec_days = 0
         for i in range(len(close_s) - 1, -1, -1):
             if float(close_s.iloc[i]) > float(ema_s.iloc[i]):
                 consec_days += 1
             else:
                 break
+        return consec_days
+
+    def _weeks_above_active_ema(close_s: pd.Series, ema_s: pd.Series) -> int:
+        consec_days = _consecutive_days_above_active_ema(close_s, ema_s)
         if consec_days <= 0:
             return 0
         return max(1, consec_days // 5)
@@ -177,6 +181,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
         else:
             status = 'CAUTION'
 
+        days_above_ema = _consecutive_days_above_active_ema(close, ema)
         found_ema = {
             'symbol': symbol,
             'ema': label,
@@ -190,7 +195,8 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             'bounce_pcts': bounce_pcts,
             'median_bounce_pct': median_bounce_pct,
             'ema_slope': round((ema_val - ema_20_ago) / ema_20_ago * 100, 1),
-            'weeks_above_ema': _weeks_above_active_ema(close, ema),
+            'days_above_ema': days_above_ema,
+            'weeks_above_ema': max(1, days_above_ema // 5) if days_above_ema > 0 else 0,
             'status': status,
             'exit_confirm_days': exit_days,
         }

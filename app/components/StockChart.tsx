@@ -245,7 +245,7 @@ function MAToggle({ type, config, onChange }: {
 
 // ── Main Chart ─────────────────────────────────────────
 
-export default function StockChart({ symbol, overlayLines, activeSignalPattern }: { symbol: string; overlayLines?: { price: number; color: string; label: string }[]; activeSignalPattern?: string }) {
+export default function StockChart({ symbol, overlayLines, activeSignalPattern, showPatternOverlaysDefault = true }: { symbol: string; overlayLines?: { price: number; color: string; label: string }[]; activeSignalPattern?: string; showPatternOverlaysDefault?: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
@@ -259,7 +259,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const [interval, setInterval] = useState<CandleInterval>('1D')
   const [smaConfig, setSmaConfig] = useState<MAConfig>(() => loadMAConfig('SMA'))
   const [emaConfig, setEmaConfig] = useState<MAConfig>(() => loadMAConfig('EMA'))
-  const [showPatterns, setShowPatterns] = useState(true)
+  const [showPatterns, setShowPatterns] = useState(showPatternOverlaysDefault)
   const [showSR, setShowSR] = useState(false)
   const patternSeriesRef = useRef<{series: ISeriesApi<'Line'>; pattern: string}[]>([])
   const overlaySeriesRef = useRef<ISeriesApi<'Line'>[]>([])
@@ -274,6 +274,10 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
   const [measureRect, setMeasureRect] = useState<{ pct: string; bars: number; y1: number; y2: number; x1: number; x2: number; label: string } | null>(null)
   const [measureRectSelected, setMeasureRectSelected] = useState(false)
   const measureSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+
+  useEffect(() => {
+    setShowPatterns(showPatternOverlaysDefault)
+  }, [showPatternOverlaysDefault, symbol])
 
   // Load/save user horizontal lines from localStorage
   const getUserLines = (sym: string): number[] => {
@@ -304,14 +308,13 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
 
   // Toggle pattern + surfer EMA visibility when active signal changes
   useEffect(() => {
-    if (!showPatterns) return
     for (const { series, pattern } of patternSeriesRef.current) {
       try {
-        const visible = !activeSignalPattern || pattern === activeSignalPattern
+        const visible = showPatterns && (!activeSignalPattern || pattern === activeSignalPattern)
         series.applyOptions({ visible })
       } catch {}
     }
-    // Surfer EMAs: show only when no specific signal is active, or when a Surfer signal is active
+    // Surfer EMAs remain visible independently from pattern overlays.
     for (const s of surferEmaSeriesRef.current) {
       try {
         const visible = !activeSignalPattern || activeSignalPattern.startsWith('Surfer')
@@ -877,7 +880,6 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern }
             setShowPatterns(v => {
               const next = !v
               patternSeriesRef.current.forEach(s => { try { s.series.applyOptions({ visible: next }) } catch {} })
-              surferEmaSeriesRef.current.forEach(s => { try { s.applyOptions({ visible: next }) } catch {} })
               return next
             })
           }} className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition ${showPatterns ? 'text-white bg-gray-700' : 'text-gray-600 hover:text-gray-400'}`}>

@@ -156,12 +156,12 @@ def send_derivatives_ready_table(signals: List[Dict]) -> bool:
         ema_period = drawing.get('ema_period')
         status = drawing.get('status')
         stage2_weeks = int(conf.get('stage2_weeks') or 0)
-        weeks_above_ema = int(drawing.get('weeks_above_ema') or 0)
+        days_above_ema = int(drawing.get('days_above_ema') or 0)
         if ema_period not in (10, 20):
             continue
         if status not in ('ENTRY', 'NEAR_EMA'):
             continue
-        if stage2_weeks <= 0 or weeks_above_ema <= 0:
+        if stage2_weeks <= 0 or days_above_ema < 4:
             continue
 
         setup = f"{ema_period} EMA {'retest' if status == 'ENTRY' else 'rebound'}"
@@ -169,7 +169,7 @@ def send_derivatives_ready_table(signals: List[Dict]) -> bool:
             'symbol': str(s.get('symbol') or ''),
             'setup': setup,
             'stage2_weeks': stage2_weeks,
-            'weeks_above_ema': weeks_above_ema,
+            'days_above_ema': days_above_ema,
             'status_rank': 0 if status == 'ENTRY' else 1,
             'ema_rank': 0 if ema_period == 10 else 1,
             'score': float(s.get('ml_score') or s.get('confidence') or 0),
@@ -192,7 +192,7 @@ def send_derivatives_ready_table(signals: List[Dict]) -> bool:
             f"{r['symbol']:<{symbol_w}}  "
             f"{r['setup']:<{setup_w}}  "
             f"{str(r['stage2_weeks']) + 'w':<{stage_w}}  "
-            f"{str(r['weeks_above_ema']) + 'w':<{above_w}}"
+            f"{str(r['days_above_ema']) + 'd':<{above_w}}"
         )
 
     def _render(table_rows: List[str], hidden: int = 0) -> str:

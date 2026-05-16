@@ -25,6 +25,7 @@ export interface StockRow {
     ema_period?: number | null
     stage2?: boolean
     stage2_weeks?: number
+    days_above_ema?: number | null
     weeks_above_ema?: number | null
     distance_pct?: number | null
     entry_price?: number | null
@@ -78,9 +79,9 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
     : null
 
   const derivativesSummary = [
-    surferSetup,
+    surferSetup || (stock.status === 'BREAKOUT' ? 'Breakout setup' : null),
     stock.meta?.stage2_weeks ? `Stage 2 ${stock.meta.stage2_weeks}w` : null,
-    stock.meta?.weeks_above_ema ? `Above EMA ${stock.meta.weeks_above_ema}w` : null,
+    stock.meta?.days_above_ema ? `Above EMA ${stock.meta.days_above_ema}d` : null,
   ].filter(Boolean).join(' • ')
 
   return (

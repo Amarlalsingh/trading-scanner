@@ -47,6 +47,11 @@ function formatTimestamp(timestamp: string): string {
   }
 }
 
+function parseLocalDate(dateStr: string): Date {
+  const [year, month, day] = dateStr.split('-').map(Number)
+  return new Date(year, (month || 1) - 1, day || 1)
+}
+
 interface SignalDetail {
   pattern: string
   signal_type: string
@@ -247,7 +252,7 @@ function Dashboard() {
         const now = new Date(); now.setHours(0,0,0,0)
         for (const r of results) {
           try {
-            const d = new Date(r.meeting_date)
+            const d = parseLocalDate(r.meeting_date)
             const days = Math.round((d.getTime() - now.getTime()) / 86400000)
             if (days >= 0 && days <= 7) cdnResults.current.set(r.symbol, { meeting_date: r.meeting_date, days })
           } catch {}
