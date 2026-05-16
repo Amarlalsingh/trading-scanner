@@ -25,6 +25,7 @@ export interface StockRow {
     ema_period?: number | null
     stage2?: boolean
     stage2_weeks?: number
+    weeks_above_ema?: number | null
     distance_pct?: number | null
     entry_price?: number | null
     stop_loss?: number | null
@@ -41,13 +42,14 @@ const STATUS_COLOR: Record<string, string> = {
   WATCH: 'text-[var(--text-muted)]', BREAKDOWN: 'text-bear',
 }
 
-export function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resultDays }: {
+export function StockListItem({ stock, selected, onSelect, watched, onToggleWatch, resultDays, variant = 'default' }: {
   stock: StockRow
   selected: boolean
   onSelect: (s: string) => void
   watched: boolean
   onToggleWatch: (s: string) => void
   resultDays?: number
+  variant?: 'default' | 'derivatives'
 }) {
   const prevPrice = useRef(stock.price)
   const [tick, setTick] = useState('')
@@ -65,6 +67,22 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
   const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
   const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
 
+  const surferSetup = stock.meta?.ema_period
+    ? `${stock.meta.ema_period} EMA ${
+        stock.surfer_status === 'ENTRY' ? 'retest' :
+        stock.surfer_status === 'NEAR_EMA' ? 'rebound' :
+        stock.surfer_status === 'SURFING' ? 'support' :
+        stock.surfer_status === 'EXIT' ? 'break' :
+        'setup'
+      }`
+    : null
+
+  const derivativesSummary = [
+    surferSetup,
+    stock.meta?.stage2_weeks ? `Stage 2 ${stock.meta.stage2_weeks}w` : null,
+    stock.meta?.weeks_above_ema ? `Above EMA ${stock.meta.weeks_above_ema}w` : null,
+  ].filter(Boolean).join(' • ')
+
   return (
     <div data-symbol={stock.symbol} onClick={() => onSelect(stock.symbol)}
       className={`flex items-center gap-2 px-3 py-2.5 md:py-2 cursor-pointer border-l-2 transition ${tick} ${
@@ -78,12 +96,12 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
           <span className="text-body font-medium truncate">{stock.symbol}</span>
-          {stock.meta?.ema_period ? (
+          {variant !== 'derivatives' && stock.meta?.ema_period ? (
             <span className="text-label px-1 rounded bg-[var(--surface-light)] text-[var(--text-muted)] flex-shrink-0">
               {stock.meta.ema_period} EMA
             </span>
           ) : null}
-          {stock.meta?.stage2 ? (
+          {variant !== 'derivatives' && stock.meta?.stage2 ? (
             <span className="text-label px-1 rounded bg-bull/15 text-bull font-bold flex-shrink-0">
               S2
             </span>
@@ -94,6 +112,9 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
             </span>
           )}
         </div>
+        {variant === 'derivatives' && derivativesSummary && (
+          <div className="mt-0.5 text-label text-[var(--text-muted)] truncate">{derivativesSummary}</div>
+        )}
       </div>
 
       <div className="text-right flex-shrink-0">
@@ -105,13 +126,22 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
               className={`text-label font-mono ${stock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`}
               format={n => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`} />
           )}
-          {stock.status && <span className={`text-label font-semibold ${statusColor}`}>{stock.status}</span>}
+          {stock.status && variant !== 'derivatives' && <span className={`text-label font-semibold ${statusColor}`}>{stock.status}</span>}
         </div>
-        {(stock.meta?.distance_pct != null || stock.meta?.entry_price != null || stock.meta?.stop_loss != null) && (
+        {variant !== 'derivatives' && (stock.meta?.distance_pct != null || stock.meta?.entry_price != null || stock.meta?.stop_loss != null) && (
           <div className="flex items-center justify-end gap-1.5 text-label text-[var(--text-muted)] mt-0.5">
             {stock.meta?.distance_pct != null ? <span>{stock.meta.distance_pct > 0 ? '+' : ''}{stock.meta.distance_pct.toFixed(1)}%</span> : null}
             {stock.meta?.entry_price != null ? <span>E ₹{Math.round(stock.meta.entry_price)}</span> : null}
             {stock.meta?.stop_loss != null ? <span>SL ₹{Math.round(stock.meta.stop_loss)}</span> : null}
+          </div>
+        )}
+        {variant === 'derivatives' && (
+          <div className="mt-0.5 text-label text-[var(--text-muted)]">
+            {stock.status === 'RETEST' ? 'Ready now' :
+             stock.status === 'WATCH' ? 'On watch' :
+             stock.status === 'BREAKDOWN' ? 'Broken' :
+             stock.status === 'BREAKOUT' ? 'Breakout' :
+             stock.surfer_status?.replace(/_/g, ' ') || 'F&O'}
           </div>
         )}
       </div>

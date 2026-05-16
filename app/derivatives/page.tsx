@@ -11,7 +11,7 @@ import { fetchCDN, fetchSymbolSignals } from '../lib/cdn'
 import { supabase } from '../lib/supabase'
 import { DERIVATIVES_UNIVERSE } from '../lib/derivativesUniverse'
 import { addWatchlistSymbol, fetchUserWatchlist, removeWatchlistSymbol } from '../lib/user-api'
-import { SIGNAL_COLORS, signalGrade } from '../lib/constants'
+import { signalGrade } from '../lib/constants'
 import { StockListItem, StockRow } from '../scan/components/StockListItem'
 
 interface SignalDetail {
@@ -72,6 +72,17 @@ function formatTimestamp(timestamp: string): string {
   } catch {
     return timestamp
   }
+}
+
+function formatSurferSetup(emaPeriod: number | null, surferStatus: string | null): string | null {
+  if (!emaPeriod) return null
+  const action =
+    surferStatus === 'ENTRY' ? 'retest' :
+    surferStatus === 'NEAR_EMA' ? 'rebound' :
+    surferStatus === 'SURFING' ? 'support' :
+    surferStatus === 'EXIT' ? 'break' :
+    'setup'
+  return `${emaPeriod} EMA ${action}`
 }
 
 function DerivativesPageInner() {
@@ -227,6 +238,7 @@ function DerivativesPageInner() {
             ema_period: surferEmaPeriod,
             stage2: isStage2,
             stage2_weeks: stage2Weeks,
+            weeks_above_ema: surf?.drawing?.weeks_above_ema ?? null,
             distance_pct: typeof surferDistance === 'number' ? surferDistance : null,
             entry_price: surf?.buy_price ?? primary?.buy_price ?? null,
             stop_loss: surf?.stop_loss ?? primary?.stop_loss ?? null,
@@ -271,9 +283,10 @@ function DerivativesPageInner() {
       const deduped = new Map<string, any>()
       for (const sig of allSignals) if (!deduped.has(sig.pattern)) deduped.set(sig.pattern, sig)
       const nextSignals = Array.from(deduped.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+      const nextPrimarySignals = nextSignals.filter(sig => sig.pattern?.startsWith('Surfer'))
       setSignals(nextSignals)
       setSelectedFund(cdnFundamentals.current.get(sym) || null)
-      setActiveSignals(nextSignals.length === 1 ? new Set([0]) : new Set())
+      setActiveSignals(nextPrimarySignals.length === 1 ? new Set([0]) : new Set())
     } finally {
       setSignalsLoading(false)
     }
@@ -374,6 +387,8 @@ function DerivativesPageInner() {
 
   const selectedStock = stocks.find(s => s.symbol === selected) || null
   const selectedMeta = selectedStock ? getSignalMeta(selectedStock.symbol) : null
+  const primarySignals = useMemo(() => signals.filter(sig => sig.pattern?.startsWith('Surfer')), [signals])
+  const confluenceSignals = useMemo(() => signals.filter(sig => !sig.pattern?.startsWith('Surfer')), [signals])
 
   if (loading) {
     return <div className="flex items-center justify-center h-[80vh] text-gray-500">Loading derivatives universe...</div>
@@ -433,6 +448,7 @@ function DerivativesPageInner() {
                 watched={watchlist.has(stock.symbol)}
                 onToggleWatch={watchlist.toggle}
                 resultDays={cdnResults.current.get(stock.symbol)?.days}
+                variant="derivatives"
               />
             </FadeIn>
           ))}
@@ -451,10 +467,14 @@ function DerivativesPageInner() {
                 <span className="font-semibold text-body">{selectedStock.symbol}</span>
                 {selectedStock.price != null && <AnimatedNumber value={selectedStock.price} className="font-mono text-body" format={n => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 1 })}`} />}
                 {selectedStock.change_pct != null && <AnimatedNumber value={selectedStock.change_pct} className={`font-mono text-body ${selectedStock.change_pct >= 0 ? 'text-bull' : 'text-bear'}`} format={n => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`} />}
-                {selectedStock.signal && <span className={`px-1.5 py-0.5 rounded text-label font-bold ${selectedStock.signal === 'BUY' ? SIGNAL_COLORS.bullStrong : SIGNAL_COLORS.bearStrong}`}>{selectedStock.signal === 'BUY' ? 'Bullish' : 'Bearish'}</span>}
-                {selectedMeta?.emaPeriod && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[var(--surface-light)] text-[var(--text)]">{selectedMeta.emaPeriod} EMA</span>}
+                {formatSurferSetup(selectedMeta?.emaPeriod ?? null, selectedMeta?.surferStatus ?? null) && (
+                  <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[var(--surface-light)] text-[var(--text)]">
+                    {formatSurferSetup(selectedMeta?.emaPeriod ?? null, selectedMeta?.surferStatus ?? null)}
+                  </span>
+                )}
                 {selectedMeta?.isStage2 && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-bull/15 text-bull">Stage 2</span>}
-                <span className="ml-auto text-label text-[var(--text-muted)]">{selectedStock.status || selectedStock.surfer_status || 'F&O'}</span>
+                {selectedStock.meta?.weeks_above_ema ? <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[var(--surface-light)] text-[var(--text-muted)]">Above EMA {selectedStock.meta.weeks_above_ema}w</span> : null}
+                <span className="ml-auto text-label text-[var(--text-muted)]">{selectedStock.status === 'RETEST' ? 'Ready now' : selectedStock.status === 'WATCH' ? 'On watch' : selectedStock.status === 'BREAKDOWN' ? 'Broken' : selectedStock.status || selectedStock.surfer_status || 'F&O'}</span>
               </div>
               {showDetails && (
                 <div className="border-t border-[var(--border)]/50 px-3 py-2">
@@ -463,6 +483,7 @@ function DerivativesPageInner() {
                     {selectedStock.pe_ratio != null && <div><span className="text-[var(--text-muted)] text-label">PE</span><br /><span className="font-mono">{selectedStock.pe_ratio}</span></div>}
                     {selectedStock.fundamental_score != null && selectedStock.fundamental_score > 0 && <div><span className="text-[var(--text-muted)] text-label">F-Score</span><br /><span className={`font-mono font-bold ${selectedStock.fundamental_score >= 4 ? 'text-bull' : ''}`}>{selectedStock.fundamental_score}/5</span></div>}
                     {selectedMeta?.stage2Weeks ? <div><span className="text-[var(--text-muted)] text-label">Stage 2</span><br /><span className="font-mono text-bull">{selectedMeta.stage2Weeks}w</span></div> : null}
+                    {selectedStock.meta?.weeks_above_ema ? <div><span className="text-[var(--text-muted)] text-label">Above EMA</span><br /><span className="font-mono">{selectedStock.meta.weeks_above_ema}w</span></div> : null}
                     {selectedMeta?.emaPeriod ? <div><span className="text-[var(--text-muted)] text-label">Surfer EMA</span><br /><span className="font-mono">{selectedMeta.emaPeriod}</span></div> : null}
                     {selectedMeta?.surferStatus ? <div><span className="text-[var(--text-muted)] text-label">EMA State</span><br /><span className="font-mono">{selectedMeta.surferStatus}</span></div> : null}
                     {selectedStock.meta?.distance_pct != null ? <div><span className="text-[var(--text-muted)] text-label">From EMA</span><br /><span className="font-mono">{selectedStock.meta.distance_pct > 0 ? '+' : ''}{selectedStock.meta.distance_pct.toFixed(1)}%</span></div> : null}
@@ -477,7 +498,7 @@ function DerivativesPageInner() {
             <div className="flex-1 min-h-0 p-2 md:min-h-[400px]">
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
-                const sig = firstActive != null ? signals[firstActive] : signals[0]
+                const sig = firstActive != null ? primarySignals[firstActive] : primarySignals[0] || signals[0]
                 return (
                   <StockChart
                     symbol={selectedStock.symbol}
@@ -494,12 +515,13 @@ function DerivativesPageInner() {
 
             <div className="border-t border-[var(--border)] bg-[var(--surface)] flex-shrink-0 overflow-y-auto" style={{ maxHeight: '28vh' }}>
               {signalsLoading && <div className="px-4 py-3 text-label text-[var(--text-muted)]">Loading signals...</div>}
-              {!signalsLoading && signals.length === 0 && <div className="px-4 py-3 text-label text-[var(--text-muted)]">No active signals on this F&O stock.</div>}
-              {signals.map((sig, i) => {
+              {!signalsLoading && primarySignals.length === 0 && <div className="px-4 py-3 text-label text-[var(--text-muted)]">No active surfer setups on this F&O stock.</div>}
+              {primarySignals.map((sig, i) => {
                 const isOpen = activeSignals.has(i)
                 const ml = sig.ml_score ?? sig.confidence
                 const score = ml == null ? null : (sig.signal_type === 'SELL' ? 1 - ml : ml)
                 const grade = score == null ? null : signalGrade(score)
+                const setupLabel = formatSurferSetup(sig.drawing?.ema_period ?? null, sig.drawing?.status ?? null) || sig.pattern
                 return (
                   <div key={`${sig.pattern}-${i}`} className="border-b border-[var(--border)] last:border-b-0">
                     <div className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-[var(--surface-light)]/50 text-title" onClick={() => setActiveSignals(prev => {
@@ -507,11 +529,11 @@ function DerivativesPageInner() {
                       next.has(i) ? next.delete(i) : next.add(i)
                       return next
                     })}>
-                      <span className={`px-1.5 py-0.5 rounded text-label font-bold ${sig.signal_type === 'BUY' ? SIGNAL_COLORS.bull : SIGNAL_COLORS.bear}`}>{sig.signal_type === 'BUY' ? 'Bullish' : 'Bearish'}</span>
-                      <span className="text-body text-[var(--text-muted)]">{sig.pattern}</span>
-                      {sig.drawing?.status && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[var(--surface-light)] text-[var(--text-muted)]">{sig.drawing.status.replace(/_/g, ' ')}</span>}
-                      {sig.risk_reward && <span className="text-[var(--text-muted)] text-body ml-auto">R:R {sig.risk_reward.toFixed(1)}</span>}
+                      <span className="text-body text-[var(--text)]">{setupLabel}</span>
+                      {sig.confirmations?.stage2_weeks > 0 && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-bull/15 text-bull">Stage 2 {sig.confirmations.stage2_weeks}w</span>}
+                      {sig.drawing?.weeks_above_ema > 0 && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[var(--surface-light)] text-[var(--text-muted)]">Above EMA {sig.drawing.weeks_above_ema}w</span>}
                       {grade && <span className={`text-body font-bold ${grade.color}`}>{grade.label}</span>}
+                      <span className="text-[var(--text-muted)] text-body ml-auto">{sig.detected_on}</span>
                       <span className={`text-[var(--text-muted)] text-body transition ${isOpen ? 'rotate-180' : ''}`}>▼</span>
                     </div>
                     {isOpen && (
@@ -523,6 +545,8 @@ function DerivativesPageInner() {
                           {ml != null && <div><span className="text-[var(--text-muted)] text-label">{sig.ml_score != null ? 'ML' : 'Score'}</span><br /><span className="font-mono">{(ml * 100).toFixed(0)}%</span></div>}
                           {sig.drawing?.distance_pct != null && <div><span className="text-[var(--text-muted)] text-label">From EMA/Line</span><br /><span className="font-mono">{sig.drawing.distance_pct > 0 ? '+' : ''}{sig.drawing.distance_pct}%</span></div>}
                           {sig.confirmations?.stage2_weeks > 0 && <div><span className="text-[var(--text-muted)] text-label">Stage 2</span><br /><span className="font-mono">{sig.confirmations.stage2_weeks}w</span></div>}
+                          {sig.drawing?.weeks_above_ema > 0 && <div><span className="text-[var(--text-muted)] text-label">Above EMA</span><br /><span className="font-mono">{sig.drawing.weeks_above_ema}w</span></div>}
+                          {sig.risk_reward && <div><span className="text-[var(--text-muted)] text-label">R:R</span><br /><span className="font-mono">{sig.risk_reward.toFixed(1)}</span></div>}
                           <div><span className="text-[var(--text-muted)] text-label">Detected</span><br /><span>{sig.detected_on}</span></div>
                         </div>
                       </div>
@@ -530,6 +554,18 @@ function DerivativesPageInner() {
                   </div>
                 )
               })}
+              {!signalsLoading && confluenceSignals.length > 0 && (
+                <div className="border-t border-[var(--border)]/80 bg-[var(--surface-light)]/30 px-4 py-3">
+                  <div className="text-label uppercase tracking-[0.16em] text-[var(--text-muted)]">Confluence</div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {confluenceSignals.map((sig, i) => (
+                      <span key={`${sig.pattern}-confluence-${i}`} className="px-2 py-1 rounded-md text-label bg-[var(--surface-light)] text-[var(--text-muted)]">
+                        {sig.pattern}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </>
         ) : (
