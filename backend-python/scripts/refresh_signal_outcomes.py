@@ -128,9 +128,11 @@ def refresh_outcomes():
             if _is_surfer(sig.get('pattern', '')):
                 # ── Surfer: EMA-trailing exit ──────────────────────────────────
                 ema_period = None
+                exit_confirm_days = 2
                 drawing = sig.get('drawing') or {}
                 if isinstance(drawing, dict):
                     ema_period = drawing.get('ema_period')
+                    exit_confirm_days = max(1, int(drawing.get('exit_confirm_days') or 2))
                 # Fallback: parse from pattern name e.g. "Surfer 21 EMA" → 21
                 if not ema_period:
                     import re
@@ -147,6 +149,8 @@ def refresh_outcomes():
                     ema_arr = _compute_ema(closes, ema_period)
                     ema_vals = dict(zip(df['date'].dt.date, ema_arr))
 
+                below_count = 0
+                above_count = 0
                 for _, row in after.iterrows():
                     row_date = row['date'].date()
                     cl = float(row['close'])
@@ -161,6 +165,10 @@ def refresh_outcomes():
                             outcome_date = row_date.isoformat()
                             break
                         if ema_today and not np.isnan(ema_today) and cl < ema_today:
+                            below_count += 1
+                        else:
+                            below_count = 0
+                        if below_count >= exit_confirm_days:
                             actual_return = round((cl - entry) / entry * 100, 1)
                             outcome = 'TARGET_HIT' if actual_return > 0 else 'STOPPED_OUT'
                             outcome_date = row_date.isoformat()
@@ -172,6 +180,10 @@ def refresh_outcomes():
                             outcome_date = row_date.isoformat()
                             break
                         if ema_today and not np.isnan(ema_today) and cl > ema_today:
+                            above_count += 1
+                        else:
+                            above_count = 0
+                        if above_count >= exit_confirm_days:
                             actual_return = round((entry - cl) / entry * 100, 1)
                             outcome = 'TARGET_HIT' if actual_return > 0 else 'STOPPED_OUT'
                             outcome_date = row_date.isoformat()

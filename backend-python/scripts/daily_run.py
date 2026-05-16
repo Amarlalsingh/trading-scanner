@@ -34,6 +34,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(ROOT, ".env"))
 
 from app.supabase_client import get_supabase_client
+from app.trading_universe import get_derivatives_universe
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("daily_run")
@@ -94,6 +95,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Daily ingest + scan pipeline")
     parser.add_argument("--limit",           type=int,  help="Limit number of stocks to process")
     parser.add_argument("--symbols",         nargs="+", help="Process specific symbols only")
+    parser.add_argument("--universe",        choices=["all", "derivatives"], default="all",
+                        help="Restrict processing to a named universe")
     parser.add_argument("--skip-eod2-sync",  action="store_true", help="Skip EOD2 data sync")
     parser.add_argument("--skip-scanner",    action="store_true", help="Skip pattern scanner")
     parser.add_argument("--force",           action="store_true", help="Skip staleness check")
@@ -128,7 +131,10 @@ def main() -> None:
 
     # ── Step 2: Ingest stocks → R2 ───────────────────────────────────────────
     from app.ingest import ingest_daily_data
-    adjusted_data = ingest_daily_data(symbols=args.symbols, limit=args.limit)
+    selected_symbols = args.symbols
+    if args.universe == "derivatives" and not selected_symbols:
+        selected_symbols = get_derivatives_universe()
+    adjusted_data = ingest_daily_data(symbols=selected_symbols, limit=args.limit)
 
     # ── Step 3: Ingest indices ────────────────────────────────────────────────
     from scripts.refresh_indices import refresh_indices

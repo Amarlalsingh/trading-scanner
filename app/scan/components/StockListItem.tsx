@@ -21,6 +21,15 @@ export interface StockRow {
   market_cap: number | null
   pe_ratio: number | null
   fundamental_score: number | null
+  meta?: {
+    ema_period?: number | null
+    stage2?: boolean
+    stage2_weeks?: number
+    distance_pct?: number | null
+    entry_price?: number | null
+    stop_loss?: number | null
+    ready?: boolean
+  }
 }
 
 const BORDER_COLOR: Record<string, string> = {
@@ -69,6 +78,16 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
           <span className="text-body font-medium truncate">{stock.symbol}</span>
+          {stock.meta?.ema_period ? (
+            <span className="text-label px-1 rounded bg-[var(--surface-light)] text-[var(--text-muted)] flex-shrink-0">
+              {stock.meta.ema_period} EMA
+            </span>
+          ) : null}
+          {stock.meta?.stage2 ? (
+            <span className="text-label px-1 rounded bg-bull/15 text-bull font-bold flex-shrink-0">
+              S2
+            </span>
+          ) : null}
           {resultDays != null && resultDays <= 3 && (
             <span className="text-label px-1 rounded bg-yellow-400/15 text-yellow-400 font-bold flex-shrink-0">
               RES{resultDays > 0 ? ` ${resultDays}d` : ''}
@@ -88,6 +107,13 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
           )}
           {stock.status && <span className={`text-label font-semibold ${statusColor}`}>{stock.status}</span>}
         </div>
+        {(stock.meta?.distance_pct != null || stock.meta?.entry_price != null || stock.meta?.stop_loss != null) && (
+          <div className="flex items-center justify-end gap-1.5 text-label text-[var(--text-muted)] mt-0.5">
+            {stock.meta?.distance_pct != null ? <span>{stock.meta.distance_pct > 0 ? '+' : ''}{stock.meta.distance_pct.toFixed(1)}%</span> : null}
+            {stock.meta?.entry_price != null ? <span>E ₹{Math.round(stock.meta.entry_price)}</span> : null}
+            {stock.meta?.stop_loss != null ? <span>SL ₹{Math.round(stock.meta.stop_loss)}</span> : null}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -94,11 +94,18 @@ export default function Admin() {
           <input value={symbols} onChange={e => setSymbols(e.target.value)}
             className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-accent/50"
             placeholder="TRENT, NETWEB (empty = all)" />
-          <button disabled={loading}
-            onClick={() => callApi(`/api/run_scanner${symbols ? `?symbols=${symbols}` : ''}`)}
-            className="w-full bg-accent/20 hover:bg-accent/30 disabled:opacity-30 text-accent px-4 py-2 rounded-lg text-sm font-medium transition">
-            {loading ? 'Running...' : 'Run Scanner'}
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button disabled={loading}
+              onClick={() => callApi(`/api/run_scanner${symbols ? `?symbols=${symbols}` : ''}`)}
+              className="w-full bg-accent/20 hover:bg-accent/30 disabled:opacity-30 text-accent px-4 py-2 rounded-lg text-sm font-medium transition">
+              {loading ? 'Running...' : 'Run Scanner'}
+            </button>
+            <button disabled={loading}
+              onClick={() => callApi('/api/run_scanner?universe=derivatives')}
+              className="w-full bg-bull/15 hover:bg-bull/25 disabled:opacity-30 text-bull px-4 py-2 rounded-lg text-sm font-medium transition">
+              {loading ? 'Running...' : 'Scan Derivatives Universe'}
+            </button>
+          </div>
         </div>
 
         {/* Watchlist */}
@@ -107,6 +114,11 @@ export default function Admin() {
             <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Default Watchlist</span>
             <span className="text-[10px] text-[var(--text-muted)] opacity-50">{watchlist.length}</span>
           </div>
+          <button disabled={loading}
+            onClick={() => callApi('/api/load_derivatives_universe?replace=true')}
+            className="w-full bg-bull/10 hover:bg-bull/20 disabled:opacity-30 text-bull px-4 py-2 rounded-lg text-sm font-medium transition">
+            {loading ? 'Loading...' : 'Replace Watchlist With Derivatives Universe'}
+          </button>
           <SymbolSearchAdmin onAdd={addSymbol} />
           {watchlist.length > 0 && (
             <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">

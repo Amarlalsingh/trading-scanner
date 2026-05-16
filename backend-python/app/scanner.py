@@ -349,6 +349,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                     'distance_to_trendline_pct': s['distance_pct'],
                     'above_pct': s['above_pct'],
                     'ema_slope': s['ema_slope'],
+                    'weeks_above_ema': s.get('weeks_above_ema', 0),
+                    'exit_confirm_days': s.get('exit_confirm_days', 2),
                     'quality': min(s['bounces'] / 6, 1.0),
                 },
             })
@@ -441,6 +443,8 @@ async def run_scanner_for_symbol(symbol: str, target_date: Optional[str] = None,
                 'status': pat.get('extra', {}).get('status'),
                 'distance_pct': pat.get('extra', {}).get('distance_to_trendline_pct'),
                 'ema_period': pat.get('extra', {}).get('ema_period'),
+                'weeks_above_ema': pat.get('extra', {}).get('weeks_above_ema'),
+                'exit_confirm_days': pat.get('extra', {}).get('exit_confirm_days'),
             },
         }
 
@@ -546,6 +550,8 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
                     'median_bounce_pct': mbp,
                     'distance_to_trendline_pct': s['distance_pct'],
                     'above_pct': s['above_pct'], 'ema_slope': s['ema_slope'],
+                    'weeks_above_ema': s.get('weeks_above_ema', 0),
+                    'exit_confirm_days': s.get('exit_confirm_days', 2),
                     'quality': min(s['bounces'] / 6, 1.0),
                 },
             })
@@ -587,6 +593,8 @@ def scan_symbol_pure(symbol: str, adjusted_df: pd.DataFrame) -> Optional[Dict]:
                 'status': pat.get('extra', {}).get('status'),
                 'distance_pct': pat.get('extra', {}).get('distance_to_trendline_pct'),
                 'ema_period': pat.get('extra', {}).get('ema_period'),
+                'weeks_above_ema': pat.get('extra', {}).get('weeks_above_ema'),
+                'exit_confirm_days': pat.get('extra', {}).get('exit_confirm_days'),
             },
         })
 

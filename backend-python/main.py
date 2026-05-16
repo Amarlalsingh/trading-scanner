@@ -6,6 +6,7 @@ import os
 load_dotenv()
 
 from app.supabase_client import get_supabase_client
+from app.trading_universe import get_derivatives_universe
 
 app = FastAPI(title="Trading Scanner API")
 app.add_middleware(
@@ -16,6 +17,20 @@ app.add_middleware(
 
 def sb():
     return get_supabase_client()
+
+
+def _watchlist_symbols() -> list[str]:
+    r = sb().table("watchlist").select("symbol").is_("user_id", "null").execute()
+    return [row["symbol"] for row in (r.data or [])]
+
+
+def _resolve_symbols(symbols: str = "", universe: str = "watchlist") -> list[str]:
+    explicit = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+    if explicit:
+        return explicit
+    if universe == "derivatives":
+        return get_derivatives_universe()
+    return _watchlist_symbols()
 
 # ── Health ──────────────────────────────────────────────
 
@@ -73,22 +88,20 @@ async def get_sectors():
     return get_sector_performance()
 
 @app.get("/api/strength")
-async def get_strength():
+async def get_strength(universe: str = "watchlist"):
     """Relative strength: stocks outperforming Nifty 50."""
-    wl = sb().table("watchlist").select("symbol").execute()
-    symbols = [row["symbol"] for row in wl.data] if wl.data else []
     from app.market_data import get_relative_strength
+    symbols = _resolve_symbols(universe=universe)
     return get_relative_strength(symbols)
 
 @app.get("/api/surfers")
-async def get_surfers():
+async def get_surfers(universe: str = "watchlist"):
     """Surfer stocks: riding above key EMAs."""
-    wl = sb().table("watchlist").select("symbol").execute()
-    symbols = [row["symbol"] for row in wl.data] if wl.data else []
     from app.surfer import detect_surfers
     from app.supabase_client import get_candles_for_symbol
     import pandas as pd
     results = []
+    symbols = _resolve_symbols(universe=universe)
     for sym in symbols:
         candles = get_candles_for_symbol(sym, days=100)
         if not candles: continue
@@ -108,10 +121,9 @@ async def get_results():
     return r.data or []
 
 @app.post("/api/results/refresh")
-async def refresh_results():
+async def refresh_results(universe: str = "watchlist"):
     """Fetch latest result calendar from BSE and cache it."""
-    wl = sb().table("watchlist").select("symbol").execute()
-    symbols = [row["symbol"] for row in wl.data] if wl.data else []
+    symbols = _resolve_symbols(universe=universe)
     if not symbols:
         return {"message": "No watchlist stocks"}
     from app.news import fetch_news_for_symbols
@@ -125,10 +137,9 @@ async def refresh_results():
 # ── News ───────────────────────────────────────────────
 
 @app.get("/api/news")
-async def get_news(days_back: int = 0):
+async def get_news(days_back: int = 0, universe: str = "watchlist"):
     """Fetch BSE news, result calendar, and actions for watchlist stocks."""
-    r = sb().table("watchlist").select("symbol").execute()
-    symbols = [row["symbol"] for row in r.data]
+    symbols = _resolve_symbols(universe=universe)
     if not symbols:
         return {"results": [], "announcements": [], "actions": []}
     from app.news import fetch_news_for_symbols
@@ -148,13 +159,9 @@ async def trigger_backfill(symbols: str = "", full: bool = False):
 # ── Admin: Run scanner ─────────────────────────────────
 
 @app.post("/api/run_scanner")
-async def run_scanner(symbols: str = "", limit: int = 0):
+async def run_scanner(symbols: str = "", limit: int = 0, universe: str = "watchlist"):
     import asyncio
-    sym_list = [s.strip().upper() for s in symbols.split(",") if s.strip()]
-    if not sym_list:
-        # Get distinct symbols that have candle data
-        r = sb().table("watchlist").select("symbol").execute()
-        sym_list = [row["symbol"] for row in r.data]
+    sym_list = _resolve_symbols(symbols=symbols, universe=universe)
     if limit:
         sym_list = sym_list[:limit]
 
@@ -173,6 +180,7 @@ async def run_scanner(symbols: str = "", limit: int = 0):
 
     # Large batch: run in background, return immediately
     async def _scan_bg(syms):
+        from app.scanner import flush_batches
         ok, fail = 0, 0
         for sym in syms:
             try:
@@ -180,10 +188,31 @@ async def run_scanner(symbols: str = "", limit: int = 0):
                 ok += 1
             except Exception:
                 fail += 1
+        try:
+            flush_batches()
+        except Exception:
+            pass
         print(f"Background scan done: {ok} ok, {fail} failed")
 
     asyncio.create_task(_scan_bg(sym_list))
     return {"message": f"Scanning {len(sym_list)} stocks in background", "note": "Check DB for results"}
+
+
+@app.post("/api/load_derivatives_universe")
+async def load_derivatives_universe(replace: bool = True):
+    symbols = get_derivatives_universe()
+    if not symbols:
+        raise HTTPException(500, "Configured derivatives universe is empty")
+
+    watchlist = sb().table("watchlist")
+    if replace:
+        watchlist.delete().is_("user_id", "null").execute()
+
+    rows = [{"symbol": sym, "user_id": None} for sym in symbols]
+    for i in range(0, len(rows), 500):
+        watchlist.upsert(rows[i:i + 500], on_conflict="symbol").execute()
+
+    return {"message": f"Loaded {len(symbols)} derivatives symbols into watchlist", "count": len(symbols)}
 
 if __name__ == "__main__":
     import uvicorn

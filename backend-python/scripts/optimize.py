@@ -49,12 +49,16 @@ from app.ingest import EOD2_DAILY_DIR, _read_eod2_csv, _adjust_splits
 # This gives ~108 surfer combos + ~54 breakout combos = 162 total (vs 1026 before).
 
 SURFER_GRID = {
-    'ema_periods':       [[9], [21], [50], [63]],
-    'min_above_pct':     [70, 80],
+    'ema_periods':       [[10], [20], [50]],
+    'min_above_pct':     [75, 80, 85],
     'min_bounces':       [2, 3, 4],
     'sl_pct':            [0.015, 0.02, 0.03],
-    'entry_proximity':   [0.015],
+    'entry_proximity':   [0.01, 0.0125, 0.015],
+    'support_tolerance': [0.01, 0.0125, 0.015],
     'hold_days':         [30, 40],
+    'max_crossings_below': [1],
+    'max_consecutive_below': [3, 4],
+    'exit_confirm_days': [1, 2],
     # Quality filters — tested as on/off combinations
     'require_stage2':    [False, True],   # 50 SMA > 200 SMA + 200 SMA rising
     'require_rs_positive': [False, True], # stock above 50 SMA (RS proxy)
@@ -209,6 +213,28 @@ def _detect_surfer_signals(df: pd.DataFrame, symbol: str, day: date,
         if above_pct < params['min_above_pct']:
             continue
 
+        max_consec_below = 0
+        consec = 0
+        for is_above in recent_closes[valid] > recent_ema[valid]:
+            if is_above:
+                consec = 0
+            else:
+                consec += 1
+                max_consec_below = max(max_consec_below, consec)
+        if max_consec_below > params['max_consecutive_below']:
+            continue
+
+        crossings_below = 0
+        for i in range(1, lookback):
+            prev_e = recent_ema[i - 1]
+            curr_e = recent_ema[i]
+            if np.isnan(prev_e) or np.isnan(curr_e):
+                continue
+            if recent_closes[i - 1] > prev_e and recent_closes[i] < curr_e:
+                crossings_below += 1
+        if crossings_below > params['max_crossings_below']:
+            continue
+
         # Count bounces
         bounces = 0
         for i in range(1, lookback - 1):
@@ -217,7 +243,7 @@ def _detect_surfer_signals(df: pd.DataFrame, symbol: str, day: date,
                 continue
             lo = float(df['low'].values[-(lookback - i)])
             cl = float(recent_closes[i])
-            if lo <= e * (1 + params['entry_proximity']) and cl > e:
+            if lo <= e * (1 + params['support_tolerance']) and cl > e:
                 next_cl = float(recent_closes[min(i + 1, lookback - 1)])
                 if next_cl > cl:
                     bounces += 1
@@ -338,6 +364,8 @@ def _evaluate(sig: Signal, day_prices: dict, ema_cache: dict,
 
     hold_days = sig.params.get('hold_days', 30)
     is_surfer = sig.pattern.startswith('Surfer')
+    exit_confirm_days = max(1, int(sig.params.get('exit_confirm_days', 2)))
+    surfer_breaks = 0
 
     for i, day in enumerate(trading_days[start_idx:start_idx + hold_days]):
         p = prices.get(day)
@@ -353,6 +381,10 @@ def _evaluate(sig: Signal, day_prices: dict, ema_cache: dict,
                 return Result('STOPPED_OUT', ret, i + 1)
             # EMA trailing exit
             if ema_today and cl < ema_today:
+                surfer_breaks += 1
+            else:
+                surfer_breaks = 0
+            if ema_today and surfer_breaks >= exit_confirm_days:
                 ret = round((cl - sig.entry) / sig.entry * 100, 1)
                 outcome = 'TARGET_HIT' if ret > 0 else 'STOPPED_OUT'
                 return Result(outcome, ret, i + 1)
@@ -430,7 +462,7 @@ def optimize(start: date, end: date, pattern_type: str = 'all', test_mode: bool 
         day_prices[sym] = dp
 
     # Pre-compute EMAs
-    all_periods = [9, 21, 50, 63]
+    all_periods = [10, 20, 50]
     logger.info("Pre-computing EMAs...")
     ema_cache = _precompute_emas(all_data, all_periods)
 
@@ -469,8 +501,10 @@ def _detect_stock_surfer(args):
             params = {
                 'ema_periods': combo[0], 'min_above_pct': combo[1],
                 'min_bounces': combo[2], 'sl_pct': combo[3],
-                'entry_proximity': combo[4], 'hold_days': combo[5],
-                'require_stage2': combo[6], 'require_rs_positive': combo[7],
+                'entry_proximity': combo[4], 'support_tolerance': combo[5],
+                'hold_days': combo[6], 'max_crossings_below': combo[7],
+                'max_consecutive_below': combo[8], 'exit_confirm_days': combo[9],
+                'require_stage2': combo[10], 'require_rs_positive': combo[11],
             }
             for sig in _detect_surfer_signals(sub, sym, day, params, ema_cache):
                 key = (sym, sig.pattern)
@@ -486,7 +520,9 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
     grid = SURFER_GRID
     combos = list(itertools.product(
         grid['ema_periods'], grid['min_above_pct'], grid['min_bounces'],
-        grid['sl_pct'], grid['entry_proximity'], grid['hold_days'],
+        grid['sl_pct'], grid['entry_proximity'], grid['support_tolerance'],
+        grid['hold_days'], grid['max_crossings_below'],
+        grid['max_consecutive_below'], grid['exit_confirm_days'],
         grid['require_stage2'], grid['require_rs_positive'],
     ))
     logger.info("Surfer: testing %d parameter combinations", len(combos))
@@ -510,8 +546,10 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
                 params = {
                     'ema_periods': combo[0], 'min_above_pct': combo[1],
                     'min_bounces': combo[2], 'sl_pct': combo[3],
-                    'entry_proximity': combo[4], 'hold_days': combo[5],
-                    'require_stage2': combo[6], 'require_rs_positive': combo[7],
+                    'entry_proximity': combo[4], 'support_tolerance': combo[5],
+                    'hold_days': combo[6], 'max_crossings_below': combo[7],
+                    'max_consecutive_below': combo[8], 'exit_confirm_days': combo[9],
+                    'require_stage2': combo[10], 'require_rs_positive': combo[11],
                 }
                 for sig in _detect_surfer_signals(sub, sym, day, params, ema_cache):
                     key = (sym, sig.pattern)
@@ -525,8 +563,10 @@ def _optimize_surfer(all_data, train_days, test_days, day_prices, ema_cache, res
         params = {
             'ema_periods': combo[0], 'min_above_pct': combo[1],
             'min_bounces': combo[2], 'sl_pct': combo[3],
-            'entry_proximity': combo[4], 'hold_days': combo[5],
-            'require_stage2': combo[6], 'require_rs_positive': combo[7],
+            'entry_proximity': combo[4], 'support_tolerance': combo[5],
+            'hold_days': combo[6], 'max_crossings_below': combo[7],
+            'max_consecutive_below': combo[8], 'exit_confirm_days': combo[9],
+            'require_stage2': combo[10], 'require_rs_positive': combo[11],
         }
         param_key = f"surfer|ema={'_'.join(map(str,params['ema_periods']))}|above={params['min_above_pct']}|bounces={params['min_bounces']}|sl={params['sl_pct']}|hold={params['hold_days']}|s2={params['require_stage2']}|rs={params['require_rs_positive']}"
 

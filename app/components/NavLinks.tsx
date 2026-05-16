@@ -3,6 +3,7 @@ import { usePathname } from 'next/navigation'
 
 const links = [
   { href: '/scan', label: 'Scan' },
+  { href: '/derivatives', label: 'F&O' },
   { href: '/market', label: 'Market' },
   { href: '/investing', label: 'Investing' },
   { href: '/track-record', label: 'Track Record' },

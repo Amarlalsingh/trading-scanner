@@ -1,11 +1,15 @@
 {
   "surfer": {
-    "ema_periods": [9, 21, 50, 63],
-    "min_above_pct": 70,
-    "min_bounces": 2,
-    "sl_pct": 0.03,
-    "entry_proximity": 0.015,
+    "ema_periods": [10, 20, 50],
+    "min_above_pct": 80,
+    "min_bounces": 3,
+    "sl_pct": 0.02,
+    "entry_proximity": 0.0125,
+    "support_tolerance": 0.0125,
     "hold_days": 40,
+    "max_crossings_below": 1,
+    "max_consecutive_below": 3,
+    "exit_confirm_days": 2,
     "require_stage2": true,
     "require_rs_positive": true
   },

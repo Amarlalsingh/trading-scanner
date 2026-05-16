@@ -7,6 +7,7 @@ Env vars:
 import os
 import logging
 import httpx
+import html
 from typing import List, Dict
 
 logger = logging.getLogger("telegram")
@@ -136,6 +137,87 @@ def send_result_alerts(results: List[Dict]) -> bool:
     for r in results[:15]:
         lines.append(f"  `{r['symbol']}` — {r.get('meeting_date', '?')}")
     return _send("\n".join(lines))
+
+
+def send_derivatives_ready_table(signals: List[Dict]) -> bool:
+    """Send a compact F&O ready-now table alongside other daily Telegram updates."""
+    if not signals:
+        return False
+
+    rows = []
+    for s in signals:
+        drawing = s.get('drawing') or {}
+        conf = s.get('confirmations') or {}
+        pattern = str(s.get('pattern') or '')
+        if not pattern.startswith('Surfer'):
+            continue
+        if s.get('signal_type') != 'BUY':
+            continue
+        ema_period = drawing.get('ema_period')
+        status = drawing.get('status')
+        stage2_weeks = int(conf.get('stage2_weeks') or 0)
+        weeks_above_ema = int(drawing.get('weeks_above_ema') or 0)
+        if ema_period not in (10, 20):
+            continue
+        if status not in ('ENTRY', 'NEAR_EMA'):
+            continue
+        if stage2_weeks <= 0 or weeks_above_ema <= 0:
+            continue
+
+        setup = f"{ema_period} EMA {'retest' if status == 'ENTRY' else 'rebound'}"
+        rows.append({
+            'symbol': str(s.get('symbol') or ''),
+            'setup': setup,
+            'stage2_weeks': stage2_weeks,
+            'weeks_above_ema': weeks_above_ema,
+            'status_rank': 0 if status == 'ENTRY' else 1,
+            'ema_rank': 0 if ema_period == 10 else 1,
+            'score': float(s.get('ml_score') or s.get('confidence') or 0),
+        })
+
+    if not rows:
+        return False
+
+    rows.sort(key=lambda r: (r['status_rank'], r['ema_rank'], -r['score'], r['symbol']))
+
+    symbol_w = max(len('SYMBOL'), max(len(r['symbol']) for r in rows))
+    setup_w = max(len('SETUP'), max(len(r['setup']) for r in rows))
+    stage_w = len('STAGE 2')
+    above_w = len('ABOVE EMA')
+
+    header = f"{'SYMBOL':<{symbol_w}}  {'SETUP':<{setup_w}}  {'STAGE 2':<{stage_w}}  {'ABOVE EMA':<{above_w}}"
+    row_lines = []
+    for r in rows:
+        row_lines.append(
+            f"{r['symbol']:<{symbol_w}}  "
+            f"{r['setup']:<{setup_w}}  "
+            f"{str(r['stage2_weeks']) + 'w':<{stage_w}}  "
+            f"{str(r['weeks_above_ema']) + 'w':<{above_w}}"
+        )
+
+    def _render(table_rows: List[str], hidden: int = 0) -> str:
+        lines = [
+            "🟢 <b>F&amp;O READY NOW</b>",
+            "",
+            "<pre>" + html.escape("\n".join([header, *table_rows])) + "</pre>",
+        ]
+        if hidden > 0:
+            lines.append(f"+ {hidden} more not shown")
+        return "\n".join(lines)
+
+    message = _render(row_lines, 0)
+    if len(message) <= 4096:
+        return _send(message, parse_mode="HTML")
+
+    visible_rows = list(row_lines)
+    while visible_rows and len(_render(visible_rows, len(row_lines) - len(visible_rows))) > 4096:
+        visible_rows.pop()
+
+    if not visible_rows:
+        return False
+
+    hidden = len(row_lines) - len(visible_rows)
+    return _send(_render(visible_rows, hidden), parse_mode="HTML")
 
 
 def send_signal_with_chart(signal: Dict, chart_url: str) -> bool:

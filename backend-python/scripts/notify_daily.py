@@ -24,13 +24,25 @@ def send_all(today_signals: list, adjusted_data: dict, sb) -> None:
 
 def _send_telegram(today_signals: list, adjusted_data: dict, sb) -> None:
     """Send all Telegram notifications for the day."""
-    from app.telegram import send_signal_alerts, send_market_summary, send_result_alerts
+    from app.telegram import (
+        send_derivatives_ready_table,
+        send_market_summary,
+        send_result_alerts,
+        send_signal_alerts,
+    )
     from app.market_utils import get_regime, fetch_breadth, fetch_nifty_change
     from datetime import date, timedelta
 
     today = date.today().isoformat()
 
-    # 1. Signal alerts — top 5 by ml_score, then by confidence
+    # 1. F&O ready-now table
+    try:
+        if send_derivatives_ready_table(today_signals):
+            logger.info("Telegram: F&O ready-now table sent")
+    except Exception:
+        logger.exception("Telegram: F&O ready-now table failed")
+
+    # 2. General signal alerts — top 5 by ml_score, then by confidence
     actionable = [
         s for s in today_signals
         if s.get('drawing', {}).get('status') in ('BREAKOUT', 'BREAKOUT_WEAK', '52W_BREAKOUT', 'ENTRY')
@@ -44,7 +56,7 @@ def _send_telegram(today_signals: list, adjusted_data: dict, sb) -> None:
         _send_chart_images(actionable, adjusted_data)
         _send_signal_of_the_day(actionable)
 
-    # 2. Market summary
+    # 3. Market summary
     try:
         breadth = fetch_breadth(sb)
         nifty_close, nifty_chg = fetch_nifty_change(sb)
@@ -56,7 +68,7 @@ def _send_telegram(today_signals: list, adjusted_data: dict, sb) -> None:
     except Exception:
         logger.exception("Telegram: market summary failed")
 
-    # 3. Upcoming result alerts (next 2 days)
+    # 4. Upcoming result alerts (next 2 days)
     try:
         cutoff = (date.today() + timedelta(days=2)).isoformat()
         r = sb.table('result_calendar').select('symbol, meeting_date') \

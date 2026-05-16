@@ -8,15 +8,13 @@ Standard surfing criteria:
 - Exit: 2 consecutive closes below EMA + lower high
 """
 import pandas as pd
-import ta
 from typing import List, Dict
 from .strategy_params import get_params
 
 EMA_CONFIGS = [
-    (9,  '9 EMA',  'momentum'),
-    (21, '21 EMA', 'swing'),
+    (10, '10 EMA', 'momentum'),
+    (20, '20 EMA', 'swing'),
     (50, '50 EMA', 'positional'),
-    (63, '63 EMA', 'quarterly'),
 ]
 
 
@@ -26,14 +24,29 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
 
     # Load optimized params (falls back to defaults if optimizer hasn't run yet)
     p = get_params('surfer')
-    active_periods = set(p.get('ema_periods', [9, 21, 50, 63]))
-    min_above_pct  = p.get('min_above_pct', 75)
+    active_periods = set(p.get('ema_periods', [10, 20, 50]))
+    min_above_pct  = p.get('min_above_pct', 80)
     min_bounces    = p.get('min_bounces', 3)
-    entry_prox     = p.get('entry_proximity', 0.015)
+    entry_prox     = p.get('entry_proximity', 0.0125)
+    support_tol    = p.get('support_tolerance', entry_prox)
+    max_crossings  = p.get('max_crossings_below', 1)
+    max_consec_ok  = p.get('max_consecutive_below', 3)
+    exit_days      = max(1, int(p.get('exit_confirm_days', 2)))
 
     close = df['close']
     high = df['high']
     low = df['low']
+
+    def _weeks_above_active_ema(close_s: pd.Series, ema_s: pd.Series) -> int:
+        consec_days = 0
+        for i in range(len(close_s) - 1, -1, -1):
+            if float(close_s.iloc[i]) > float(ema_s.iloc[i]):
+                consec_days += 1
+            else:
+                break
+        if consec_days <= 0:
+            return 0
+        return max(1, consec_days // 5)
 
     found_ema = None
     for ema_period, label, style in EMA_CONFIGS:
@@ -72,7 +85,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
                 max_consec_below = max(max_consec_below, consec)
             else:
                 consec = 0
-        if max_consec_below >= 5:
+        if max_consec_below > max_consec_ok:
             continue
 
         # 4. Sustained break check: within last 3x EMA period, reject if stock was below
@@ -94,7 +107,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             curr_below = float(recent['close'].iloc[i]) < float(recent_ema.iloc[i])
             if prev_above and curr_below:
                 crossings_below += 1
-        if crossings_below > 1:  # Stricter: max 1 crossing
+        if crossings_below > max_crossings:
             continue
 
         # 5. Count bounces and track bounce heights for target calculation
@@ -108,7 +121,7 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             c = float(recent['close'].iloc[i])
             hi = float(recent['high'].iloc[i])
             e = float(recent_ema.iloc[i])
-            if e > 0 and lo <= e * 1.015 and c > e:
+            if e > 0 and lo <= e * (1 + support_tol) and c > e:
                 next_c = float(recent['close'].iloc[i + 1])
                 if next_c > c:
                     bounces += 1
@@ -147,11 +160,11 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
 
         near_ema = abs(current - ema_val) / ema_val < entry_prox and current > ema_val
 
-        c1 = float(close.iloc[-2])
-        h1 = float(high.iloc[-2])
-        h2 = float(high.iloc[-1])
-        e1 = float(ema.iloc[-2])
-        exit_signal = c1 < e1 and current < ema_val and h2 < h1
+        exit_signal = False
+        if len(df) >= exit_days:
+            recent_closes = close.iloc[-exit_days:]
+            recent_exit_ema = ema.iloc[-exit_days:]
+            exit_signal = bool((recent_closes < recent_exit_ema).all())
 
         if exit_signal:
             status = 'EXIT'
@@ -177,7 +190,9 @@ def detect_surfers(df: pd.DataFrame, symbol: str) -> List[Dict]:
             'bounce_pcts': bounce_pcts,
             'median_bounce_pct': median_bounce_pct,
             'ema_slope': round((ema_val - ema_20_ago) / ema_20_ago * 100, 1),
+            'weeks_above_ema': _weeks_above_active_ema(close, ema),
             'status': status,
+            'exit_confirm_days': exit_days,
         }
         break  # Only report tightest EMA being surfed
 

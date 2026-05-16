@@ -14,12 +14,18 @@ _CONFIG_PATH = os.path.join(os.path.dirname(__file__), '..', 'config', 'optimize
 # Defaults — used when no optimized params exist yet
 DEFAULTS = {
     'surfer': {
-        'ema_periods':     [9, 21, 50, 63],
-        'min_above_pct':   75,
+        'ema_periods':     [10, 20, 50],
+        'min_above_pct':   80,
         'min_bounces':     3,
         'sl_pct':          0.02,
-        'entry_proximity': 0.015,
+        'entry_proximity': 0.0125,
+        'support_tolerance': 0.0125,
         'hold_days':       40,
+        'max_crossings_below': 1,
+        'max_consecutive_below': 3,
+        'exit_confirm_days': 2,
+        'require_stage2':  True,
+        'require_rs_positive': True,
     },
     'breakout': {
         'lookback_days':      260,
