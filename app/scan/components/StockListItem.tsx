@@ -22,6 +22,7 @@ export interface StockRow {
   pe_ratio: number | null
   fundamental_score: number | null
   meta?: {
+    fno_state?: 'READY' | 'WATCH' | 'EXTENDED' | 'BROKEN' | null
     ema_period?: number | null
     stage2?: boolean
     stage2_weeks?: number
@@ -65,8 +66,21 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
     prevPrice.current = stock.price
   }, [stock.price])
 
-  const borderColor = BORDER_COLOR[stock.status || ''] || 'border-transparent'
-  const statusColor = STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]'
+  const fnoState = stock.meta?.fno_state || null
+  const borderColor = variant === 'derivatives'
+    ? (fnoState === 'READY' ? 'border-bull' :
+      fnoState === 'WATCH' ? 'border-blue-400' :
+      fnoState === 'EXTENDED' ? 'border-yellow-400' :
+      fnoState === 'BROKEN' ? 'border-bear' :
+      'border-transparent')
+    : (BORDER_COLOR[stock.status || ''] || 'border-transparent')
+  const statusColor = variant === 'derivatives'
+    ? (fnoState === 'READY' ? 'text-bull' :
+      fnoState === 'WATCH' ? 'text-blue-400' :
+      fnoState === 'EXTENDED' ? 'text-yellow-400' :
+      fnoState === 'BROKEN' ? 'text-bear' :
+      'text-[var(--text-muted)]')
+    : (STATUS_COLOR[stock.status || ''] || 'text-[var(--text-muted)]')
 
   const surferSetup = stock.meta?.ema_period
     ? `${stock.meta.ema_period} EMA ${
@@ -137,11 +151,11 @@ export function StockListItem({ stock, selected, onSelect, watched, onToggleWatc
           </div>
         )}
         {variant === 'derivatives' && (
-          <div className="mt-0.5 text-label text-[var(--text-muted)]">
-            {stock.status === 'RETEST' ? 'Ready now' :
-             stock.status === 'WATCH' ? 'On watch' :
-             stock.status === 'BREAKDOWN' ? 'Broken' :
-             stock.status === 'BREAKOUT' ? 'Breakout' :
+          <div className={`mt-0.5 text-label font-medium ${statusColor}`}>
+            {fnoState === 'READY' ? 'Ready now' :
+             fnoState === 'WATCH' ? 'On watch' :
+             fnoState === 'EXTENDED' ? 'Extended' :
+             fnoState === 'BROKEN' ? 'Broken' :
              stock.surfer_status?.replace(/_/g, ' ') || 'F&O'}
           </div>
         )}

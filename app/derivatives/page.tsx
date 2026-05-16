@@ -38,14 +38,23 @@ function isCoreFnOSurferSignal(sig: SignalDetail | null | undefined): boolean {
   return Boolean(sig?.pattern?.startsWith('Surfer') && (emaPeriod === 10 || emaPeriod === 20))
 }
 
-function isFnOBreakoutSignal(sig: SignalDetail | null | undefined): boolean {
-  const status = sig?.drawing?.status
-  return Boolean(sig?.signal_type === 'BUY' && (status === 'BREAKOUT' || status === 'BREAKOUT_WEAK' || status === '52W_BREAKOUT'))
-}
-
 function hasMinFnODaysAboveEma(sig: SignalDetail | null | undefined, minDays = 4): boolean {
   return Number(sig?.drawing?.days_above_ema || 0) >= minDays
 }
+
+function fnoExtensionThreshold(emaPeriod: number | null): number {
+  if (emaPeriod === 10) return 3
+  if (emaPeriod === 20) return 5
+  return 4
+}
+
+function fnoReadyDistanceThreshold(emaPeriod: number | null): number {
+  if (emaPeriod === 10) return 1.5
+  if (emaPeriod === 20) return 2.5
+  return 2
+}
+
+type FnOState = 'READY' | 'WATCH' | 'EXTENDED' | 'BROKEN'
 
 function useWatchlist() {
   const [list, setList] = useState<string[]>([])
@@ -117,7 +126,7 @@ function DerivativesPageInner() {
   const [showDetails, setShowDetails] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
-  const [mode, setMode] = useState<'READY' | 'WATCH' | 'BROKEN' | 'ALL'>('READY')
+  const [mode, setMode] = useState<'READY' | 'WATCH' | 'EXTENDED' | 'BROKEN' | 'ALL'>('READY')
   const [metadata, setMetadata] = useState<{ last_scan?: string }>({})
   const [selectedFund, setSelectedFund] = useState<any>(null)
 
@@ -203,22 +212,14 @@ function DerivativesPageInner() {
         }
       }
 
-      const mapToActionStatus = (patStatus: string | null, surfStatus: string | null): string | null => {
-        if (patStatus === 'BREAKDOWN') return 'BREAKDOWN'
-        if (patStatus === 'BREAKOUT' || patStatus === 'BREAKOUT_WEAK' || patStatus === '52W_BREAKOUT') return 'BREAKOUT'
-        if (surfStatus === 'ENTRY') return 'RETEST'
-        if (surfStatus === 'EXIT') return 'BREAKDOWN'
-        if (patStatus === 'NEAR_BREAKOUT' || patStatus === 'NEAR_BREAKDOWN' || surfStatus === 'NEAR_EMA') return 'WATCH'
-        return null
-      }
-
       const chunkRows = symbols.map(symbol => {
         const pat = patternMap.get(symbol)
         const surf = surferMap.get(symbol)
-        const primary = pat || surf
+        const primary = surf || pat
         const surferStatus = surf?.drawing?.status ?? null
         const surferEmaPeriod = surf?.drawing?.ema_period ?? null
         const surferDistance = surf?.drawing?.distance_pct ?? null
+        const surferDaysAbove = Number(surf?.drawing?.days_above_ema || 0)
         const stage2Weeks = Math.max(
           Number(primary?.confirmations?.stage2_weeks || 0),
           Number(surf?.confirmations?.stage2_weeks || 0),
@@ -228,20 +229,50 @@ function DerivativesPageInner() {
         const px = priceMap.get(symbol)
         const fund = fundMap.get(symbol)
         const change = px?.prev_close ? ((px.close - px.prev_close) / px.prev_close) * 100 : null
-        const patStatus = pat?.drawing?.status ?? null
-        const status = mapToActionStatus(patStatus, surferStatus)
-        const urgency = status === 'BREAKOUT' || status === 'RETEST' ? 5 : status === 'BREAKDOWN' ? 4 : status === 'WATCH' ? 3 : 0
-        const ready = Boolean(
-          (surf &&
-            surf.signal_type === 'BUY' &&
-            surferStatus === 'ENTRY' &&
-            isStage2 &&
-            (surferEmaPeriod === 10 || surferEmaPeriod === 20) &&
-            hasMinFnODaysAboveEma(surf, 4)) ||
-          (pat &&
-            pat.signal_type === 'BUY' &&
-            (patStatus === 'BREAKOUT' || patStatus === 'BREAKOUT_WEAK' || patStatus === '52W_BREAKOUT'))
+        const isBroken = Boolean(
+          surf?.signal_type === 'SELL' ||
+          surferStatus === 'EXIT' ||
+          pat?.signal_type === 'SELL' ||
+          pat?.drawing?.status === 'BREAKDOWN'
         )
+        const isCoreSurfer = Boolean(
+          surf &&
+          surf.signal_type === 'BUY' &&
+          (surferEmaPeriod === 10 || surferEmaPeriod === 20)
+        )
+        const isExtended = Boolean(
+          isCoreSurfer &&
+          surferDistance != null &&
+          surferDistance > fnoExtensionThreshold(surferEmaPeriod)
+        )
+        const isActionableBase = Boolean(
+          isCoreSurfer &&
+          isStage2 &&
+          hasMinFnODaysAboveEma(surf, 4)
+        )
+        const isReady = Boolean(
+          isActionableBase &&
+          !isExtended &&
+          (
+            surferStatus === 'ENTRY' ||
+            (surferStatus === 'NEAR_EMA' &&
+             surferDistance != null &&
+             surferDistance <= fnoReadyDistanceThreshold(surferEmaPeriod))
+          )
+        )
+        const isWatch = Boolean(
+          isActionableBase &&
+          !isExtended &&
+          !isReady &&
+          (surferStatus === 'NEAR_EMA' || surferStatus === 'SURFING' || surferStatus === 'ENTRY')
+        )
+        const fnoState: FnOState | null =
+          isBroken ? 'BROKEN' :
+          isExtended ? 'EXTENDED' :
+          isReady ? 'READY' :
+          isWatch ? 'WATCH' :
+          null
+        const urgency = fnoState === 'READY' ? 5 : fnoState === 'WATCH' ? 4 : fnoState === 'EXTENDED' ? 3 : fnoState === 'BROKEN' ? 1 : 0
 
         return {
           symbol,
@@ -250,7 +281,7 @@ function DerivativesPageInner() {
           insight_code: primary?.pattern ?? null,
           price: px?.close ?? null,
           change_pct: change ? Math.round(change * 100) / 100 : null,
-          status,
+          status: fnoState,
           surfer_status: surferStatus,
           is_surfer: !!surf,
           urgency,
@@ -258,15 +289,16 @@ function DerivativesPageInner() {
           pe_ratio: fund?.pe_ratio ?? null,
           fundamental_score: fund?.fundamental_score ?? null,
           meta: {
+            fno_state: fnoState,
             ema_period: surferEmaPeriod,
             stage2: isStage2,
             stage2_weeks: stage2Weeks,
-            days_above_ema: surf?.drawing?.days_above_ema ?? null,
+            days_above_ema: surferDaysAbove || null,
             weeks_above_ema: surf?.drawing?.weeks_above_ema ?? null,
             distance_pct: typeof surferDistance === 'number' ? surferDistance : null,
             entry_price: surf?.buy_price ?? primary?.buy_price ?? null,
             stop_loss: surf?.stop_loss ?? primary?.stop_loss ?? null,
-            ready,
+            ready: fnoState === 'READY',
           },
         } satisfies StockRow
       })
@@ -276,7 +308,7 @@ function DerivativesPageInner() {
 
     setStocks(rows)
     if (!selected) {
-      const first = rows.find(row => row.status === 'RETEST' || row.status === 'WATCH' || row.status === 'BREAKOUT') || rows.find(row => row.signal) || rows[0]
+      const first = rows.find(row => row.meta?.fno_state === 'READY' || row.meta?.fno_state === 'WATCH') || rows.find(row => row.meta?.fno_state) || rows[0]
       if (first) setSelected(first.symbol)
     }
     setLoading(false)
@@ -310,7 +342,7 @@ function DerivativesPageInner() {
       const deduped = new Map<string, any>()
       for (const sig of allSignals) if (!deduped.has(sig.pattern)) deduped.set(sig.pattern, sig)
       const nextSignals = Array.from(deduped.values()).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
-      const nextPrimarySignals = nextSignals.filter(sig => isCoreFnOSurferSignal(sig) || isFnOBreakoutSignal(sig))
+      const nextPrimarySignals = nextSignals.filter(sig => isCoreFnOSurferSignal(sig))
       setSignals(nextSignals)
       setSelectedFund(cdnFundamentals.current.get(sym) || null)
       setActiveSignals(nextPrimarySignals.length === 1 ? new Set([0]) : new Set())
@@ -328,76 +360,102 @@ function DerivativesPageInner() {
   const getSignalMeta = useCallback((symbol: string) => {
     const sigs = (cdnSignals.current.get(symbol) || []) as SignalDetail[]
     const surfer = sigs.find(sig => isCoreFnOSurferSignal(sig))
-    const breakout = sigs.find(sig => isFnOBreakoutSignal(sig))
     const primary = sigs[0]
     const emaPeriod = surfer?.drawing?.ema_period ?? null
     const surferStatus = surfer?.drawing?.status ?? null
+    const distancePct = typeof surfer?.drawing?.distance_pct === 'number' ? surfer.drawing.distance_pct : null
+    const daysAboveEma = Number(surfer?.drawing?.days_above_ema || 0)
     const stage2Weeks = Math.max(...sigs.map(sig => Number(sig.confirmations?.stage2_weeks || 0)), 0)
     const isStage2 = stage2Weeks > 0
-    const isReady = Boolean(
-      (surfer &&
-        surfer.signal_type === 'BUY' &&
-        surferStatus === 'ENTRY' &&
-        isStage2 &&
-        (emaPeriod === 10 || emaPeriod === 20) &&
-        hasMinFnODaysAboveEma(surfer, 4)) ||
-      breakout
-    )
-    const isSetup = Boolean(
-      surfer &&
-      surfer.signal_type === 'BUY' &&
-      isStage2 &&
-      hasMinFnODaysAboveEma(surfer, 4) &&
-      (surferStatus === 'ENTRY' || surferStatus === 'NEAR_EMA' || surferStatus === 'SURFING')
-    )
-    const isWatch = Boolean(
-      surfer &&
-      surfer.signal_type === 'BUY' &&
-      isStage2 &&
-      hasMinFnODaysAboveEma(surfer, 4) &&
-      !isReady &&
-      (surferStatus === 'NEAR_EMA' || surferStatus === 'SURFING' || surferStatus === 'ENTRY')
-    )
-    const isBreakdown = sigs.some(sig =>
+    const isBroken = sigs.some(sig =>
       sig.signal_type === 'SELL' ||
       sig.drawing?.status === 'EXIT' ||
       sig.drawing?.status === 'BREAKDOWN'
     )
+    const isActionableBase = Boolean(
+      surfer &&
+      surfer.signal_type === 'BUY' &&
+      isStage2 &&
+      (emaPeriod === 10 || emaPeriod === 20) &&
+      hasMinFnODaysAboveEma(surfer, 4)
+    )
+    const isExtended = Boolean(
+      isActionableBase &&
+      distancePct != null &&
+      distancePct > fnoExtensionThreshold(emaPeriod)
+    )
+    const isReady = Boolean(
+      isActionableBase &&
+      !isExtended &&
+      (
+        surferStatus === 'ENTRY' ||
+        (surferStatus === 'NEAR_EMA' &&
+         distancePct != null &&
+         distancePct <= fnoReadyDistanceThreshold(emaPeriod))
+      )
+    )
+    const isWatch = Boolean(
+      isActionableBase &&
+      !isExtended &&
+      !isReady &&
+      (surferStatus === 'NEAR_EMA' || surferStatus === 'SURFING' || surferStatus === 'ENTRY')
+    )
+    const fnoState: FnOState | null =
+      isBroken ? 'BROKEN' :
+      isExtended ? 'EXTENDED' :
+      isReady ? 'READY' :
+      isWatch ? 'WATCH' :
+      null
 
     return {
       primary,
       surfer,
-      breakout,
       emaPeriod,
       surferStatus,
+      distancePct,
+      daysAboveEma,
       stage2Weeks,
       isStage2,
       isReady,
-      isSetup,
       isWatch,
-      isBreakdown,
+      isExtended,
+      isBroken,
+      fnoState,
     }
   }, [])
 
   const filtered = useMemo(() => {
     const base = stocks.filter(stock => {
       const meta = getSignalMeta(stock.symbol)
-      if (mode === 'READY') return meta.isReady || stock.status === 'BREAKOUT'
+      if (mode === 'READY') return meta.fnoState === 'READY'
       if (mode === 'WATCH') return meta.isWatch || stock.status === 'WATCH'
-      if (mode === 'BROKEN') return meta.isBreakdown || stock.status === 'BREAKDOWN'
+      if (mode === 'EXTENDED') return meta.fnoState === 'EXTENDED'
+      if (mode === 'BROKEN') return meta.fnoState === 'BROKEN'
       if (mode === 'ALL') return true
       return true
     })
 
-    const STATUS_RANK: Record<string, number> = { BREAKOUT: 6, RETEST: 5, BREAKDOWN: 4, WATCH: 3 }
+    const STATUS_RANK: Record<string, number> = { READY: 6, WATCH: 5, EXTENDED: 4, BROKEN: 1 }
     return [...base].sort((a, b) => {
       if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol)
       if (sortBy === 'change_pct') return (b.change_pct ?? -999) - (a.change_pct ?? -999)
       if (sortBy === 'score') return (b.score ?? -999) - (a.score ?? -999)
       if ((b.meta?.ready ? 1 : 0) !== (a.meta?.ready ? 1 : 0)) return (b.meta?.ready ? 1 : 0) - (a.meta?.ready ? 1 : 0)
-      const ra = STATUS_RANK[a.status || ''] || 0
-      const rb = STATUS_RANK[b.status || ''] || 0
+      const ra = STATUS_RANK[a.meta?.fno_state || ''] || 0
+      const rb = STATUS_RANK[b.meta?.fno_state || ''] || 0
       if (ra !== rb) return rb - ra
+      const da = a.meta?.distance_pct ?? 999
+      const db = b.meta?.distance_pct ?? 999
+      if (da !== db) return da - db
+      const ea = a.meta?.ema_period ?? 999
+      const eb = b.meta?.ema_period ?? 999
+      if (ea !== eb) return ea - eb
+      const wa = a.meta?.days_above_ema ?? 0
+      const wb = b.meta?.days_above_ema ?? 0
+      if (wa !== wb) return wb - wa
+      const sa = a.meta?.stage2_weeks ?? 0
+      const sb = b.meta?.stage2_weeks ?? 0
+      if (sa !== sb) return sb - sa
       return (b.score ?? -999) - (a.score ?? -999)
     })
   }, [stocks, mode, sortBy, getSignalMeta])
@@ -406,25 +464,23 @@ function DerivativesPageInner() {
     const counts = {
       READY: 0,
       WATCH: 0,
+      EXTENDED: 0,
       BROKEN: 0,
       ALL: stocks.length,
     }
     for (const stock of stocks) {
       const meta = getSignalMeta(stock.symbol)
-      if (meta.isReady || stock.status === 'BREAKOUT') counts.READY += 1
-      if (meta.isWatch || stock.status === 'WATCH') counts.WATCH += 1
-      if (meta.isBreakdown || stock.status === 'BREAKDOWN') counts.BROKEN += 1
+      if (meta.fnoState === 'READY') counts.READY += 1
+      if (meta.fnoState === 'WATCH') counts.WATCH += 1
+      if (meta.fnoState === 'EXTENDED') counts.EXTENDED += 1
+      if (meta.fnoState === 'BROKEN') counts.BROKEN += 1
     }
     return counts
   }, [stocks, getSignalMeta])
 
   const selectedStock = stocks.find(s => s.symbol === selected) || null
   const selectedMeta = selectedStock ? getSignalMeta(selectedStock.symbol) : null
-  const primarySignals = useMemo(() => {
-    const sigs = signals.filter(sig => isCoreFnOSurferSignal(sig))
-    if (sigs.length) return sigs
-    return signals.filter(sig => isFnOBreakoutSignal(sig))
-  }, [signals])
+  const primarySignals = useMemo(() => signals.filter(sig => isCoreFnOSurferSignal(sig)), [signals])
   const confluenceSignals = useMemo(() => signals.filter(sig => !primarySignals.includes(sig)), [signals, primarySignals])
 
   if (loading) {
@@ -451,6 +507,7 @@ function DerivativesPageInner() {
             {([
               ['READY', 'Ready Now'],
               ['WATCH', 'On Watch'],
+              ['EXTENDED', 'Extended'],
               ['BROKEN', 'Broken'],
               ['ALL', 'All F&O'],
             ] as const).map(([tab, label]) => (
@@ -515,7 +572,7 @@ function DerivativesPageInner() {
                     Above EMA {selectedStock.meta.days_above_ema}d
                   </span>
                 ) : null}
-                <span className="ml-auto text-label text-[var(--text-muted)]">{selectedStock.status === 'RETEST' ? 'Ready now' : selectedStock.status === 'WATCH' ? 'On watch' : selectedStock.status === 'BREAKDOWN' ? 'Broken' : selectedStock.status || selectedStock.surfer_status || 'F&O'}</span>
+                <span className="ml-auto text-label text-[var(--text-muted)]">{selectedMeta?.fnoState === 'READY' ? 'Ready now' : selectedMeta?.fnoState === 'WATCH' ? 'On watch' : selectedMeta?.fnoState === 'EXTENDED' ? 'Extended' : selectedMeta?.fnoState === 'BROKEN' ? 'Broken' : selectedStock.surfer_status || 'F&O'}</span>
               </div>
               {showDetails && (
                 <div className="border-t border-[var(--border)]/50 px-3 py-2">
@@ -531,6 +588,16 @@ function DerivativesPageInner() {
                     {selectedStock.meta?.entry_price != null ? <div><span className="text-[var(--text-muted)] text-label">Entry</span><br /><span className="font-mono">₹{selectedStock.meta.entry_price}</span></div> : null}
                     {selectedStock.meta?.stop_loss != null ? <div><span className="text-[var(--text-muted)] text-label">Stop</span><br /><span className="font-mono">₹{selectedStock.meta.stop_loss}</span></div> : null}
                     {selectedFund?.sector && <div><span className="text-[var(--text-muted)] text-label">Sector</span><br /><span>{selectedFund.sector}</span></div>}
+                  </div>
+                  <div className="mt-3 rounded-lg border border-[var(--border)]/60 bg-[var(--surface-light)]/30 p-3">
+                    <div className="text-label uppercase tracking-[0.16em] text-[var(--text-muted)]">Decision</div>
+                    <div className="mt-1 text-body">
+                      {selectedMeta?.fnoState === 'READY' ? 'Tradeable now: setup is near support, in Stage 2, and has held above EMA long enough.' :
+                       selectedMeta?.fnoState === 'WATCH' ? 'Structure is valid but not at the best entry yet. Monitor for a tighter EMA retest.' :
+                       selectedMeta?.fnoState === 'EXTENDED' ? 'Trend is intact but price is stretched above EMA. Avoid chasing and wait for support to come closer.' :
+                       selectedMeta?.fnoState === 'BROKEN' ? 'Setup is invalid or has lost support. Avoid fresh longs until structure rebuilds.' :
+                       'No primary F&O setup right now.'}
+                    </div>
                   </div>
                 </div>
               )}
