@@ -52,3 +52,22 @@ create table result_calendar (
 );
 
 create index idx_result_calendar_date on result_calendar(meeting_date);
+
+-- Futures open interest by contract (for F&O confirmation)
+create table if not exists fo_open_interest (
+  symbol text not null,
+  date date not null,
+  expiry date not null,
+  instrument text not null,
+  open_interest bigint not null,
+  oi_change bigint,
+  contracts bigint,
+  close double precision,
+  settle_price double precision,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  primary key (symbol, date, expiry, instrument)
+);
+
+create index if not exists idx_fo_open_interest_symbol_date on fo_open_interest(symbol, date desc);
+create index if not exists idx_fo_open_interest_date on fo_open_interest(date desc);

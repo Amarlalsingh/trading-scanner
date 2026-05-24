@@ -6,8 +6,11 @@ Trading Scanner is an NSE-focused stock scanning platform with:
 - a Python backend in `backend-python/`
 - Supabase for operational data
 - Cloudflare R2 for CDN-style snapshot delivery
+- official NSE derivatives open-interest ingestion for F&O symbols
 
 The product scans end-of-day market data, detects chart patterns, scores setups, stores signals, and publishes JSON snapshots consumed by the web app.
+
+For F&O names, the backend can also ingest daily futures open interest from NSE reports into Supabase for derivatives confirmation logic.
 
 ## Repository Layout
 

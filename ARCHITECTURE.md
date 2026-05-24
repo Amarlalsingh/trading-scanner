@@ -3,7 +3,7 @@
 ## Overview
 
 ScanBreakout (scanbreakout.com) is a rule-based + ML-enhanced stock scanner for NSE-listed Indian stocks.
-It detects chart patterns, scores them with a trained LightGBM model, and delivers alerts via Telegram.
+It detects chart patterns, scores them with a trained LightGBM model, ingests daily futures open interest for F&O names, and delivers alerts via Telegram.
 
 ## System Architecture
 
@@ -46,12 +46,13 @@ Alternative: Zerodha Kite API (requires broker account).
 3. Ingest indices — Nifty 50, Bank Nifty, etc.
 4. Refresh prices — today/yesterday close in Supabase
 5. Refresh market — sector performance + relative strength
-6. Market breadth — % stocks above SMA, 52W highs/lows
-7. Full-universe RS — top 50 stocks by relative strength
-8. Run scanner — detect patterns, S/R levels, signals
-9. Export to CDN — JSON snapshots for frontend
-10. Refresh outcomes — update track record
-11. Notifications — Telegram alerts + Twitter posts
+6. Refresh futures OI — NSE derivatives OI for configured F&O names
+7. Market breadth — % stocks above SMA, 52W highs/lows
+8. Full-universe RS — top 50 stocks by relative strength
+9. Run scanner — detect patterns, S/R levels, signals
+10. Export to CDN — JSON snapshots for frontend
+11. Refresh outcomes — update track record
+12. Notifications — Telegram alerts + Twitter posts
 
 ### ML Pipeline (run manually, quarterly)
 1. label_data.py — label every stock-day by price outcome (+8% before -3% in 30 days)

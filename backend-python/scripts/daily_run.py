@@ -7,6 +7,7 @@ Pipeline:
   3.  Ingest indices       — Supabase + R2
   4.  Refresh prices       — today/yesterday close in DB
   5.  Refresh market       — sector performance + relative strength
+  5a. Refresh futures OI   — NSE derivatives OI into Supabase
   5b. Market breadth       — % above SMA, 52W highs/lows
   5c. Full-universe RS     — top 50 stocks by relative strength
   6.  Run scanner          — detect patterns, S/R levels, signals
@@ -146,6 +147,15 @@ def main() -> None:
 
     # ── Step 5: Sector performance + RS ──────────────────────────────────────
     refresh_market()
+
+    # ── Step 5a: Futures OI ──────────────────────────────────────────────────
+    try:
+        from scripts.refresh_fo_open_interest import refresh_fo_open_interest
+        oi_symbols = selected_symbols or get_derivatives_universe()
+        oi_rows = refresh_fo_open_interest(report_date=last_date if 'last_date' in locals() else None, symbols=oi_symbols)
+        logger.info("Futures OI: %d rows stored", oi_rows)
+    except Exception:
+        logger.exception("Futures OI refresh failed")
 
     # ── Step 5b: Market breadth ───────────────────────────────────────────────
     if adjusted_data:
