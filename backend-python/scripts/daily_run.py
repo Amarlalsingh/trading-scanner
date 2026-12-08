@@ -10,6 +10,7 @@ Pipeline:
   5a. Refresh futures OI   — NSE derivatives OI into Supabase
   5b. Market breadth       — % above SMA, 52W highs/lows
   5c. Full-universe RS     — top 50 stocks by relative strength
+  5d. F&O picks            — ranked F&O setups → R2 + Telegram (scripts/fno_picks.py)
   6.  Run scanner          — detect patterns, S/R levels, signals
   7.  Export to CDN        — JSON snapshots for frontend (R2)
   8.  Refresh outcomes     — update track record (target hit / SL hit)
@@ -207,6 +208,15 @@ def main() -> None:
                 logger.info("RS: top %d stocks, %d sectors stored", len(top_rs), len(sector_rs))
         except Exception:
             logger.exception("Full-universe RS failed")
+
+    # ── Step 5d: F&O picks (rank setups → R2 JSON + Telegram once per date) ──
+    # Runs before the slow scanner/CDN steps so the picks go out quickly.
+    if adjusted_data:
+        try:
+            from scripts.fno_picks import run_from_frames
+            run_from_frames(adjusted_data)
+        except Exception:
+            logger.exception("F&O picks failed")
 
     if args.skip_scanner:
         return

@@ -56,6 +56,71 @@ function fnoReadyDistanceThreshold(emaPeriod: number | null): number {
 
 type FnOState = 'READY' | 'WATCH' | 'EXTENDED' | 'BROKEN'
 
+interface FnoPickSetup { name: string; label: string; reason: string; confirmed: boolean }
+interface FnoPick {
+  rank: number
+  symbol: string
+  side: 'LONG' | 'SHORT'
+  score: number
+  primary: string
+  primary_label: string
+  setups: FnoPickSetup[]
+  plan: { entry: number; stop: number; t1: number; t2: number; risk_pct: number; max_days: number }
+  context: {
+    close: number | null
+    momentum_rank: number | null
+    rs_rank: number | null
+    rvol: number | null
+    atr_pct: number | null
+    below_52w_high_pct: number | null
+  }
+}
+interface FnoPicks {
+  as_of: string
+  for_session: string
+  generated_at: string
+  regime: { above50_pct: number | null; above200_pct: number | null; label: string }
+  candidates: { long: number; short: number }
+  longs: FnoPick[]
+  shorts: FnoPick[]
+  backtest: { period: string; long: string; short: string }
+}
+
+function fmtPx(p: number | null | undefined): string {
+  if (p == null) return '–'
+  return p >= 1000
+    ? `₹${p.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+    : `₹${p.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function fmtDay(iso: string): string {
+  return parseLocalDate(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+function PickCard({ pick, selected, onSelect }: { pick: FnoPick; selected: boolean; onSelect: (sym: string) => void }) {
+  const long = pick.side === 'LONG'
+  return (
+    <button
+      onClick={() => onSelect(pick.symbol)}
+      className={`w-full text-left px-3 py-2.5 border-b border-[var(--border)] transition hover:bg-[var(--surface-light)]/50 ${selected ? 'bg-[var(--surface-light)]' : ''}`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="w-4 text-label font-mono text-[var(--text-muted)]">{pick.rank}</span>
+        <span className="font-semibold text-body">{pick.symbol}</span>
+        <span className={`px-1.5 py-0.5 rounded text-label font-bold ${long ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>{long ? 'BUY' : 'SHORT'}</span>
+        <span className="ml-auto font-mono text-label text-[var(--text-muted)]">{fmtPx(pick.context.close)}</span>
+      </div>
+      <div className="mt-1 pl-6 text-label text-[var(--text)]">{pick.setups.slice(0, 3).map(s => s.label).join(' + ')}</div>
+      <div className="mt-0.5 pl-6 text-label leading-snug text-[var(--text-muted)]">{pick.setups[0]?.reason}</div>
+      <div className="mt-1 pl-6 flex flex-wrap gap-x-3 text-label font-mono">
+        <span>{long ? 'Above' : 'Below'} {fmtPx(pick.plan.entry)}</span>
+        <span className="text-bear">SL {fmtPx(pick.plan.stop)}</span>
+        <span className="text-bull">T1 {fmtPx(pick.plan.t1)}</span>
+      </div>
+    </button>
+  )
+}
+
 function useWatchlist() {
   const [list, setList] = useState<string[]>([])
 
@@ -126,7 +191,9 @@ function DerivativesPageInner() {
   const [showDetails, setShowDetails] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [sortBy, setSortBy] = useState<'status' | 'score' | 'change_pct' | 'symbol'>('status')
-  const [mode, setMode] = useState<'READY' | 'WATCH' | 'EXTENDED' | 'BROKEN' | 'ALL'>('READY')
+  const [mode, setMode] = useState<'PICKS' | 'READY' | 'WATCH' | 'EXTENDED' | 'BROKEN' | 'ALL'>('PICKS')
+  const [picks, setPicks] = useState<FnoPicks | null>(null)
+  const picksRef = useRef<FnoPicks | null>(null)
   const [metadata, setMetadata] = useState<{ last_scan?: string }>({})
   const [selectedFund, setSelectedFund] = useState<any>(null)
 
@@ -140,13 +207,16 @@ function DerivativesPageInner() {
     if (cdnLoaded.current) return
     if (cdnLoading.current) return cdnLoading.current
     cdnLoading.current = (async () => {
-      const [prices, signalsData, funds, results, meta] = await Promise.all([
+      const [prices, signalsData, funds, results, meta, fnoPicks] = await Promise.all([
         fetchCDN<any[]>('api/prices.json'),
         fetchCDN<any[]>('api/signals.json'),
         fetchCDN<any[]>('api/fundamentals.json'),
         fetchCDN<any[]>('api/results.json').catch(() => []),
         fetchCDN<any>('api/meta.json').catch(() => ({})),
+        fetchCDN<FnoPicks>('api/fno_picks.json').catch(() => null),
       ])
+      picksRef.current = fnoPicks
+      setPicks(fnoPicks)
 
       for (const row of prices) cdnPrices.current.set(row.symbol, row)
       for (const row of signalsData) {
@@ -308,6 +378,12 @@ function DerivativesPageInner() {
 
     setStocks(rows)
     if (!selected) {
+      const topPick = picksRef.current?.longs?.[0]?.symbol || picksRef.current?.shorts?.[0]?.symbol
+      if (topPick && rows.some(row => row.symbol === topPick)) {
+        setSelected(topPick)
+        setLoading(false)
+        return
+      }
       const first = rows.find(row => row.meta?.fno_state === 'READY' || row.meta?.fno_state === 'WATCH') || rows.find(row => row.meta?.fno_state) || rows[0]
       if (first) setSelected(first.symbol)
     }
@@ -460,8 +536,15 @@ function DerivativesPageInner() {
     })
   }, [stocks, mode, sortBy, getSignalMeta])
 
+  const pickMap = useMemo(() => {
+    const m = new Map<string, FnoPick>()
+    for (const p of [...(picks?.longs || []), ...(picks?.shorts || [])]) m.set(p.symbol, p)
+    return m
+  }, [picks])
+
   const modeCounts = useMemo(() => {
     const counts = {
+      PICKS: (picks?.longs?.length || 0) + (picks?.shorts?.length || 0),
       READY: 0,
       WATCH: 0,
       EXTENDED: 0,
@@ -476,9 +559,10 @@ function DerivativesPageInner() {
       if (meta.fnoState === 'BROKEN') counts.BROKEN += 1
     }
     return counts
-  }, [stocks, getSignalMeta])
+  }, [stocks, getSignalMeta, picks])
 
   const selectedStock = stocks.find(s => s.symbol === selected) || null
+  const selectedPick = selected ? pickMap.get(selected) || null : null
   const selectedMeta = selectedStock ? getSignalMeta(selectedStock.symbol) : null
   const primarySignals = useMemo(() => signals.filter(sig => isCoreFnOSurferSignal(sig)), [signals])
   const confluenceSignals = useMemo(() => signals.filter(sig => !primarySignals.includes(sig)), [signals, primarySignals])
@@ -505,6 +589,7 @@ function DerivativesPageInner() {
           </div>
           <div className="mt-2 flex gap-1 flex-wrap">
             {([
+              ['PICKS', 'Top Picks'],
               ['READY', 'Ready Now'],
               ['WATCH', 'On Watch'],
               ['EXTENDED', 'Extended'],
@@ -533,7 +618,33 @@ function DerivativesPageInner() {
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {filtered.map((stock, index) => (
+          {mode === 'PICKS' && (
+            <div>
+              {!picks && <div className="text-center py-8 text-[var(--text-muted)] text-title">No F&amp;O picks published yet</div>}
+              {picks && (
+                <>
+                  <div className="px-3 py-2 border-b border-[var(--border)] text-label text-[var(--text-muted)] leading-snug">
+                    For <span className="text-[var(--text)] font-medium">{fmtDay(picks.for_session)}</span> · from the {fmtDay(picks.as_of)} close
+                    {picks.regime?.above50_pct != null && <> · breadth {picks.regime.above50_pct}% above 50 EMA ({picks.regime.label})</>}
+                  </div>
+                  {picks.longs.length > 0 && <div className="px-3 pt-2 pb-1 text-label uppercase tracking-[0.16em] text-bull">Buy setups</div>}
+                  {picks.longs.map(p => (
+                    <PickCard key={`L-${p.symbol}`} pick={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                  ))}
+                  {picks.shorts.length > 0 && <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-bear">Short setups</div>}
+                  {picks.shorts.map(p => (
+                    <PickCard key={`S-${p.symbol}`} pick={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                  ))}
+                  {picks.longs.length + picks.shorts.length === 0 && <div className="text-center py-8 text-[var(--text-muted)] text-title">No qualifying setups today</div>}
+                  <div className="px-3 py-3 text-label text-[var(--text-muted)] leading-snug">
+                    Enter only through the trigger; exit at SL, T2 or after {picks.longs[0]?.plan.max_days ?? 20} sessions.
+                    {' '}Backtest {picks.backtest.period}, before costs: {picks.backtest.long}; {picks.backtest.short}. Educational, not investment advice.
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          {mode !== 'PICKS' && filtered.map((stock, index) => (
             <FadeIn key={stock.symbol} delay={Math.min(index * 15, 180)}>
               <StockListItem
                 stock={stock}
@@ -546,7 +657,7 @@ function DerivativesPageInner() {
               />
             </FadeIn>
           ))}
-          {filtered.length === 0 && <div className="text-center py-8 text-[var(--text-muted)] text-title">No derivatives stocks match this view</div>}
+          {mode !== 'PICKS' && filtered.length === 0 && <div className="text-center py-8 text-[var(--text-muted)] text-title">No derivatives stocks match this view</div>}
         </div>
       </div>
 
@@ -564,6 +675,11 @@ function DerivativesPageInner() {
                 {formatSurferSetup(selectedMeta?.emaPeriod ?? null, selectedMeta?.surferStatus ?? null) && (
                   <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[var(--surface-light)] text-[var(--text)]">
                     {formatSurferSetup(selectedMeta?.emaPeriod ?? null, selectedMeta?.surferStatus ?? null)}
+                  </span>
+                )}
+                {selectedPick && (
+                  <span className={`px-1.5 py-0.5 rounded text-label font-bold ${selectedPick.side === 'LONG' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>
+                    Top {selectedPick.side === 'LONG' ? 'buy' : 'short'} #{selectedPick.rank}
                   </span>
                 )}
                 {selectedMeta?.isStage2 && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-bull/15 text-bull">Stage 2</span>}
@@ -607,6 +723,22 @@ function DerivativesPageInner() {
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
                 const sig = firstActive != null ? primarySignals[firstActive] : primarySignals[0] || signals[0]
+                if (selectedPick) {
+                  const p = selectedPick.plan
+                  return (
+                    <StockChart
+                      key={selectedStock.symbol}
+                      symbol={selectedStock.symbol}
+                      showPatternOverlaysDefault={false}
+                      overlayLines={[
+                        { price: p.entry, color: '#3b82f6', label: selectedPick.side === 'LONG' ? 'Buy above' : 'Sell below' },
+                        { price: p.stop, color: '#ef4444', label: 'SL' },
+                        { price: p.t1, color: '#22c55e', label: 'T1' },
+                        { price: p.t2, color: '#16a34a', label: 'T2' },
+                      ]}
+                    />
+                  )
+                }
                 return (
                   <StockChart
                     key={selectedStock.symbol}
@@ -624,6 +756,29 @@ function DerivativesPageInner() {
             </div>
 
             <div className="border-t border-[var(--border)] bg-[var(--surface)] flex-shrink-0 overflow-y-auto" style={{ maxHeight: '28vh' }}>
+              {selectedPick && (
+                <div className="px-4 py-3 border-b border-[var(--border)]">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-label uppercase tracking-[0.16em] ${selectedPick.side === 'LONG' ? 'text-bull' : 'text-bear'}`}>
+                      Why it&apos;s a {selectedPick.side === 'LONG' ? 'buy' : 'short'} candidate
+                    </span>
+                    {picks && <span className="ml-auto text-label text-[var(--text-muted)]">for {fmtDay(picks.for_session)}</span>}
+                  </div>
+                  <ul className="mt-1.5 space-y-1 text-body">
+                    {selectedPick.setups.map(s => (
+                      <li key={s.name}><span className="font-medium">{s.label}:</span> <span className="text-[var(--text-muted)]">{s.reason}</span></li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 grid grid-cols-3 md:grid-cols-6 gap-3 text-body">
+                    <div><span className="text-[var(--text-muted)] text-label">{selectedPick.side === 'LONG' ? 'Buy above' : 'Sell below'}</span><br /><span className="font-mono">{fmtPx(selectedPick.plan.entry)}</span></div>
+                    <div><span className="text-[var(--text-muted)] text-label">Stop loss</span><br /><span className="font-mono text-bear">{fmtPx(selectedPick.plan.stop)}</span></div>
+                    <div><span className="text-[var(--text-muted)] text-label">Risk</span><br /><span className="font-mono">{selectedPick.plan.risk_pct.toFixed(1)}%</span></div>
+                    <div><span className="text-[var(--text-muted)] text-label">T1 / T2</span><br /><span className="font-mono text-bull">{fmtPx(selectedPick.plan.t1)} / {fmtPx(selectedPick.plan.t2)}</span></div>
+                    {selectedPick.context.momentum_rank != null && <div><span className="text-[var(--text-muted)] text-label">12M {selectedPick.side === 'LONG' ? 'momentum' : 'weakness'}</span><br /><span className="font-mono">{selectedPick.context.momentum_rank}/100</span></div>}
+                    {selectedPick.context.rvol != null && <div><span className="text-[var(--text-muted)] text-label">Volume</span><br /><span className="font-mono">{selectedPick.context.rvol.toFixed(1)}× avg</span></div>}
+                  </div>
+                </div>
+              )}
               {signalsLoading && <div className="px-4 py-3 text-label text-[var(--text-muted)]">Loading signals...</div>}
               {!signalsLoading && primarySignals.length === 0 && <div className="px-4 py-3 text-label text-[var(--text-muted)]">No primary F&O setup on this stock.</div>}
               {primarySignals.map((sig, i) => {

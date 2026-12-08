@@ -108,6 +108,25 @@ Important backend env vars:
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHANNEL_ID`
 
+## F&O Picks
+
+A daily ranked list of F&O setups for the next session, sent to Telegram and shown
+under **Top Picks** on `/derivatives`.
+
+- Universe: `backend-python/config/derivatives_universe.txt` (mirror in `app/lib/derivativesUniverse.ts`)
+- Engine: `backend-python/app/fno_engine.py` detects 52-week breakouts, falling-trendline
+  breakouts, VCP, volatility-squeeze breakouts, range breakouts on volume, 9/21 EMA retests,
+  pocket pivots and gap-and-hold. Bearish twins (breakdowns, EMA rejections) come from running
+  the same rules on a mirrored price series.
+- Ranking: only names in the top 30% of the universe on 12-1 month momentum (bottom 30% for
+  shorts), scored by setup, confluence, momentum and nearness to the 52-week high.
+- Publish: `backend-python/scripts/fno_picks.py` writes `api/fno_picks.json` to R2 and sends
+  Telegram once per trading date. It runs inside `daily_run.py` and on its own in
+  `.github/workflows/fno-picks.yml`.
+- Backtest: `python scripts/fno_backtest.py --csv-dir DIR` replays every setup and the daily
+  ranking. Jun 2024 – Dec 2026, before costs: top-10 longs about break-even (−0.01R/trade),
+  top-5 shorts +0.13R/trade. Treat the long list as a watchlist with a plan, not an edge.
+
 ## Data Model
 
 Important storage areas:

@@ -25,7 +25,6 @@ def send_all(today_signals: list, adjusted_data: dict, sb) -> None:
 def _send_telegram(today_signals: list, adjusted_data: dict, sb) -> None:
     """Send all Telegram notifications for the day."""
     from app.telegram import (
-        send_derivatives_ready_table,
         send_market_summary,
         send_result_alerts,
         send_signal_alerts,
@@ -35,12 +34,7 @@ def _send_telegram(today_signals: list, adjusted_data: dict, sb) -> None:
 
     today = date.today().isoformat()
 
-    # 1. F&O ready-now table
-    try:
-        if send_derivatives_ready_table(today_signals):
-            logger.info("Telegram: F&O ready-now table sent")
-    except Exception:
-        logger.exception("Telegram: F&O ready-now table failed")
+    # 1. F&O picks are sent by scripts/fno_picks.py (daily_run step 7a).
 
     # 2. General signal alerts — top 5 by ml_score, then by confidence
     actionable = [
