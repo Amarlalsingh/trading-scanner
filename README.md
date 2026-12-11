@@ -119,7 +119,8 @@ under **Top Picks** on `/derivatives`.
   is a buy only when the stock closes above its 200 EMA, is on the month's top-60 momentum list
   (below), and is in tier A (ATR >= 3.4% of price
   and beating the F&O median over 5 days) or tier B (a 1%+ gap-up on the signal day); everything
-  else is shown as a UI watchlist. Entry at the next open, stop under the setup's own low, then
+  else is shown as a UI watchlist. Entry at the next open, stop at the lowest low of the last 10 sessions (the
+  setups' own stops tested no better), then
   sell on a close 15% below the highest close since entry. No target, no time limit.
 - Monthly momentum list: at each month-end close, F&O stocks are ranked by the Nifty200
   Momentum 30 score (6- and 12-month return over 1-year volatility) and the top 60 are kept
@@ -147,7 +148,7 @@ under **Top Picks** on `/derivatives`.
 - Backtests:
   - `backend-python/research/bench15/` runs the live algorithm, exit variants and other
     strategies over 2011–2026 (289 current and former F&O stocks) as a ₹10 lakh, 10-slot
-    portfolio with 0.4% costs. Median of random pick orders: buys about 27% a year, worst fall
+    portfolio with 0.4% costs. Median of random pick orders: buys about 30% a year, worst fall
     −33%; weekly momentum about 25%, −26%; the old 4R / 42-day exit about 14%, −38%; Nifty
     9.5% (price only), −38%. Simply holding the top 30 momentum stocks (monthly rebalance) did
     better still, about 35%. Taxes and delisted stocks are not included, and these numbers run

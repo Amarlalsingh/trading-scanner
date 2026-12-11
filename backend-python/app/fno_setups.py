@@ -13,7 +13,11 @@ What the tests showed, and why the code looks like this:
   Over 15 years the tiers matter less than over 2024-26, but they cost nothing.
 * Buys only when the stock closes above its 200 EMA. Without it the system
   stays fully invested through bear markets (-39% in 2011, -43% in 2018).
-* Exit: the setup's stop, then sell on a close 15% below the highest close
+* Stop: the lowest low of the last 10 sessions, for every setup. Over
+  2011-2026 the setups' own stops did no better per trade (11.3% vs 11.4%)
+  and worse as a portfolio (27% vs 30% a year); one rule is also easier to
+  check. Tighter stops (2 ATR, 8%) got shaken out and did worse.
+* Exit: the stop, then sell on a close 15% below the highest close
   since entry. No target, no time limit. A 4R target / 42 sessions halved the
   return; tighter trails (weekly lows, 21 EMA) cut the big winners short.
 * Weekly momentum (a trader's rule that tested best on its own): buy when the
@@ -46,7 +50,8 @@ TIER_A_RS5 = 1.5          # 5-day return minus the F&O median, in % points
 TIER_B_GAP_PCT = 1.0
 
 TREND_EMA = 200           # buys only above this EMA
-EXIT_RULE = {"entry": "next_open", "stop": "setup", "trail_pct": 15.0, "target": None, "max_days": None,
+STOP_LOOKBACK = 10        # stop = lowest low of the last 10 sessions (incl. the signal day)
+EXIT_RULE = {"entry": "next_open", "stop": "lowest low of the last 10 sessions", "trail_pct": 15.0, "target": None, "max_days": None,
              "filter": "above the 200 EMA and on the month's top-60 momentum list"}
 
 # Weekly momentum (see module docstring).
@@ -412,7 +417,8 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
             continue
         row = d.iloc[t]
         close = float(row.close)
-        plan = make_plan(close, sig.stop)
+        stop = float(d.low.iloc[max(0, t - STOP_LOOKBACK + 1):t + 1].min())
+        plan = make_plan(close, stop)
         if plan is None:
             continue
         atr_pct = float(row.atr_pct)

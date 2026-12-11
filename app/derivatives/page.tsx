@@ -895,7 +895,7 @@ function DerivativesPageInner() {
                     </>
                   )}
                   <div className="px-3 py-3 text-label text-[var(--text-muted)] leading-snug">
-                    Buys and weekly momentum: only stocks on the month's top-60 momentum list, and buys only above the 200 EMA; enter at the next open, keep the SL, then sell on a close 15% below the highest close since entry. No target, no time limit; size by the risk %. Shorts: enter only through the trigger.
+                    Buys and weekly momentum: only stocks on the month's top-60 momentum list, and buys only above the 200 EMA; enter at the next open, SL at the lowest low of the last 10 sessions, then sell on a close 15% below the highest close since entry. No target, no time limit; size by the risk %. Shorts: enter only through the trigger.
                     {' '}Backtest {picks.backtest.period}: {picks.backtest.long}.{picks.backtest.momentum ? ` ${picks.backtest.momentum}.` : ''} {picks.backtest.short}. Past results, not a promise; educational, not investment advice.
                   </div>
                 </>

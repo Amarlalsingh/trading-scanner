@@ -33,6 +33,7 @@ Results that shaped the live rules (Dec 2026, 10 slots, median of random orders)
 |---|---|---|
 | Live buys > 200 EMA, SL + 15% trail, monthly top-60 momentum list (live) | 27% | −33% |
 | Weekly RSI > 70 in, < 65 out, monthly top-60 list (live) | 25% | −26% |
+| Live buys as above, stop = 10-day low instead of the setup's stop (live since Dec 2026) | 30% | −33% |
 | Plain top-30 momentum, equal weight, monthly rebalance | 35% | −33% |
 | Plain top-30 momentum, half-yearly (like the Nifty200 Momentum 30 index) | 29% | −35% |
 | Weekly RSI(14) > 70 in, < 65 out | 22% | −28% |
