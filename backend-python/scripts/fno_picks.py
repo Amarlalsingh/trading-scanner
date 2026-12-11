@@ -7,10 +7,11 @@ app/fno_engine.py.
 
 Outputs
   * R2 CDN:   api/fno_picks.json (latest) and api/fno_picks/<as_of>.json
-  * Telegram: tier A/B buys (and top shorts) with entry / stop / exit rule and
-              plain-English reasons; weekly momentum buys and exits once a week
-              closes. WATCH setups are UI only. Sent once per trading date;
-              reruns only refresh the JSON unless --force-telegram.
+  * Telegram: one short message - tier A/B buys and top shorts with today's
+              move, a one-line reason and the stop distance; weekly momentum
+              buys and sells once the week closes. Prices, plans and the rest
+              are on the site. Sent once per trading date; reruns only refresh
+              the JSON unless --force-telegram.
 
 Called from daily_run.py with the already-ingested frames, or standalone:
   python scripts/fno_picks.py --source eod2            # EOD2 daily CSV dir
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 import logging
 import os
 import sys
@@ -158,6 +160,12 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         except Exception:
             logger.exception("F&O scan failed: %s", sym)
 
+    day_chg = {}
+    for sym, d in prepared.items():
+        c = d["close"].to_numpy(float)
+        if len(c) >= 2 and c[-2] > 0:
+            day_chg[sym] = round((c[-1] / c[-2] - 1) * 100, 2)
+
     long_cands = fno_setups.build_long_candidates(prepared)
     buys = [c for c in long_cands if c.tier in ("A", "B")]
     watch = [c for c in long_cands if c.tier == "WATCH"]
@@ -180,6 +188,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
             "plan": {k: (_round(v) if k != "max_days" else v) for k, v in c.plan.items() if k != "risk"},
             "context": {
                 "close": _round(ctx["close"]),
+                "day_chg_pct": day_chg.get(c.symbol),
                 "momentum_rank": round(ctx["mom_pct"] * 100) if ctx.get("mom_pct") is not None else None,
                 "rs5": round(ctx["rs5"], 1) if ctx.get("rs5") is not None else None,
                 "gap_pct": round(ctx["gap_pct"], 2) if ctx.get("gap_pct") is not None else None,
@@ -203,6 +212,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
             "plan": {k: (_round(v) if k not in ("max_days",) else v) for k, v in c.plan.items()},
             "context": {
                 "close": _round(ctx["close"]),
+                "day_chg_pct": day_chg.get(c.symbol),
                 "momentum_rank": round(ctx["mom_pct"] * 100) if ctx.get("mom_pct") is not None else None,
                 "rs_rank": round(ctx["rs_pct"] * 100) if ctx.get("rs_pct") is not None else None,
                 "rvol": round(ctx["rvol"], 2) if ctx.get("rvol") else None,
@@ -217,8 +227,10 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
     mom = fno_setups.weekly_momentum(prepared)
 
     def pack_mom(x):
-        keep = ("symbol", "status", "rsi", "rsi_prev", "close", "entry_date", "entry", "gain_pct", "weeks", "mom12_pct")
-        return {k: (round(v, 1) if k in ("rsi", "rsi_prev", "gain_pct", "mom12_pct") and v is not None else
+        keep = ("symbol", "status", "rsi", "rsi_prev", "close", "entry_date", "entry", "gain_pct", "weeks", "mom12_pct",
+                "week_chg_pct", "below_high_pct")
+        return {k: (round(v, 1) if k in ("rsi", "rsi_prev", "gain_pct", "mom12_pct", "week_chg_pct", "below_high_pct")
+                    and v is not None else
                     _round(v) if k in ("close", "entry") else v) for k, v in x.items() if k in keep}
     regime_frames = {s: d.rename(columns={"e50": "ema50", "e200": "ema200"}) for s, d in prepared.items()}
     return {
@@ -248,123 +260,87 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-def _px(p: Optional[float]) -> str:
-    if p is None:
-        return "–"
-    return f"₹{p:,.0f}" if p >= 1000 else f"₹{p:,.2f}"
+def _pct(v: Optional[float]) -> str:
+    return "" if v is None else f"{v:+.1f}%"
 
 
-def _long_lines(p: dict) -> List[str]:
-    sym = html.escape(p["symbol"])
-    plan, ctx = p["plan"], p["context"]
-    labels = " + ".join(html.escape(s["label"]) for s in p["setups"][:3])
-    badge = "⭐ " if p.get("tier") == "A" else ""
-    lines = [f"<b>{p['rank']}. {badge}{sym}</b> {_px(ctx['close'])} · {labels}"]
-    for s in p["setups"][:2]:
-        lines.append(f"   ▸ {html.escape(s['reason'])}")
-    if p.get("notes"):
-        note = "; ".join(p["notes"])
-        lines.append("   ▸ " + html.escape(note[:1].upper() + note[1:], quote=False))
-    lines.append(f"   <b>Buy at open</b> (ref {_px(plan['entry'])}) · SL {_px(plan['stop'])} ({plan['risk_pct']:.1f}%)"
-                 f" · then trail {plan['trail_pct']:.0f}% below the highest close")
-    return lines
+def _crisp(text: str, max_words: int = 20) -> str:
+    """First clause of a setup reason, without dates/levels in brackets, at most ~20 words."""
+    t = re.sub(r"\s*\([^)]*\)", "", text).split(";")[0].strip()
+    t = re.sub(r"\s+", " ", t)
+    words = t.split(" ")
+    return " ".join(words[:max_words]) + ("…" if len(words) > max_words else "")
 
 
-def _item_lines(p: dict) -> List[str]:
-    sym = html.escape(p["symbol"])
-    plan, ctx = p["plan"], p["context"]
-    labels = " + ".join(html.escape(s["label"]) for s in p["setups"][:3])
-    lines = [f"<b>{p['rank']}. {sym}</b> {_px(ctx['close'])} · {labels}"]
-    for s in p["setups"][:2]:
-        lines.append(f"   ▸ {html.escape(s['reason'])}")
-    extra = []
-    if ctx.get("momentum_rank") is not None:
-        word = "momentum" if p["side"] == "LONG" else "weakness"
-        extra.append(f"12M {word} rank {ctx['momentum_rank']}/100")
-    if p["side"] == "LONG" and ctx.get("below_52w_high_pct") is not None:
-        extra.append(f"{ctx['below_52w_high_pct']:.1f}% below 52W high")
-    if extra:
-        lines.append("   ▸ " + " · ".join(extra))
-    verb = "Buy above" if p["side"] == "LONG" else "Sell below"
-    lines.append(f"   <b>{verb} {_px(plan['entry'])}</b> · SL {_px(plan['stop'])} ({plan['risk_pct']:.1f}%)"
-                 f" · T1 {_px(plan['t1'])} · T2 {_px(plan['t2'])}")
-    return lines
+def _long_line(p: dict) -> str:
+    star = "⭐ " if p.get("tier") == "A" else ""
+    why = html.escape(p["setups"][0].get("short") or _crisp(p["setups"][0]["reason"]), quote=False)
+    return (f"{p['rank']}. {star}<b>{html.escape(p['symbol'])}</b> {_pct(p['context'].get('day_chg_pct'))} — "
+            f"{why} · SL {p['plan']['risk_pct']:.0f}% below")
 
 
-def _chunks(header: List[str], items: List[List[str]], footer: List[str], limit: int = 3900) -> List[str]:
-    """Split items across messages so each stays under Telegram's 4096-char cap."""
-    msgs, cur = [], list(header)
-    for it in items:
-        block = [""] + it
-        if len("\n".join(cur + block + footer)) > limit and len(cur) > len(header):
+def _short_line(p: dict) -> str:
+    why = html.escape(_crisp(p["setups"][0]["reason"]), quote=False)
+    return (f"{p['rank']}. <b>{html.escape(p['symbol'])}</b> {_pct(p['context'].get('day_chg_pct'))} — "
+            f"{why} · SL {p['plan']['risk_pct']:.0f}% above")
+
+
+def _momentum_line(i: int, x: dict) -> str:
+    bits = ["momentum turned up"]
+    below = x.get("below_high_pct")
+    if below is not None:
+        bits.append("at a 52-week high" if below <= 1 else f"{below:.0f}% below its 52-week high" if below <= 15 else None)
+    if x.get("mom12_pct") is not None:
+        bits.append(f"{x['mom12_pct']:+.0f}% in 12 months")
+    why = ", ".join(b for b in bits if b)
+    return f"{i}. <b>{html.escape(x['symbol'])}</b> {_pct(x.get('week_chg_pct'))} this week — {why[:1].upper() + why[1:]}"
+
+
+def _pack(blocks: List[List[str]], limit: int = 3900) -> List[str]:
+    """Join sections into as few messages as fit under Telegram's 4096-char cap."""
+    msgs, cur = [], []
+    for b in blocks:
+        if cur and len("\n".join(cur + [""] + b)) > limit:
             msgs.append("\n".join(cur))
-            cur = ["<i>(continued)</i>"]
-        cur += block
-    msgs.append("\n".join(cur + footer))
+            cur = []
+        cur += ([""] if cur else []) + b
+    if cur:
+        msgs.append("\n".join(cur))
     return msgs
 
 
 def build_messages(payload: dict) -> List[str]:
-    as_of = datetime.fromisoformat(payload["as_of"]).strftime("%a %d %b")
+    """Crisp daily message: per stock only today's move, a one-line reason and the stop distance.
+    Weekly momentum is added once the week closes (Friday, or Monday after a Friday holiday)."""
     nxt = datetime.fromisoformat(payload["for_session"]).strftime("%a %d %b")
-    reg = payload.get("regime") or {}
-    reg_txt = (f"F&O breadth: {reg['above50_pct']}% above 50 EMA, {reg['above200_pct']}% above 200 EMA "
-               f"({reg['label']})") if reg.get("above50_pct") is not None else ""
-    msgs = []
     longs, shorts = payload["longs"], payload["shorts"]
-    rules = payload["rules"]
+    trail = payload["rules"]["LONG"].get("trail_pct") or 15
+    blocks = [[f"<b>F&amp;O picks for {nxt}</b>"]]
     if longs:
-        header = [f"🟢 <b>F&amp;O — {len(longs)} to BUY for {nxt}</b>",
-                  f"<i>From the {as_of} close · {html.escape(reg_txt)}</i>",
-                  "<i>⭐ = volatile stock outperforming the market · all are above their 200 EMA</i>"]
-        footer = ["",
-                  f"<i>Buy at the open; skip if it opens below the SL. Then sell on a close "
-                  f"{rules['LONG']['trail_pct']:.0f}% below the highest close since you bought: no target, "
-                  f"no time limit. The SL sits under the setup's own low, so size positions by the risk %.</i>"]
-        msgs += _chunks(header, [_long_lines(p) for p in longs], footer)
+        blocks.append(["🟢 <b>Buy at the open</b>"] + [_long_line(p) for p in longs]
+                      + [f"<i>Exit at the SL, or on a close {trail:.0f}% below the highest close.</i>"])
+    else:
+        blocks.append(["🟢 No buys today"])
     if shorts:
-        header = [f"🔴 <b>F&amp;O — top {len(shorts)} short setups for {nxt}</b>",
-                  f"<i>Breakdowns in the weakest F&amp;O names</i>"]
-        footer = ["",
-                  f"<i>Enter only if price trades below the trigger. Exit at SL, T2 or after "
-                  f"{rules['SHORT']['max_days']} sessions.</i>"]
-        msgs += _chunks(header, [_item_lines(p) for p in shorts], footer)
-    if not longs:
-        watch = payload.get("watch") or []
-        names = ", ".join(html.escape(p["symbol"]) for p in watch[:8])
-        msgs.insert(0, f"⚪️ <b>F&amp;O — no qualifying buys for {nxt}</b>\n<i>{html.escape(reg_txt)}</i>"
-                       + (f"\n\nOn the watchlist (pattern only, no proven edge): {names}" if names else ""))
+        blocks.append(["🔴 <b>Short setups</b>"] + [_short_line(p) for p in shorts]
+                      + ["<i>Enter only below the trigger shown on the site.</i>"])
     mom = payload.get("momentum") or {}
     if mom.get("fresh") and (mom.get("new") or mom.get("exits")):
-        wk = datetime.fromisoformat(mom["week_ending"]).strftime("%a %d %b")
-        lines = [f"📈 <b>Weekly momentum — week ending {wk}</b>",
-                 f"<i>Weekly RSI(14) closed above 70. Buy at the next open ({nxt}); sell when a weekly close "
-                 f"has RSI under 65. No fixed stop: the weekly rule is the exit.</i>"]
+        b = ["📈 <b>Weekly momentum</b>"]
         if mom.get("new"):
-            lines += ["", f"<b>Buy ({len(mom['new'])})</b>, strongest 12-month momentum first:"]
-            for i, x in enumerate(mom["new"][:TOP_MOMENTUM_TG], 1):
-                m12 = f" · 12M {x['mom12_pct']:+.0f}%" if x.get("mom12_pct") is not None else ""
-                lines.append(f"{i}. <b>{html.escape(x['symbol'])}</b> {_px(x['close'])} · weekly RSI "
-                             f"{x['rsi_prev']:.1f} → {x['rsi']:.1f}{m12}")
+            b += ["Buy at the open:"] + [_momentum_line(i, x) for i, x in enumerate(mom["new"][:TOP_MOMENTUM_TG], 1)]
             if len(mom["new"]) > TOP_MOMENTUM_TG:
-                lines.append(f"<i>+{len(mom['new']) - TOP_MOMENTUM_TG} more on the site</i>")
+                b.append(f"<i>+{len(mom['new']) - TOP_MOMENTUM_TG} more on the site</i>")
         if mom.get("exits"):
-            ex = ", ".join(f"{html.escape(x['symbol'])}"
-                           + (f" ({x['gain_pct']:+.0f}% since {datetime.fromisoformat(x['entry_date']).strftime('%d %b')})"
-                              if x.get("gain_pct") is not None else "") for x in mom["exits"])
-            lines += ["", f"<b>Sell at the next open</b> (weekly RSI fell under 65): {ex}"]
-        lines += ["", f"<i>Still holding under the rule: {len(mom.get('holding') or [])} stocks (list on the site).</i>"]
-        msgs.append("\n".join(lines))
+            ex = ", ".join(f"{html.escape(x['symbol'])} ({_pct(x.get('week_chg_pct'))})" for x in mom["exits"])
+            b.append(f"Sell at the open, momentum faded: {ex}")
+        b.append("<i>Hold until weekly momentum fades; the sell is posted here.</i>")
+        blocks.append(b)
     at_ema = [f for f in payload.get("ema_followers") or [] if f.get("at_ema_today")]
     if at_ema:
-        names = ", ".join(f"{html.escape(f['symbol'])} ({f['respect'] * 100:.0f}% of {f['touches']})" for f in at_ema[:8])
-        msgs[-1] += (f"\n\n📐 <b>At their 21 EMA today</b> — stocks whose past 21 EMA pullbacks held: {names}. "
-                     f"<i>Trend-follow watch: exit on a close 0.5 ATR under the EMA. Few big winners, many small "
-                     f"losses — not a tested buy.</i>")
-    bt = payload["backtest"]
-    msgs[-1] += (f"\n\n<i>Backtest {bt['period']}: {html.escape(bt['long'])}. {html.escape(bt['momentum'])}. "
-                 f"{html.escape(bt['short'])}. Past results, not a promise; educational, not investment advice.</i>"
-                 f"\nscanbreakout.com/derivatives")
+        blocks.append(["📐 Back at their 21 EMA: " + ", ".join(html.escape(f["symbol"]) for f in at_ema[:8])])
+    msgs = _pack(blocks)
+    msgs[-1] += "\n\nscanbreakout.com/derivatives · not investment advice"
     return msgs
 
 

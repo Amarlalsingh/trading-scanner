@@ -283,6 +283,21 @@ def reason(name: str, info: dict) -> str:
     return LABELS.get(name, name)
 
 
+def short_reason(name: str, info: dict) -> str:
+    """One-liner for Telegram (no dates, at most one price level)."""
+    if name == "SUPPORT_BOUNCE":
+        return f"Bounced off support near {_fmt(info['level'])}, tested {info['touches']}× before"
+    if name == "TRENDLINE_SUPPORT":
+        return f"Bounced off {_a(info['months'])} rising trendline"
+    if name == "FALLING_TL_BREAKOUT":
+        return f"Broke {_a(info['months'])} falling trendline on {info['rvol']:.1f}× volume"
+    if name == "REVERSAL_123":
+        return f"1-2-3 reversal after a {info['fall']:.0f}% fall, cleared the {_fmt(info['pivot'])} swing high"
+    if name == "BASE_BREAKOUT":
+        return f"Broke out of a {info['days']}-day base above {_fmt(info['level'])} on {info['rvol']:.1f}× volume"
+    return LABELS.get(name, name)
+
+
 # ── Candidates ────────────────────────────────────────────────────────────────
 
 @dataclass
@@ -336,7 +351,8 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
         score = {"A": 10.0, "B": 5.0, "WATCH": 0.0}[tier] + (gap >= TIER_B_GAP_PCT) \
             + 0.5 * holds + (rs5 or 0) / 10
         ordered = sorted(sig.setups, key=lambda x: PRIORITY.index(x[0]))
-        setups = [{"name": n, "label": LABELS[n], "reason": reason(n, i), "confirmed": True} for n, i, _ in ordered]
+        setups = [{"name": n, "label": LABELS[n], "reason": reason(n, i), "short": short_reason(n, i),
+                   "confirmed": True} for n, i, _ in ordered]
         rv = float(row.rv) if np.isfinite(row.rv) else None
         out.append(LongCandidate(
             symbol=s, t=t, tier=tier, score=float(score), setups=setups, plan=plan,
@@ -472,8 +488,12 @@ def momentum_state(d: pd.DataFrame) -> Optional[dict]:
     week_end = d.date.iloc[end_idx]
     fresh = end_idx == n - 1 or (end_idx == n - 2 and week_end.weekday() != 4)
     close = float(d.close.iloc[-1])
+    wc = w.close.to_numpy(float)
+    hi = float(d.high.iloc[-252:].max())
     out = {"week_ending": week_end.date().isoformat(), "fresh": fresh, "rsi": float(r[last]),
-           "rsi_prev": float(r[last - 1]), "close": close, "status": None}
+           "rsi_prev": float(r[last - 1]), "close": close, "status": None,
+           "week_chg_pct": float((wc[last] / wc[last - 1] - 1) * 100),
+           "below_high_pct": float((1 - close / hi) * 100) if hi > 0 else None}
     if holding and entry_week == last:
         out["status"] = "NEW"
     elif not holding and exit_week == last:
