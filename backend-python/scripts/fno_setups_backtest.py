@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Replay the live F&O long picks (app/fno_setups.py) day by day.
+
+For every trading day: detect setups on that bar, rank with the same
+build_long_candidates() the live scan uses, take the tier A/B buys (top N),
+enter at the next open and exit at the stop, the 4R target or after 42
+sessions. Signals too recent to finish are left out.
+
+  python scripts/fno_setups_backtest.py --csv-dir DIR [--top 10] [--out trades.csv]
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+import pandas as pd
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from app import fno_setups as fs  # noqa: E402
+
+WARMUP = 260
+
+
+def simulate(d: pd.DataFrame, t: int, stop: float):
+    rule = fs.EXIT_RULE
+    o, h, l, c = (d[x].to_numpy(float) for x in ("open", "high", "low", "close"))
+    n = len(d)
+    if t + rule["max_days"] >= n:
+        return None                    # not finished yet
+    e = o[t + 1]
+    if e <= stop:
+        return None                    # gapped through the stop: skipped
+    R = e - stop
+    tgt = e + rule["target_r"] * R
+    for j in range(t + 1, t + 1 + rule["max_days"]):
+        if l[j] <= stop:
+            return -1.0
+        if h[j] >= tgt:
+            return rule["target_r"]
+    return (c[t + rule["max_days"]] - e) / R
+
+
+def _load(path: str):
+    sym = os.path.basename(path)[:-4]
+    df = pd.read_csv(path)
+    df.columns = [x.strip().lower() for x in df.columns]
+    d = fs.prepare(df)
+    sigs = fs.detect(d, range(WARMUP, len(d)))
+    return sym, d, sigs
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--csv-dir", required=True)
+    ap.add_argument("--top", type=int, default=10)
+    ap.add_argument("--workers", type=int, default=os.cpu_count() or 2)
+    ap.add_argument("--out")
+    args = ap.parse_args()
+
+    with ProcessPoolExecutor(args.workers) as ex:
+        loaded = list(ex.map(_load, sorted(glob.glob(os.path.join(args.csv_dir, "*.csv")))))
+    frames = {s: d for s, d, _ in loaded}
+    signals = {s: sg for s, _, sg in loaded}
+    index = {s: pd.Series(np.arange(len(d)), index=d.date) for s, d in frames.items()}
+    dates = sorted(set().union(*[set(d.date.iloc[WARMUP:]) for d in frames.values()]))
+
+    rows = []
+    for dt in dates:
+        def t_of(s, d, dt=dt):
+            return int(index[s][dt]) if dt in index[s].index else None
+        cands = fs.build_long_candidates(frames, t_of=t_of, signals=signals)
+        buys = [c for c in cands if c.tier in ("A", "B")][:args.top]
+        for rank, c in enumerate(cands, 1):
+            r = simulate(frames[c.symbol], c.t, c.plan["stop"])
+            if r is None:
+                continue
+            rows.append({"date": dt, "symbol": c.symbol, "tier": c.tier, "picked": c in buys,
+                         "setup": c.setups[0]["name"], "R": r, "risk_pct": c.plan["risk_pct"]})
+    tr = pd.DataFrame(rows)
+    if tr.empty:
+        sys.exit("no trades")
+    tr["year"] = pd.to_datetime(tr.date).dt.year
+
+    def table(g):
+        return g.groupby("year").R.agg(avgR="mean", win=lambda x: (x > 0).mean(), n="size").round(3)
+
+    picked = tr[tr.picked]
+    print(f"\nDaily buys (tier A/B, top {args.top}), entry next open, stop / 4R / 42 sessions")
+    print(table(picked))
+    print(f"all: {picked.R.mean():+.3f}R  win {(picked.R > 0).mean():.0%}  n {len(picked)}  "
+          f"({len(picked) / len(dates):.1f} per day)")
+    for tier in ("A", "B", "WATCH"):
+        g = tr[tr.tier == tier]
+        print(f"\nTier {tier}:")
+        print(table(g))
+    print("\nBy setup (buys):")
+    print(picked.groupby("setup").R.agg(avgR="mean", n="size").round(3))
+    if args.out:
+        tr.to_csv(args.out, index=False)
+
+
+if __name__ == "__main__":
+    main()

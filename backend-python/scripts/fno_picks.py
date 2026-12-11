@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Daily F&O picks: scan the F&O universe, rank setups, publish.
 
+Longs come from app/fno_setups.py (bounces, reversals, breakouts with tier
+filters); shorts from app/fno_engine.py.
+
 Outputs
   * R2 CDN:   api/fno_picks.json (latest) and api/fno_picks/<as_of>.json
-  * Telegram: top longs (and top shorts) with entry / stop / targets and
-              plain-English reasons. Sent once per trading date; reruns for
-              the same date only refresh the JSON unless --force-telegram.
+  * Telegram: tier A/B buys (and top shorts) with entry / stop / targets and
+              plain-English reasons. WATCH setups are UI only. Sent once per
+              trading date; reruns only refresh the JSON unless --force-telegram.
 
 Called from daily_run.py with the already-ingested frames, or standalone:
   python scripts/fno_picks.py --source eod2            # EOD2 daily CSV dir
@@ -37,6 +40,7 @@ try:
 except ImportError:  # optional for local runs
     pass
 
+from app import fno_setups  # noqa: E402
 from app.fno_engine import (  # noqa: E402
     EXIT_RULES, build_candidates, cross_sectional, market_regime, scan_symbol,
 )
@@ -46,14 +50,16 @@ logger = logging.getLogger("fno_picks")
 
 TOP_LONG = 10
 TOP_SHORT = 5
+TOP_WATCH = 15
 LATEST_KEY = "api/fno_picks.json"
 MAX_STALE_DAYS = 4  # don't send Telegram for data older than this
 
-# Backtest summary shown with the picks (scripts/fno_backtest.py, Jun 2024 - Dec 2026,
-# daily top-10 longs / top-5 shorts, before costs). Update when re-calibrating.
+# Backtest summary shown with the picks, before costs. Longs: scripts/fno_setups_backtest.py
+# (daily tier A/B picks, entry next open, 4R target / 42 sessions; rules tuned on 2024-25,
+# 2026 unseen). Shorts: scripts/fno_backtest.py. Update when re-calibrating.
 BACKTEST_NOTE = {
-    "period": "Jun 2024 – Dec 2026",
-    "long": "Top-10 longs: about break-even (−0.01R per trade, 43% winners)",
+    "period": "Jan 2024 – Oct 2026",
+    "long": "Buys: +0.24R per trade, 44% winners (2026, unseen in tuning: +0.18R)",
     "short": "Top-5 shorts: +0.13R per trade, 45% winners",
 }
 
@@ -137,17 +143,47 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
     if stale:
         logger.info("Skipping %d symbols not updated to %s: %s", len(stale), as_of, ", ".join(stale[:15]))
 
-    scans = []
+    prepared, scans = {}, []
     for sym, df in current.items():
         try:
-            scans.extend(scan_symbol(sym, df, only_last=True))
+            d = fno_setups.prepare(df)
+            if len(d) >= fno_setups.MIN_BARS:
+                prepared[sym] = d
+            scans.extend(scan_symbol(sym, df, only_last=True, sides=("SHORT",)))
         except Exception:
             logger.exception("F&O scan failed: %s", sym)
 
+    long_cands = fno_setups.build_long_candidates(prepared)
+    buys = [c for c in long_cands if c.tier in ("A", "B")]
+    watch = [c for c in long_cands if c.tier == "WATCH"]
     ranks = cross_sectional(scans, lambda s: len(s.d) - 1)
     cands = build_candidates(scans, ranks=ranks)
-    longs = [c for c in cands if c.side == "LONG"][:top_long]
     shorts = [c for c in cands if c.side == "SHORT"][:top_short]
+
+    def pack_long(c, rank):
+        ctx = c.context
+        return {
+            "rank": rank,
+            "symbol": c.symbol,
+            "side": "LONG",
+            "tier": c.tier,
+            "score": round(c.score, 3),
+            "primary": c.setups[0]["name"],
+            "primary_label": c.setups[0]["label"],
+            "setups": c.setups,
+            "notes": fno_setups.context_lines(ctx, c.tier),
+            "plan": {k: (_round(v) if k != "max_days" else v) for k, v in c.plan.items() if k != "risk"},
+            "context": {
+                "close": _round(ctx["close"]),
+                "momentum_rank": round(ctx["mom_pct"] * 100) if ctx.get("mom_pct") is not None else None,
+                "rs5": round(ctx["rs5"], 1) if ctx.get("rs5") is not None else None,
+                "gap_pct": round(ctx["gap_pct"], 2) if ctx.get("gap_pct") is not None else None,
+                "rvol": round(ctx["rvol"], 2) if ctx.get("rvol") else None,
+                "atr_pct": round(ctx["atr_pct"], 2),
+                "holds_lows": ctx["holds_lows"],
+                "ema_ride": ctx["ema_ride"],
+            },
+        }
 
     def pack(c, rank):
         ctx = c.context
@@ -172,20 +208,24 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
             },
         }
 
-    long_frames = {s.symbol: s.d for s in scans if s.side == "LONG"}
+    followers = fno_setups.ema_followers(prepared)
+    regime_frames = {s: d.rename(columns={"e50": "ema50", "e200": "ema200"}) for s, d in prepared.items()}
     return {
         "as_of": as_of.isoformat(),
         "for_session": _next_session(as_of).isoformat(),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "universe": len(frames),
-        "scanned": len(long_frames),
+        "scanned": len(prepared),
         "stale_symbols": stale,
-        "regime": market_regime(long_frames),
-        "candidates": {"long": sum(c.side == "LONG" for c in cands),
+        "regime": market_regime(regime_frames),
+        "candidates": {"long": len(buys), "watch": len(watch),
                        "short": sum(c.side == "SHORT" for c in cands)},
-        "longs": [pack(c, i) for i, c in enumerate(longs, 1)],
+        "longs": [pack_long(c, i) for i, c in enumerate(buys[:top_long], 1)],
+        "watch": [pack_long(c, i) for i, c in enumerate(watch[:TOP_WATCH], 1)],
         "shorts": [pack(c, i) for i, c in enumerate(shorts, 1)],
-        "rules": {side: dict(rule) for side, rule in EXIT_RULES.items()},
+        "ema_followers": [{k: (_round(v) if isinstance(v, float) and k not in ("respect",) else
+                               round(v, 2) if k == "respect" else v) for k, v in f.items()} for f in followers],
+        "rules": {"LONG": dict(fno_setups.EXIT_RULE), "SHORT": dict(EXIT_RULES["SHORT"])},
         "backtest": BACKTEST_NOTE,
         "telegram_sent": False,
     }
@@ -197,6 +237,22 @@ def _px(p: Optional[float]) -> str:
     if p is None:
         return "–"
     return f"₹{p:,.0f}" if p >= 1000 else f"₹{p:,.2f}"
+
+
+def _long_lines(p: dict) -> List[str]:
+    sym = html.escape(p["symbol"])
+    plan, ctx = p["plan"], p["context"]
+    labels = " + ".join(html.escape(s["label"]) for s in p["setups"][:3])
+    badge = "⭐ " if p.get("tier") == "A" else ""
+    lines = [f"<b>{p['rank']}. {badge}{sym}</b> {_px(ctx['close'])} · {labels}"]
+    for s in p["setups"][:2]:
+        lines.append(f"   ▸ {html.escape(s['reason'])}")
+    if p.get("notes"):
+        note = "; ".join(p["notes"])
+        lines.append("   ▸ " + html.escape(note[:1].upper() + note[1:], quote=False))
+    lines.append(f"   <b>Buy at open</b> (ref {_px(plan['entry'])}) · SL {_px(plan['stop'])} ({plan['risk_pct']:.1f}%)"
+                 f" · T1 {_px(plan['t1'])} · T2 {_px(plan['t2'])}")
+    return lines
 
 
 def _item_lines(p: dict) -> List[str]:
@@ -243,12 +299,14 @@ def build_messages(payload: dict) -> List[str]:
     longs, shorts = payload["longs"], payload["shorts"]
     rules = payload["rules"]
     if longs:
-        header = [f"🟢 <b>F&amp;O — top {len(longs)} to BUY for {nxt}</b>",
-                  f"<i>From the {as_of} close · {html.escape(reg_txt)}</i>"]
+        header = [f"🟢 <b>F&amp;O — {len(longs)} to BUY for {nxt}</b>",
+                  f"<i>From the {as_of} close · {html.escape(reg_txt)}</i>",
+                  "<i>⭐ = volatile stock outperforming the market (strongest tier)</i>"]
         footer = ["",
-                  f"<i>Enter only if price trades above the trigger. Exit at SL, T2 or after "
-                  f"{rules['LONG']['max_days']} sessions; SL is 2.5 ATR.</i>"]
-        msgs += _chunks(header, [_item_lines(p) for p in longs], footer)
+                  f"<i>Buy at the open; skip if it opens below the SL. Exit at SL, T2 (4R) or after "
+                  f"{rules['LONG']['max_days']} sessions. SL sits under the setup's own low, so size "
+                  f"positions by the risk %.</i>"]
+        msgs += _chunks(header, [_long_lines(p) for p in longs], footer)
     if shorts:
         header = [f"🔴 <b>F&amp;O — top {len(shorts)} short setups for {nxt}</b>",
                   f"<i>Breakdowns in the weakest F&amp;O names</i>"]
@@ -256,8 +314,17 @@ def build_messages(payload: dict) -> List[str]:
                   f"<i>Enter only if price trades below the trigger. Exit at SL, T2 or after "
                   f"{rules['SHORT']['max_days']} sessions.</i>"]
         msgs += _chunks(header, [_item_lines(p) for p in shorts], footer)
-    if not msgs:
-        msgs.append(f"⚪️ <b>F&amp;O — no qualifying setups for {nxt}</b>\n<i>{html.escape(reg_txt)}</i>")
+    if not longs:
+        watch = payload.get("watch") or []
+        names = ", ".join(html.escape(p["symbol"]) for p in watch[:8])
+        msgs.insert(0, f"⚪️ <b>F&amp;O — no qualifying buys for {nxt}</b>\n<i>{html.escape(reg_txt)}</i>"
+                       + (f"\n\nOn the watchlist (pattern only, no proven edge): {names}" if names else ""))
+    at_ema = [f for f in payload.get("ema_followers") or [] if f.get("at_ema_today")]
+    if at_ema:
+        names = ", ".join(f"{html.escape(f['symbol'])} ({f['respect'] * 100:.0f}% of {f['touches']})" for f in at_ema[:8])
+        msgs[-1] += (f"\n\n📐 <b>At their 21 EMA today</b> — stocks whose past 21 EMA pullbacks held: {names}. "
+                     f"<i>Trend-follow watch: exit on a close 0.5 ATR under the EMA. Few big winners, many small "
+                     f"losses — not a tested buy.</i>")
     bt = payload["backtest"]
     msgs[-1] += (f"\n\n<i>Backtest {bt['period']}, before costs: {html.escape(bt['long'])}; "
                  f"{html.escape(bt['short'])}. Educational, not investment advice.</i>"
@@ -313,7 +380,7 @@ def publish(payload: dict, telegram: bool = True, force_telegram: bool = False) 
         logger.warning("Telegram: data is %d days old (%s) — not sending", age, payload["as_of"])
     else:
         payload["telegram_sent"] = send_telegram(payload)
-        logger.info("Telegram: F&O picks sent=%s (%d long, %d short)",
+        logger.info("Telegram: F&O picks sent=%s (%d buy, %d short)",
                     payload["telegram_sent"], len(payload["longs"]), len(payload["shorts"]))
 
     if r2_ok:
@@ -369,9 +436,9 @@ def main() -> None:
     if args.out:
         with open(args.out, "w") as f:
             json.dump(payload, f, indent=2, default=str)
-    logger.info("As of %s: %d long / %d short candidates, top picks: %s",
-                payload["as_of"], payload["candidates"]["long"], payload["candidates"]["short"],
-                ", ".join(p["symbol"] for p in payload["longs"]))
+    logger.info("As of %s: %d buys / %d watch / %d short candidates, buys: %s",
+                payload["as_of"], payload["candidates"]["long"], payload["candidates"]["watch"],
+                payload["candidates"]["short"], ", ".join(p["symbol"] for p in payload["longs"]))
 
 
 if __name__ == "__main__":

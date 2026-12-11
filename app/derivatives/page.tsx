@@ -61,6 +61,8 @@ interface FnoPick {
   rank: number
   symbol: string
   side: 'LONG' | 'SHORT'
+  tier?: 'A' | 'B' | 'WATCH'
+  notes?: string[]
   score: number
   primary: string
   primary_label: string
@@ -72,8 +74,22 @@ interface FnoPick {
     rs_rank: number | null
     rvol: number | null
     atr_pct: number | null
-    below_52w_high_pct: number | null
+    below_52w_high_pct?: number | null
+    rs5?: number | null
+    gap_pct?: number | null
+    holds_lows?: boolean
+    ema_ride?: boolean
   }
+}
+interface EmaFollower {
+  symbol: string
+  touches: number
+  respect: number
+  at_ema_today: boolean
+  close: number
+  e21: number
+  dist_pct: number
+  exit_below: number
 }
 interface FnoPicks {
   as_of: string
@@ -83,7 +99,15 @@ interface FnoPicks {
   candidates: { long: number; short: number }
   longs: FnoPick[]
   shorts: FnoPick[]
+  watch?: FnoPick[]
+  ema_followers?: EmaFollower[]
   backtest: { period: string; long: string; short: string }
+}
+
+const TIER_BADGE: Record<string, { text: string; cls: string; title: string }> = {
+  A: { text: '★ A', cls: 'bg-bull/20 text-bull', title: 'Volatile stock beating the F&O median over 5 days — strongest tier in the backtest' },
+  B: { text: 'B', cls: 'bg-bull/10 text-bull', title: 'Calmer stock confirmed by a 1%+ gap-up' },
+  WATCH: { text: 'WATCH', cls: 'bg-[var(--surface-light)] text-[var(--text-muted)]', title: 'Pattern only — no proven edge on its own' },
 }
 
 function fmtPx(p: number | null | undefined): string {
@@ -107,15 +131,36 @@ function PickCard({ pick, selected, onSelect }: { pick: FnoPick; selected: boole
       <div className="flex items-center gap-2">
         <span className="w-4 text-label font-mono text-[var(--text-muted)]">{pick.rank}</span>
         <span className="font-semibold text-body">{pick.symbol}</span>
-        <span className={`px-1.5 py-0.5 rounded text-label font-bold ${long ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>{long ? 'BUY' : 'SHORT'}</span>
+        {pick.tier === 'WATCH'
+          ? null
+          : <span className={`px-1.5 py-0.5 rounded text-label font-bold ${long ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>{long ? 'BUY' : 'SHORT'}</span>}
+        {pick.tier && <span title={TIER_BADGE[pick.tier].title} className={`px-1.5 py-0.5 rounded text-label font-bold ${TIER_BADGE[pick.tier].cls}`}>{TIER_BADGE[pick.tier].text}</span>}
         <span className="ml-auto font-mono text-label text-[var(--text-muted)]">{fmtPx(pick.context.close)}</span>
       </div>
       <div className="mt-1 pl-6 text-label text-[var(--text)]">{pick.setups.slice(0, 3).map(s => s.label).join(' + ')}</div>
       <div className="mt-0.5 pl-6 text-label leading-snug text-[var(--text-muted)]">{pick.setups[0]?.reason}</div>
       <div className="mt-1 pl-6 flex flex-wrap gap-x-3 text-label font-mono">
-        <span>{long ? 'Above' : 'Below'} {fmtPx(pick.plan.entry)}</span>
+        <span>{long ? 'Open, ref' : 'Below'} {fmtPx(pick.plan.entry)}</span>
         <span className="text-bear">SL {fmtPx(pick.plan.stop)}</span>
         <span className="text-bull">T1 {fmtPx(pick.plan.t1)}</span>
+      </div>
+    </button>
+  )
+}
+
+function FollowerRow({ f, selected, onSelect }: { f: EmaFollower; selected: boolean; onSelect: (sym: string) => void }) {
+  return (
+    <button
+      onClick={() => onSelect(f.symbol)}
+      className={`w-full text-left px-3 py-2 border-b border-[var(--border)] transition hover:bg-[var(--surface-light)]/50 ${selected ? 'bg-[var(--surface-light)]' : ''}`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="font-semibold text-body">{f.symbol}</span>
+        {f.at_ema_today && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[#3b82f6]/15 text-[#3b82f6]">At 21 EMA</span>}
+        <span className="ml-auto font-mono text-label text-[var(--text-muted)]">{fmtPx(f.close)}</span>
+      </div>
+      <div className="mt-0.5 text-label text-[var(--text-muted)]">
+        Held {Math.round(f.respect * 100)}% of {f.touches} pullbacks · {f.dist_pct >= 0 ? '+' : ''}{f.dist_pct.toFixed(1)}% from 21 EMA · exit below {fmtPx(f.exit_below)}
       </div>
     </button>
   )
@@ -538,7 +583,13 @@ function DerivativesPageInner() {
 
   const pickMap = useMemo(() => {
     const m = new Map<string, FnoPick>()
-    for (const p of [...(picks?.longs || []), ...(picks?.shorts || [])]) m.set(p.symbol, p)
+    for (const p of [...(picks?.watch || []), ...(picks?.longs || []), ...(picks?.shorts || [])]) m.set(p.symbol, p)
+    return m
+  }, [picks])
+
+  const followerMap = useMemo(() => {
+    const m = new Map<string, EmaFollower>()
+    for (const f of picks?.ema_followers || []) m.set(f.symbol, f)
     return m
   }, [picks])
 
@@ -563,6 +614,7 @@ function DerivativesPageInner() {
 
   const selectedStock = stocks.find(s => s.symbol === selected) || null
   const selectedPick = selected ? pickMap.get(selected) || null : null
+  const selectedFollower = selected ? followerMap.get(selected) || null : null
   const selectedMeta = selectedStock ? getSignalMeta(selectedStock.symbol) : null
   const primarySignals = useMemo(() => signals.filter(sig => isCoreFnOSurferSignal(sig)), [signals])
   const confluenceSignals = useMemo(() => signals.filter(sig => !primarySignals.includes(sig)), [signals, primarySignals])
@@ -636,8 +688,25 @@ function DerivativesPageInner() {
                     <PickCard key={`S-${p.symbol}`} pick={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
                   ))}
                   {picks.longs.length + picks.shorts.length === 0 && <div className="text-center py-8 text-[var(--text-muted)] text-title">No qualifying setups today</div>}
+                  {(picks.ema_followers?.length || 0) > 0 && (
+                    <>
+                      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-[#3b82f6]" title="Stocks whose own pullbacks to the 21 EMA have held at least 75% of the time over the last year">21 EMA followers</div>
+                      <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">Trend-follow watch: buy near the 21 EMA, exit on a close below the line shown. A few big trends carried the backtest; most trades were small losses.</div>
+                      {picks.ema_followers!.map(f => (
+                        <FollowerRow key={`F-${f.symbol}`} f={f} selected={selected === f.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                      ))}
+                    </>
+                  )}
+                  {(picks.watch?.length || 0) > 0 && (
+                    <>
+                      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-[var(--text-muted)]">Watchlist · pattern only</div>
+                      {picks.watch!.map(p => (
+                        <PickCard key={`W-${p.symbol}`} pick={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                      ))}
+                    </>
+                  )}
                   <div className="px-3 py-3 text-label text-[var(--text-muted)] leading-snug">
-                    Enter only through the trigger; exit at SL, T2 or after {picks.longs[0]?.plan.max_days ?? 20} sessions.
+                    Buys: enter at the next open, exit at SL, T2 (4R) or after {picks.longs[0]?.plan.max_days ?? 42} sessions; size by the risk %. Shorts: enter only through the trigger.
                     {' '}Backtest {picks.backtest.period}, before costs: {picks.backtest.long}; {picks.backtest.short}. Educational, not investment advice.
                   </div>
                 </>
@@ -679,7 +748,7 @@ function DerivativesPageInner() {
                 )}
                 {selectedPick && (
                   <span className={`px-1.5 py-0.5 rounded text-label font-bold ${selectedPick.side === 'LONG' ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>
-                    Top {selectedPick.side === 'LONG' ? 'buy' : 'short'} #{selectedPick.rank}
+                    {selectedPick.tier === 'WATCH' ? `Watch #${selectedPick.rank}` : `Top ${selectedPick.side === 'LONG' ? 'buy' : 'short'} #${selectedPick.rank}`}
                   </span>
                 )}
                 {selectedMeta?.isStage2 && <span className="px-1.5 py-0.5 rounded text-label font-bold bg-bull/15 text-bull">Stage 2</span>}
@@ -723,6 +792,19 @@ function DerivativesPageInner() {
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
                 const sig = firstActive != null ? primarySignals[firstActive] : primarySignals[0] || signals[0]
+                if (!selectedPick && selectedFollower) {
+                  return (
+                    <StockChart
+                      key={selectedStock.symbol}
+                      symbol={selectedStock.symbol}
+                      showPatternOverlaysDefault={false}
+                      overlayLines={[
+                        { price: selectedFollower.e21, color: '#3b82f6', label: '21 EMA' },
+                        { price: selectedFollower.exit_below, color: '#ef4444', label: 'Exit below' },
+                      ]}
+                    />
+                  )
+                }
                 if (selectedPick) {
                   const p = selectedPick.plan
                   return (
@@ -731,7 +813,7 @@ function DerivativesPageInner() {
                       symbol={selectedStock.symbol}
                       showPatternOverlaysDefault={false}
                       overlayLines={[
-                        { price: p.entry, color: '#3b82f6', label: selectedPick.side === 'LONG' ? 'Buy above' : 'Sell below' },
+                        { price: p.entry, color: '#3b82f6', label: selectedPick.side === 'LONG' ? 'Ref (buy at open)' : 'Sell below' },
                         { price: p.stop, color: '#ef4444', label: 'SL' },
                         { price: p.t1, color: '#22c55e', label: 'T1' },
                         { price: p.t2, color: '#16a34a', label: 'T2' },
@@ -759,8 +841,8 @@ function DerivativesPageInner() {
               {selectedPick && (
                 <div className="px-4 py-3 border-b border-[var(--border)]">
                   <div className="flex items-center gap-2">
-                    <span className={`text-label uppercase tracking-[0.16em] ${selectedPick.side === 'LONG' ? 'text-bull' : 'text-bear'}`}>
-                      Why it&apos;s a {selectedPick.side === 'LONG' ? 'buy' : 'short'} candidate
+                    <span className={`text-label uppercase tracking-[0.16em] ${selectedPick.tier === 'WATCH' ? 'text-[var(--text-muted)]' : selectedPick.side === 'LONG' ? 'text-bull' : 'text-bear'}`}>
+                      {selectedPick.tier === 'WATCH' ? 'On the watchlist — pattern only, no proven edge' : `Why it's a ${selectedPick.side === 'LONG' ? 'buy' : 'short'} candidate`}
                     </span>
                     {picks && <span className="ml-auto text-label text-[var(--text-muted)]">for {fmtDay(picks.for_session)}</span>}
                   </div>
@@ -768,14 +850,27 @@ function DerivativesPageInner() {
                     {selectedPick.setups.map(s => (
                       <li key={s.name}><span className="font-medium">{s.label}:</span> <span className="text-[var(--text-muted)]">{s.reason}</span></li>
                     ))}
+                    {selectedPick.notes && selectedPick.notes.length > 0 && (
+                      <li><span className="font-medium">Context:</span> <span className="text-[var(--text-muted)]">{selectedPick.notes.join('; ')}</span></li>
+                    )}
                   </ul>
                   <div className="mt-2 grid grid-cols-3 md:grid-cols-6 gap-3 text-body">
-                    <div><span className="text-[var(--text-muted)] text-label">{selectedPick.side === 'LONG' ? 'Buy above' : 'Sell below'}</span><br /><span className="font-mono">{fmtPx(selectedPick.plan.entry)}</span></div>
+                    <div><span className="text-[var(--text-muted)] text-label">{selectedPick.side === 'LONG' ? 'Buy at open, ref' : 'Sell below'}</span><br /><span className="font-mono">{fmtPx(selectedPick.plan.entry)}</span></div>
                     <div><span className="text-[var(--text-muted)] text-label">Stop loss</span><br /><span className="font-mono text-bear">{fmtPx(selectedPick.plan.stop)}</span></div>
                     <div><span className="text-[var(--text-muted)] text-label">Risk</span><br /><span className="font-mono">{selectedPick.plan.risk_pct.toFixed(1)}%</span></div>
                     <div><span className="text-[var(--text-muted)] text-label">T1 / T2</span><br /><span className="font-mono text-bull">{fmtPx(selectedPick.plan.t1)} / {fmtPx(selectedPick.plan.t2)}</span></div>
                     {selectedPick.context.momentum_rank != null && <div><span className="text-[var(--text-muted)] text-label">12M {selectedPick.side === 'LONG' ? 'momentum' : 'weakness'}</span><br /><span className="font-mono">{selectedPick.context.momentum_rank}/100</span></div>}
                     {selectedPick.context.rvol != null && <div><span className="text-[var(--text-muted)] text-label">Volume</span><br /><span className="font-mono">{selectedPick.context.rvol.toFixed(1)}× avg</span></div>}
+                  </div>
+                </div>
+              )}
+              {!selectedPick && selectedFollower && (
+                <div className="px-4 py-3 border-b border-[var(--border)] text-body">
+                  <div className="text-label uppercase tracking-[0.16em] text-[#3b82f6]">21 EMA follower</div>
+                  <div className="mt-1 text-[var(--text-muted)]">
+                    Over the last year its pullbacks to the 21 EMA held {Math.round(selectedFollower.respect * 100)}% of the time ({selectedFollower.touches} pullbacks).
+                    {selectedFollower.at_ema_today ? ' It is at the 21 EMA today.' : ` It is ${selectedFollower.dist_pct.toFixed(1)}% above it now.`}
+                    {' '}Exit on a close below {fmtPx(selectedFollower.exit_below)} (0.5 ATR under the EMA). Trend-follow watch, not a tested buy.
                   </div>
                 </div>
               )}

@@ -512,13 +512,21 @@ class SymbolScan:
         return float(self.k / p) if self.k else float(p)
 
 
-def scan_symbol(symbol: str, df: pd.DataFrame, only_last: bool = True) -> List[SymbolScan]:
-    """Long and short scans for one symbol."""
+def scan_symbol(symbol: str, df: pd.DataFrame, only_last: bool = True,
+                sides: Tuple[str, ...] = ("LONG", "SHORT")) -> List[SymbolScan]:
+    """Long and/or short scans for one symbol.
+
+    Live longs now come from app/fno_setups.py; this engine still provides
+    the short side (and the long side for comparison backtests).
+    """
     out = []
     long_d = prepare(df)
     if len(long_d) < MIN_BARS:
         return out
-    out.append(SymbolScan(symbol, "LONG", long_d, None, detect_all(long_d, only_last)))
+    if "LONG" in sides:
+        out.append(SymbolScan(symbol, "LONG", long_d, None, detect_all(long_d, only_last)))
+    if "SHORT" not in sides:
+        return out
     m, k = mirror(long_d[["date", "open", "high", "low", "close", "volume"]])
     short_d = prepare(m)
     out.append(SymbolScan(symbol, "SHORT", short_d, k, detect_all(short_d, only_last)))
