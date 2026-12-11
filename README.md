@@ -116,9 +116,13 @@ under **Top Picks** on `/derivatives`.
 - Universe: `backend-python/config/derivatives_universe.txt` (mirror in `app/lib/derivativesUniverse.ts`)
 - Buys: `backend-python/app/fno_setups.py` detects horizontal-support bounces, rising-trendline
   bounces, falling-trendline breakouts, 1-2-3 reversals and high-volume base breakouts. A setup
-  is a buy only in tier A (ATR >= 3.4% of price and beating the F&O median over 5 days) or
-  tier B (a 1%+ gap-up on the signal day); everything else is shown as a UI watchlist. Entry at
-  the next open, stop under the setup's own low, target 4R, max 42 sessions.
+  is a buy only when the stock closes above its 200 EMA and is in tier A (ATR >= 3.4% of price
+  and beating the F&O median over 5 days) or tier B (a 1%+ gap-up on the signal day); everything
+  else is shown as a UI watchlist. Entry at the next open, stop under the setup's own low, then
+  sell on a close 15% below the highest close since entry. No target, no time limit.
+- Weekly momentum: buy when the weekly RSI(14) closes above 70 after being at or below it; sell
+  when a weekly close has RSI under 65. New buys and exits go to Telegram once the week closes
+  (Friday's run, or Monday's after a Friday holiday); the site also lists stocks still held.
 - 21 EMA followers: stocks whose own pullbacks to the 21 EMA held >= 75% of the time over the
   last year, flagged when they are back at the EMA. A trend-follow watch, not a tested buy.
 - Shorts: `backend-python/app/fno_engine.py` (breakdowns and EMA rejections from the long rules
@@ -126,13 +130,18 @@ under **Top Picks** on `/derivatives`.
 - Publish: `backend-python/scripts/fno_picks.py` writes `api/fno_picks.json` to R2 and sends
   Telegram once per trading date. It runs inside `daily_run.py` and on its own in
   `.github/workflows/fno-picks.yml`.
-- Backtests, before costs:
-  - `python scripts/fno_setups_backtest.py --csv-dir DIR` replays the daily buys with the live
-    code. Jan 2024 – Oct 2026: +0.24R/trade, 44% winners, ~3 buys a day (2026, which tuning
-    never saw: +0.18R). Watchlist setups lose money (−0.30R in 2026).
-  - `python scripts/fno_backtest.py --csv-dir DIR` for the short side: +0.13R/trade.
+- Backtests:
+  - `backend-python/research/bench15/` runs the live algorithm, exit variants and other
+    strategies over 2011–2026 (289 current and former F&O stocks) as a ₹10 lakh, 10-slot
+    portfolio with 0.4% costs. Median of random pick orders: buys about 23% a year, worst fall
+    −30%; weekly momentum about 22%, −28%; the old 4R / 42-day exit about 14%, −38%; Nifty
+    9.5% (price only), −38%. Taxes and delisted stocks are not included.
+  - `python scripts/fno_setups_backtest.py --csv-dir DIR` replays the daily buys per trade.
+  - `python scripts/fno_backtest.py --csv-dir DIR` for the short side: +0.13R/trade, before costs.
 - Tested and left out: washout/capitulation reversals, "quiet breakout" RSI filters, Bollinger
-  squeezes, 4-5 day higher-low runs, and EMA-ride entries without per-stock history.
+  squeezes, 4-5 day higher-low runs, EMA-ride entries without per-stock history, 4R targets,
+  tighter trails after a +30% gain (weekly lows), and the 52-week-high, monthly-alligator and
+  weekly-supertrend strategies (profitable, but behind the two above).
 
 ## Data Model
 

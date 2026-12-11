@@ -1,21 +1,26 @@
-"""F&O long setups: support/trendline bounces, reversals and breakouts.
+"""F&O long setups: support/trendline bounces, reversals and breakouts,
+plus a weekly-RSI momentum list.
 
 Built from chart examples (KALYANKJIL, TITAN, INDHOTEL, BIOCON, COFORGE,
-SONACOMS, PAYTM, ANGELONE) and tuned on 2024-2025 F&O data, validated on
-2026 data that tuning never saw (scripts/fno_setups_backtest.py).
+SONACOMS, PAYTM, ANGELONE), tuned on 2024-2025 F&O data, then re-tested as a
+portfolio over 2011-2026 (289 current and former F&O stocks, 10 equal slots,
+0.4% round-trip costs; scripts in research/bench15).
 
 What the tests showed, and why the code looks like this:
 
-* Patterns on their own are no better than any strong up-day. They pay when
-  the stock is volatile (ATR >= 3.4% of price) and beating the F&O median
-  over the last 5 sessions (tier A), or when a calmer stock gaps up 1%+ on
-  the signal day (tier B). Everything else is shown as WATCH only.
-* Exit: structural stop, 4R target, up to 42 sessions. Trailing stops and
-  EMA exits did worse - they shake out of the big moves.
-* Dropped after testing: washout/capitulation reversals (lost money out of
-  sample), "quiet breakout" RSI filters and Bollinger squeezes (no edge here).
-* An EMA ride (MCX / LAURUSLABS style) is shown as context, not a buy signal:
-  on its own it made money in 2024-25 and lost in 2026.
+* Patterns pay when the stock is volatile (ATR >= 3.4% of price) and beating
+  the F&O median over 5 sessions (tier A), or when it gaps up 1%+ (tier B).
+  Over 15 years the tiers matter less than over 2024-26, but they cost nothing.
+* Buys only when the stock closes above its 200 EMA. Without it the system
+  stays fully invested through bear markets (-39% in 2011, -43% in 2018).
+* Exit: the setup's stop, then sell on a close 15% below the highest close
+  since entry. No target, no time limit. A 4R target / 42 sessions halved the
+  return; tighter trails (weekly lows, 21 EMA) cut the big winners short.
+* Weekly momentum (a trader's rule that tested best on its own): buy when the
+  weekly RSI(14) closes above 70 after being at or below it, sell when a
+  weekly close has RSI under 65.
+* Dropped after testing: washout reversals, "quiet breakout" RSI filters,
+  Bollinger squeezes. The EMA ride is context only.
 
 One detect() serves both the live scan (last bar) and the backtest (every bar).
 """
@@ -35,7 +40,15 @@ TIER_A_ATR_PCT = 3.4
 TIER_A_RS5 = 1.5          # 5-day return minus the F&O median, in % points
 TIER_B_GAP_PCT = 1.0
 
-EXIT_RULE = {"entry": "next_open", "target_r": 4.0, "t1_r": 2.0, "max_days": 42}
+TREND_EMA = 200           # buys only above this EMA
+EXIT_RULE = {"entry": "next_open", "stop": "setup", "trail_pct": 15.0, "target": None, "max_days": None}
+
+# Weekly momentum (see module docstring).
+MOM_RSI_IN = 70.0
+MOM_RSI_OUT = 65.0
+MOM_MIN_WEEKS = 30
+MOM_RULE = {"entry": "next_open", "buy": "weekly RSI(14) closes above 70 (was <= 70)",
+            "sell": "weekly close with RSI(14) under 65", "stop": None}
 
 LABELS = {
     "SUPPORT_BOUNCE": "Horizontal support bounce",
@@ -222,7 +235,9 @@ def detect(d: pd.DataFrame, ts: Optional[Iterable[int]] = None) -> Dict[int, Sig
 
 # ── Tiers, plans, reasons ────────────────────────────────────────────────────
 
-def tier_of(atr_pct: float, rs5: Optional[float], gap_pct: float) -> str:
+def tier_of(atr_pct: float, rs5: Optional[float], gap_pct: float, above_trend: bool = True) -> str:
+    if not above_trend:
+        return "WATCH"
     if rs5 is not None and atr_pct >= TIER_A_ATR_PCT and rs5 >= TIER_A_RS5:
         return "A"
     if np.isfinite(gap_pct) and gap_pct >= TIER_B_GAP_PCT:
@@ -235,9 +250,8 @@ def make_plan(close: float, stop: float) -> Optional[dict]:
     risk = close - stop
     if not (np.isfinite(risk) and risk > 0):
         return None
-    return {"entry": close, "stop": stop, "risk": risk,
-            "t1": close + EXIT_RULE["t1_r"] * risk, "t2": close + EXIT_RULE["target_r"] * risk,
-            "max_days": EXIT_RULE["max_days"], "risk_pct": risk / close * 100}
+    return {"entry": close, "stop": stop, "risk": risk, "risk_pct": risk / close * 100,
+            "trail_pct": EXIT_RULE["trail_pct"]}
 
 
 def _fmt(p: float) -> str:
@@ -316,7 +330,8 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
         atr_pct = float(row.atr_pct)
         rs5 = float(row.r5 - med) if np.isfinite(row.r5) else None
         gap = float(row.gap_pct) if np.isfinite(row.gap_pct) else float("nan")
-        tier = tier_of(atr_pct, rs5, gap)
+        above_trend = bool(np.isfinite(row[f"e{TREND_EMA}"]) and close > row[f"e{TREND_EMA}"])
+        tier = tier_of(atr_pct, rs5, gap, above_trend)
         holds = bool(row.higher_low)
         score = {"A": 10.0, "B": 5.0, "WATCH": 0.0}[tier] + (gap >= TIER_B_GAP_PCT) \
             + 0.5 * holds + (rs5 or 0) / 10
@@ -327,7 +342,7 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
             symbol=s, t=t, tier=tier, score=float(score), setups=setups, plan=plan,
             context={"close": close, "atr_pct": atr_pct, "rs5": rs5, "gap_pct": gap if np.isfinite(gap) else None,
                      "holds_lows": holds, "ema_ride": bool(row.ema_ride), "rvol": rv,
-                     "mom_pct": mom_rank.get(s), "date": row.date},
+                     "mom_pct": mom_rank.get(s), "date": row.date, "above_trend": above_trend},
         ))
     out.sort(key=lambda x: x.score, reverse=True)
     return out
@@ -336,6 +351,8 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
 def context_lines(ctx: dict, tier: str) -> List[str]:
     """Short plain-English notes on why the setup qualifies."""
     bits = []
+    if not ctx.get("above_trend", True):
+        bits.append(f"below its {TREND_EMA} EMA, so not a buy")
     if tier == "A":
         bits.append(f"volatile ({ctx['atr_pct']:.1f}% daily range) and {ctx['rs5']:+.1f} pts vs F&O over 5 days")
     if ctx.get("gap_pct") is not None and ctx["gap_pct"] >= TIER_B_GAP_PCT:
@@ -410,3 +427,85 @@ def ema_followers(prepared: Dict[str, pd.DataFrame]) -> List[dict]:
         out.append({"symbol": s, **r})
     out.sort(key=lambda x: (not x["at_ema_today"], x["dist_pct"]))
     return out
+
+
+# ── Weekly momentum ───────────────────────────────────────────────────────────
+# Buy when a weekly close lifts RSI(14) above 70 from at or below it; sell when a
+# weekly close has RSI under 65. 2011-2026, 10 equal slots, costs included:
+# about 22% a year, worst fall -28%, worst year -11% (Nifty: 9.5%, -38%).
+# Trades last about 7 weeks; 38% win, winners average +23%, losers -6%.
+
+def weekly_rsi(close: np.ndarray, n: int = 14) -> np.ndarray:
+    diff = np.diff(close, prepend=np.nan)
+    up = pd.Series(np.clip(diff, 0, None)).ewm(alpha=1 / n, adjust=False).mean()
+    dn = pd.Series(np.clip(-diff, 0, None)).ewm(alpha=1 / n, adjust=False).mean()
+    return (100 - 100 / (1 + up / dn)).to_numpy()
+
+
+def weekly_bars(d: pd.DataFrame) -> pd.DataFrame:
+    """Completed weekly bars (Mon-Fri). The current week counts as complete only
+    once its Friday bar is in; after a Friday holiday it is picked up on Monday."""
+    key = d.date.dt.to_period("W")
+    g = d.groupby(key, sort=True)
+    w = pd.DataFrame({"open": g.open.first(), "close": g.close.last(),
+                      "end": d.index.to_series().groupby(key).last()}).reset_index(drop=True)
+    if len(w) and d.date.iloc[-1].weekday() != 4:
+        w = w.iloc[:-1]
+    return w
+
+
+def momentum_state(d: pd.DataFrame) -> Optional[dict]:
+    """Where the stock stands under the weekly rule as of the last completed week."""
+    w = weekly_bars(d)
+    if len(w) < MOM_MIN_WEEKS:
+        return None
+    r = weekly_rsi(w.close.to_numpy(float))
+    holding, entry_week, exit_week, exited_entry = False, None, None, None
+    for i in range(1, len(w)):
+        if not holding and r[i] > MOM_RSI_IN and r[i - 1] <= MOM_RSI_IN:
+            holding, entry_week = True, i
+        elif holding and r[i] < MOM_RSI_OUT:
+            holding, exit_week, exited_entry = False, i, entry_week
+    last = len(w) - 1
+    end_idx = int(w.end.iloc[last])
+    n = len(d)
+    week_end = d.date.iloc[end_idx]
+    fresh = end_idx == n - 1 or (end_idx == n - 2 and week_end.weekday() != 4)
+    close = float(d.close.iloc[-1])
+    out = {"week_ending": week_end.date().isoformat(), "fresh": fresh, "rsi": float(r[last]),
+           "rsi_prev": float(r[last - 1]), "close": close, "status": None}
+    if holding and entry_week == last:
+        out["status"] = "NEW"
+    elif not holding and exit_week == last:
+        out["status"] = "EXIT"
+    elif holding:
+        out["status"] = "HOLD"
+    else:
+        return None
+    if out["status"] in ("HOLD", "EXIT"):
+        ew = entry_week if out["status"] == "HOLD" else exited_entry
+        bar = int(w.end.iloc[ew]) + 1
+        if bar < n:
+            entry = float(d.open.iloc[bar])
+            out.update({"entry_date": d.date.iloc[bar].date().isoformat(), "entry": entry,
+                        "gain_pct": (close / entry - 1) * 100, "weeks": last - ew})
+    return out
+
+
+def weekly_momentum(prepared: Dict[str, pd.DataFrame]) -> dict:
+    """New buys / exits for the last completed week and stocks still held under the rule."""
+    states = {}
+    for s, d in prepared.items():
+        st = momentum_state(d)
+        if st:
+            mom = d["mom12"].iloc[-1]
+            st["mom12_pct"] = float(mom * 100) if np.isfinite(mom) else None
+            states[s] = st
+    rows = [{"symbol": s, **st} for s, st in states.items()]
+    by = lambda k: [x for x in rows if x["status"] == k]
+    new = sorted(by("NEW"), key=lambda x: -(x["mom12_pct"] if x["mom12_pct"] is not None else -1e9))
+    hold = sorted(by("HOLD"), key=lambda x: -(x.get("gain_pct") or 0))
+    exits = sorted(by("EXIT"), key=lambda x: x["symbol"])
+    week = max((x["week_ending"] for x in rows), default=None)
+    fresh = any(x["fresh"] for x in rows if x["week_ending"] == week)
+    return {"week_ending": week, "fresh": fresh, "new": new, "exits": exits, "holding": hold, "rule": MOM_RULE}

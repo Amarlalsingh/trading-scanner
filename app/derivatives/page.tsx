@@ -67,7 +67,7 @@ interface FnoPick {
   primary: string
   primary_label: string
   setups: FnoPickSetup[]
-  plan: { entry: number; stop: number; t1: number; t2: number; risk_pct: number; max_days: number }
+  plan: { entry: number; stop: number; risk_pct: number; t1?: number; t2?: number; max_days?: number | null; trail_pct?: number }
   context: {
     close: number | null
     momentum_rank: number | null
@@ -91,6 +91,25 @@ interface EmaFollower {
   dist_pct: number
   exit_below: number
 }
+interface MomentumRow {
+  symbol: string
+  status: 'NEW' | 'HOLD' | 'EXIT'
+  rsi: number
+  rsi_prev: number
+  close: number
+  entry_date?: string
+  entry?: number
+  gain_pct?: number
+  weeks?: number
+  mom12_pct?: number | null
+}
+interface FnoMomentum {
+  week_ending: string | null
+  fresh: boolean
+  new: MomentumRow[]
+  exits: MomentumRow[]
+  holding: MomentumRow[]
+}
 interface FnoPicks {
   as_of: string
   for_session: string
@@ -101,13 +120,14 @@ interface FnoPicks {
   shorts: FnoPick[]
   watch?: FnoPick[]
   ema_followers?: EmaFollower[]
-  backtest: { period: string; long: string; short: string }
+  momentum?: FnoMomentum
+  backtest: { period: string; long: string; short: string; momentum?: string }
 }
 
 const TIER_BADGE: Record<string, { text: string; cls: string; title: string }> = {
   A: { text: '★ A', cls: 'bg-bull/20 text-bull', title: 'Volatile stock beating the F&O median over 5 days — strongest tier in the backtest' },
   B: { text: 'B', cls: 'bg-bull/10 text-bull', title: 'Calmer stock confirmed by a 1%+ gap-up' },
-  WATCH: { text: 'WATCH', cls: 'bg-[var(--surface-light)] text-[var(--text-muted)]', title: 'Pattern only — no proven edge on its own' },
+  WATCH: { text: 'WATCH', cls: 'bg-[var(--surface-light)] text-[var(--text-muted)]', title: 'Pattern only: below its 200 EMA or missing the tier filters' },
 }
 
 function fmtPx(p: number | null | undefined): string {
@@ -142,7 +162,9 @@ function PickCard({ pick, selected, onSelect }: { pick: FnoPick; selected: boole
       <div className="mt-1 pl-6 flex flex-wrap gap-x-3 text-label font-mono">
         <span>{long ? 'Open, ref' : 'Below'} {fmtPx(pick.plan.entry)}</span>
         <span className="text-bear">SL {fmtPx(pick.plan.stop)}</span>
-        <span className="text-bull">T1 {fmtPx(pick.plan.t1)}</span>
+        {pick.plan.t1 != null
+          ? <span className="text-bull">T1 {fmtPx(pick.plan.t1)}</span>
+          : pick.plan.trail_pct != null && <span className="text-bull">Trail {pick.plan.trail_pct}% off high</span>}
       </div>
     </button>
   )
@@ -161,6 +183,34 @@ function FollowerRow({ f, selected, onSelect }: { f: EmaFollower; selected: bool
       </div>
       <div className="mt-0.5 text-label text-[var(--text-muted)]">
         Held {Math.round(f.respect * 100)}% of {f.touches} pullbacks · {f.dist_pct >= 0 ? '+' : ''}{f.dist_pct.toFixed(1)}% from 21 EMA · exit below {fmtPx(f.exit_below)}
+      </div>
+    </button>
+  )
+}
+
+const MOM_BADGE: Record<MomentumRow['status'], { text: string; cls: string }> = {
+  NEW: { text: 'BUY', cls: 'bg-bull/15 text-bull' },
+  HOLD: { text: 'HOLD', cls: 'bg-[#3b82f6]/15 text-[#3b82f6]' },
+  EXIT: { text: 'SELL', cls: 'bg-bear/15 text-bear' },
+}
+
+function MomentumRowView({ m, selected, onSelect }: { m: MomentumRow; selected: boolean; onSelect: (sym: string) => void }) {
+  return (
+    <button
+      onClick={() => onSelect(m.symbol)}
+      className={`w-full text-left px-3 py-2 border-b border-[var(--border)] transition hover:bg-[var(--surface-light)]/50 ${selected ? 'bg-[var(--surface-light)]' : ''}`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="font-semibold text-body">{m.symbol}</span>
+        <span className={`px-1.5 py-0.5 rounded text-label font-bold ${MOM_BADGE[m.status].cls}`}>{MOM_BADGE[m.status].text}</span>
+        <span className="ml-auto font-mono text-label text-[var(--text-muted)]">{fmtPx(m.close)}</span>
+      </div>
+      <div className="mt-0.5 text-label text-[var(--text-muted)]">
+        Weekly RSI {m.rsi_prev.toFixed(0)} → {m.rsi.toFixed(0)}
+        {m.status === 'NEW' && m.mom12_pct != null && <> · 12M {m.mom12_pct >= 0 ? '+' : ''}{m.mom12_pct.toFixed(0)}%</>}
+        {m.status !== 'NEW' && m.gain_pct != null && m.entry_date && (
+          <> · <span className={m.gain_pct >= 0 ? 'text-bull' : 'text-bear'}>{m.gain_pct >= 0 ? '+' : ''}{m.gain_pct.toFixed(1)}%</span> since {fmtDay(m.entry_date)} ({m.weeks}w)</>
+        )}
       </div>
     </button>
   )
@@ -593,9 +643,16 @@ function DerivativesPageInner() {
     return m
   }, [picks])
 
+  const momentumMap = useMemo(() => {
+    const m = new Map<string, MomentumRow>()
+    const mo = picks?.momentum
+    for (const r of [...(mo?.holding || []), ...(mo?.exits || []), ...(mo?.new || [])]) m.set(r.symbol, r)
+    return m
+  }, [picks])
+
   const modeCounts = useMemo(() => {
     const counts = {
-      PICKS: (picks?.longs?.length || 0) + (picks?.shorts?.length || 0),
+      PICKS: (picks?.longs?.length || 0) + (picks?.shorts?.length || 0) + (picks?.momentum?.new?.length || 0),
       READY: 0,
       WATCH: 0,
       EXTENDED: 0,
@@ -615,6 +672,7 @@ function DerivativesPageInner() {
   const selectedStock = stocks.find(s => s.symbol === selected) || null
   const selectedPick = selected ? pickMap.get(selected) || null : null
   const selectedFollower = selected ? followerMap.get(selected) || null : null
+  const selectedMomentum = selected ? momentumMap.get(selected) || null : null
   const selectedMeta = selectedStock ? getSignalMeta(selectedStock.symbol) : null
   const primarySignals = useMemo(() => signals.filter(sig => isCoreFnOSurferSignal(sig)), [signals])
   const confluenceSignals = useMemo(() => signals.filter(sig => !primarySignals.includes(sig)), [signals, primarySignals])
@@ -688,6 +746,19 @@ function DerivativesPageInner() {
                     <PickCard key={`S-${p.symbol}`} pick={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
                   ))}
                   {picks.longs.length + picks.shorts.length === 0 && <div className="text-center py-8 text-[var(--text-muted)] text-title">No qualifying setups today</div>}
+                  {picks.momentum && (picks.momentum.new.length + picks.momentum.exits.length + picks.momentum.holding.length) > 0 && (
+                    <>
+                      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-bull" title="Buy when the weekly RSI(14) closes above 70 from at or below it; sell when a weekly close has RSI under 65">
+                        Weekly momentum{picks.momentum.week_ending && <span className="normal-case tracking-normal text-[var(--text-muted)]"> · week ending {fmtDay(picks.momentum.week_ending)}</span>}
+                      </div>
+                      <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">
+                        Weekly RSI(14) closed above 70: buy at the next open. Sell after a weekly close with RSI under 65. Checked once a week, no fixed stop.
+                      </div>
+                      {[...picks.momentum.new, ...picks.momentum.exits, ...picks.momentum.holding].map(m => (
+                        <MomentumRowView key={`M-${m.symbol}`} m={m} selected={selected === m.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                      ))}
+                    </>
+                  )}
                   {(picks.ema_followers?.length || 0) > 0 && (
                     <>
                       <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-[#3b82f6]" title="Stocks whose own pullbacks to the 21 EMA have held at least 75% of the time over the last year">21 EMA followers</div>
@@ -706,8 +777,8 @@ function DerivativesPageInner() {
                     </>
                   )}
                   <div className="px-3 py-3 text-label text-[var(--text-muted)] leading-snug">
-                    Buys: enter at the next open, exit at SL, T2 (4R) or after {picks.longs[0]?.plan.max_days ?? 42} sessions; size by the risk %. Shorts: enter only through the trigger.
-                    {' '}Backtest {picks.backtest.period}, before costs: {picks.backtest.long}; {picks.backtest.short}. Educational, not investment advice.
+                    Buys: only above the 200 EMA; enter at the next open, keep the SL, then sell on a close 15% below the highest close since entry. No target, no time limit; size by the risk %. Shorts: enter only through the trigger.
+                    {' '}Backtest {picks.backtest.period}: {picks.backtest.long}.{picks.backtest.momentum ? ` ${picks.backtest.momentum}.` : ''} {picks.backtest.short}. Past results, not a promise; educational, not investment advice.
                   </div>
                 </>
               )}
@@ -792,6 +863,16 @@ function DerivativesPageInner() {
               {(() => {
                 const firstActive = activeSignals.size > 0 ? Math.min(...Array.from(activeSignals)) : null
                 const sig = firstActive != null ? primarySignals[firstActive] : primarySignals[0] || signals[0]
+                if (!selectedPick && selectedMomentum) {
+                  return (
+                    <StockChart
+                      key={selectedStock.symbol}
+                      symbol={selectedStock.symbol}
+                      showPatternOverlaysDefault={false}
+                      overlayLines={selectedMomentum.entry != null ? [{ price: selectedMomentum.entry, color: '#3b82f6', label: 'Entry' }] : undefined}
+                    />
+                  )
+                }
                 if (!selectedPick && selectedFollower) {
                   return (
                     <StockChart
@@ -815,8 +896,8 @@ function DerivativesPageInner() {
                       overlayLines={[
                         { price: p.entry, color: '#3b82f6', label: selectedPick.side === 'LONG' ? 'Ref (buy at open)' : 'Sell below' },
                         { price: p.stop, color: '#ef4444', label: 'SL' },
-                        { price: p.t1, color: '#22c55e', label: 'T1' },
-                        { price: p.t2, color: '#16a34a', label: 'T2' },
+                        ...(p.t1 != null ? [{ price: p.t1, color: '#22c55e', label: 'T1' }] : []),
+                        ...(p.t2 != null ? [{ price: p.t2, color: '#16a34a', label: 'T2' }] : []),
                       ]}
                     />
                   )
@@ -858,9 +939,26 @@ function DerivativesPageInner() {
                     <div><span className="text-[var(--text-muted)] text-label">{selectedPick.side === 'LONG' ? 'Buy at open, ref' : 'Sell below'}</span><br /><span className="font-mono">{fmtPx(selectedPick.plan.entry)}</span></div>
                     <div><span className="text-[var(--text-muted)] text-label">Stop loss</span><br /><span className="font-mono text-bear">{fmtPx(selectedPick.plan.stop)}</span></div>
                     <div><span className="text-[var(--text-muted)] text-label">Risk</span><br /><span className="font-mono">{selectedPick.plan.risk_pct.toFixed(1)}%</span></div>
-                    <div><span className="text-[var(--text-muted)] text-label">T1 / T2</span><br /><span className="font-mono text-bull">{fmtPx(selectedPick.plan.t1)} / {fmtPx(selectedPick.plan.t2)}</span></div>
+                    {selectedPick.plan.t1 != null
+                      ? <div><span className="text-[var(--text-muted)] text-label">T1 / T2</span><br /><span className="font-mono text-bull">{fmtPx(selectedPick.plan.t1)} / {fmtPx(selectedPick.plan.t2)}</span></div>
+                      : <div className="col-span-2"><span className="text-[var(--text-muted)] text-label">Exit</span><br /><span className="text-bull">Close {selectedPick.plan.trail_pct ?? 15}% below the highest close</span></div>}
                     {selectedPick.context.momentum_rank != null && <div><span className="text-[var(--text-muted)] text-label">12M {selectedPick.side === 'LONG' ? 'momentum' : 'weakness'}</span><br /><span className="font-mono">{selectedPick.context.momentum_rank}/100</span></div>}
                     {selectedPick.context.rvol != null && <div><span className="text-[var(--text-muted)] text-label">Volume</span><br /><span className="font-mono">{selectedPick.context.rvol.toFixed(1)}× avg</span></div>}
+                  </div>
+                </div>
+              )}
+              {!selectedPick && selectedMomentum && (
+                <div className="px-4 py-3 border-b border-[var(--border)] text-body">
+                  <div className="text-label uppercase tracking-[0.16em] text-bull">
+                    Weekly momentum · {selectedMomentum.status === 'NEW' ? 'new buy' : selectedMomentum.status === 'EXIT' ? 'sell at the next open' : 'holding'}
+                  </div>
+                  <div className="mt-1 text-[var(--text-muted)]">
+                    Weekly RSI(14) {selectedMomentum.rsi_prev.toFixed(1)} → {selectedMomentum.rsi.toFixed(1)}.
+                    {selectedMomentum.status === 'NEW' && ' It closed the week above 70: buy at the next open.'}
+                    {selectedMomentum.status === 'EXIT' && ' The weekly RSI closed under 65: sell at the next open.'}
+                    {selectedMomentum.status === 'HOLD' && ' Still above the 65 exit line; check again at the next weekly close.'}
+                    {selectedMomentum.entry != null && selectedMomentum.entry_date && selectedMomentum.gain_pct != null &&
+                      ` Entered ${fmtDay(selectedMomentum.entry_date)} at ${fmtPx(selectedMomentum.entry)}: ${selectedMomentum.gain_pct >= 0 ? '+' : ''}${selectedMomentum.gain_pct.toFixed(1)}% so far.`}
                   </div>
                 </div>
               )}

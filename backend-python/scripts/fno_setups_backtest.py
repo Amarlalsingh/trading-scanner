@@ -3,8 +3,10 @@
 
 For every trading day: detect setups on that bar, rank with the same
 build_long_candidates() the live scan uses, take the tier A/B buys (top N),
-enter at the next open and exit at the stop, the 4R target or after 42
-sessions. Signals too recent to finish are left out.
+enter at the next open and exit at the stop or on a close 15% below the
+highest close since entry (sold at the next open). Trades still open when the
+data ends are marked at the last close. Results are per trade, in R and in %
+before costs; the portfolio test with costs is research/bench15.
 
   python scripts/fno_setups_backtest.py --csv-dir DIR [--top 10] [--out trades.csv]
 """
@@ -29,22 +31,26 @@ WARMUP = 260
 
 
 def simulate(d: pd.DataFrame, t: int, stop: float):
-    rule = fs.EXIT_RULE
-    o, h, l, c = (d[x].to_numpy(float) for x in ("open", "high", "low", "close"))
+    """Return (R multiple, % return) or None if there is no next bar / it opens below the stop."""
+    trail = 1 - fs.EXIT_RULE["trail_pct"] / 100
+    o, l, c = (d[x].to_numpy(float) for x in ("open", "low", "close"))
     n = len(d)
-    if t + rule["max_days"] >= n:
-        return None                    # not finished yet
+    if t + 1 >= n:
+        return None
     e = o[t + 1]
     if e <= stop:
         return None                    # gapped through the stop: skipped
     R = e - stop
-    tgt = e + rule["target_r"] * R
-    for j in range(t + 1, t + 1 + rule["max_days"]):
+    peak = e
+    for j in range(t + 1, n):
         if l[j] <= stop:
-            return -1.0
-        if h[j] >= tgt:
-            return rule["target_r"]
-    return (c[t + rule["max_days"]] - e) / R
+            px = min(o[j], stop)
+            return (px - e) / R, (px / e - 1) * 100
+        peak = max(peak, c[j])
+        if c[j] <= trail * peak and j + 1 < n:
+            px = o[j + 1]
+            return (px - e) / R, (px / e - 1) * 100
+    return (c[-1] - e) / R, (c[-1] / e - 1) * 100
 
 
 def _load(path: str):
@@ -82,19 +88,20 @@ def main() -> None:
             if r is None:
                 continue
             rows.append({"date": dt, "symbol": c.symbol, "tier": c.tier, "picked": c in buys,
-                         "setup": c.setups[0]["name"], "R": r, "risk_pct": c.plan["risk_pct"]})
+                         "setup": c.setups[0]["name"], "R": r[0], "pct": r[1], "risk_pct": c.plan["risk_pct"]})
     tr = pd.DataFrame(rows)
     if tr.empty:
         sys.exit("no trades")
     tr["year"] = pd.to_datetime(tr.date).dt.year
 
     def table(g):
-        return g.groupby("year").R.agg(avgR="mean", win=lambda x: (x > 0).mean(), n="size").round(3)
+        return g.groupby("year").agg(avgR=("R", "mean"), avg_pct=("pct", "mean"),
+                                     win=("R", lambda x: (x > 0).mean()), n=("R", "size")).round(3)
 
     picked = tr[tr.picked]
-    print(f"\nDaily buys (tier A/B, top {args.top}), entry next open, stop / 4R / 42 sessions")
+    print(f"\nDaily buys (tier A/B above the 200 EMA, top {args.top}), entry next open, stop / 15% trail")
     print(table(picked))
-    print(f"all: {picked.R.mean():+.3f}R  win {(picked.R > 0).mean():.0%}  n {len(picked)}  "
+    print(f"all: {picked.R.mean():+.3f}R  {picked.pct.mean():+.2f}%  win {(picked.R > 0).mean():.0%}  n {len(picked)}  "
           f"({len(picked) / len(dates):.1f} per day)")
     for tier in ("A", "B", "WATCH"):
         g = tr[tr.tier == tier]

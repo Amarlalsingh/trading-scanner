@@ -2,13 +2,15 @@
 """Daily F&O picks: scan the F&O universe, rank setups, publish.
 
 Longs come from app/fno_setups.py (bounces, reversals, breakouts with tier
-filters); shorts from app/fno_engine.py.
+filters, above the 200 EMA) plus its weekly-RSI momentum list; shorts from
+app/fno_engine.py.
 
 Outputs
   * R2 CDN:   api/fno_picks.json (latest) and api/fno_picks/<as_of>.json
-  * Telegram: tier A/B buys (and top shorts) with entry / stop / targets and
-              plain-English reasons. WATCH setups are UI only. Sent once per
-              trading date; reruns only refresh the JSON unless --force-telegram.
+  * Telegram: tier A/B buys (and top shorts) with entry / stop / exit rule and
+              plain-English reasons; weekly momentum buys and exits once a week
+              closes. WATCH setups are UI only. Sent once per trading date;
+              reruns only refresh the JSON unless --force-telegram.
 
 Called from daily_run.py with the already-ingested frames, or standalone:
   python scripts/fno_picks.py --source eod2            # EOD2 daily CSV dir
@@ -54,13 +56,16 @@ TOP_WATCH = 15
 LATEST_KEY = "api/fno_picks.json"
 MAX_STALE_DAYS = 4  # don't send Telegram for data older than this
 
-# Backtest summary shown with the picks, before costs. Longs: scripts/fno_setups_backtest.py
-# (daily tier A/B picks, entry next open, 4R target / 42 sessions; rules tuned on 2024-25,
-# 2026 unseen). Shorts: scripts/fno_backtest.py. Update when re-calibrating.
+TOP_MOMENTUM_TG = 10      # weekly momentum buys listed in Telegram (all on the site)
+
+# Backtest summary shown with the picks. Longs and momentum: research/bench15 (2011-2026,
+# 289 current + former F&O stocks, 10 equal slots, 0.4% round-trip costs, median of
+# random pick orders). Shorts: scripts/fno_backtest.py, before costs. Update when re-calibrating.
 BACKTEST_NOTE = {
-    "period": "Jan 2024 – Oct 2026",
-    "long": "Buys: +0.24R per trade, 44% winners (2026, unseen in tuning: +0.18R)",
-    "short": "Top-5 shorts: +0.13R per trade, 45% winners",
+    "period": "2011 – 2026 (shorts: 2024 – 2026)",
+    "long": "Buys as a 10-stock portfolio: about 23% a year, worst fall −30%; 37% of trades win, after costs",
+    "momentum": "Weekly momentum: about 22% a year, worst fall −28%; 38% of trades win, after costs",
+    "short": "Top-5 shorts: +0.13R per trade, 45% winners, before costs",
 }
 
 
@@ -209,6 +214,12 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         }
 
     followers = fno_setups.ema_followers(prepared)
+    mom = fno_setups.weekly_momentum(prepared)
+
+    def pack_mom(x):
+        keep = ("symbol", "status", "rsi", "rsi_prev", "close", "entry_date", "entry", "gain_pct", "weeks", "mom12_pct")
+        return {k: (round(v, 1) if k in ("rsi", "rsi_prev", "gain_pct", "mom12_pct") and v is not None else
+                    _round(v) if k in ("close", "entry") else v) for k, v in x.items() if k in keep}
     regime_frames = {s: d.rename(columns={"e50": "ema50", "e200": "ema200"}) for s, d in prepared.items()}
     return {
         "as_of": as_of.isoformat(),
@@ -223,9 +234,13 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         "longs": [pack_long(c, i) for i, c in enumerate(buys[:top_long], 1)],
         "watch": [pack_long(c, i) for i, c in enumerate(watch[:TOP_WATCH], 1)],
         "shorts": [pack(c, i) for i, c in enumerate(shorts, 1)],
+        "momentum": {"week_ending": mom["week_ending"], "fresh": mom["fresh"],
+                     "new": [pack_mom(x) for x in mom["new"]], "exits": [pack_mom(x) for x in mom["exits"]],
+                     "holding": [pack_mom(x) for x in mom["holding"]]},
         "ema_followers": [{k: (_round(v) if isinstance(v, float) and k not in ("respect",) else
                                round(v, 2) if k == "respect" else v) for k, v in f.items()} for f in followers],
-        "rules": {"LONG": dict(fno_setups.EXIT_RULE), "SHORT": dict(EXIT_RULES["SHORT"])},
+        "rules": {"LONG": dict(fno_setups.EXIT_RULE), "MOMENTUM": dict(fno_setups.MOM_RULE),
+                  "SHORT": dict(EXIT_RULES["SHORT"])},
         "backtest": BACKTEST_NOTE,
         "telegram_sent": False,
     }
@@ -251,7 +266,7 @@ def _long_lines(p: dict) -> List[str]:
         note = "; ".join(p["notes"])
         lines.append("   ▸ " + html.escape(note[:1].upper() + note[1:], quote=False))
     lines.append(f"   <b>Buy at open</b> (ref {_px(plan['entry'])}) · SL {_px(plan['stop'])} ({plan['risk_pct']:.1f}%)"
-                 f" · T1 {_px(plan['t1'])} · T2 {_px(plan['t2'])}")
+                 f" · then trail {plan['trail_pct']:.0f}% below the highest close")
     return lines
 
 
@@ -301,11 +316,11 @@ def build_messages(payload: dict) -> List[str]:
     if longs:
         header = [f"🟢 <b>F&amp;O — {len(longs)} to BUY for {nxt}</b>",
                   f"<i>From the {as_of} close · {html.escape(reg_txt)}</i>",
-                  "<i>⭐ = volatile stock outperforming the market (strongest tier)</i>"]
+                  "<i>⭐ = volatile stock outperforming the market · all are above their 200 EMA</i>"]
         footer = ["",
-                  f"<i>Buy at the open; skip if it opens below the SL. Exit at SL, T2 (4R) or after "
-                  f"{rules['LONG']['max_days']} sessions. SL sits under the setup's own low, so size "
-                  f"positions by the risk %.</i>"]
+                  f"<i>Buy at the open; skip if it opens below the SL. Then sell on a close "
+                  f"{rules['LONG']['trail_pct']:.0f}% below the highest close since you bought: no target, "
+                  f"no time limit. The SL sits under the setup's own low, so size positions by the risk %.</i>"]
         msgs += _chunks(header, [_long_lines(p) for p in longs], footer)
     if shorts:
         header = [f"🔴 <b>F&amp;O — top {len(shorts)} short setups for {nxt}</b>",
@@ -319,6 +334,27 @@ def build_messages(payload: dict) -> List[str]:
         names = ", ".join(html.escape(p["symbol"]) for p in watch[:8])
         msgs.insert(0, f"⚪️ <b>F&amp;O — no qualifying buys for {nxt}</b>\n<i>{html.escape(reg_txt)}</i>"
                        + (f"\n\nOn the watchlist (pattern only, no proven edge): {names}" if names else ""))
+    mom = payload.get("momentum") or {}
+    if mom.get("fresh") and (mom.get("new") or mom.get("exits")):
+        wk = datetime.fromisoformat(mom["week_ending"]).strftime("%a %d %b")
+        lines = [f"📈 <b>Weekly momentum — week ending {wk}</b>",
+                 f"<i>Weekly RSI(14) closed above 70. Buy at the next open ({nxt}); sell when a weekly close "
+                 f"has RSI under 65. No fixed stop: the weekly rule is the exit.</i>"]
+        if mom.get("new"):
+            lines += ["", f"<b>Buy ({len(mom['new'])})</b>, strongest 12-month momentum first:"]
+            for i, x in enumerate(mom["new"][:TOP_MOMENTUM_TG], 1):
+                m12 = f" · 12M {x['mom12_pct']:+.0f}%" if x.get("mom12_pct") is not None else ""
+                lines.append(f"{i}. <b>{html.escape(x['symbol'])}</b> {_px(x['close'])} · weekly RSI "
+                             f"{x['rsi_prev']:.1f} → {x['rsi']:.1f}{m12}")
+            if len(mom["new"]) > TOP_MOMENTUM_TG:
+                lines.append(f"<i>+{len(mom['new']) - TOP_MOMENTUM_TG} more on the site</i>")
+        if mom.get("exits"):
+            ex = ", ".join(f"{html.escape(x['symbol'])}"
+                           + (f" ({x['gain_pct']:+.0f}% since {datetime.fromisoformat(x['entry_date']).strftime('%d %b')})"
+                              if x.get("gain_pct") is not None else "") for x in mom["exits"])
+            lines += ["", f"<b>Sell at the next open</b> (weekly RSI fell under 65): {ex}"]
+        lines += ["", f"<i>Still holding under the rule: {len(mom.get('holding') or [])} stocks (list on the site).</i>"]
+        msgs.append("\n".join(lines))
     at_ema = [f for f in payload.get("ema_followers") or [] if f.get("at_ema_today")]
     if at_ema:
         names = ", ".join(f"{html.escape(f['symbol'])} ({f['respect'] * 100:.0f}% of {f['touches']})" for f in at_ema[:8])
@@ -326,8 +362,8 @@ def build_messages(payload: dict) -> List[str]:
                      f"<i>Trend-follow watch: exit on a close 0.5 ATR under the EMA. Few big winners, many small "
                      f"losses — not a tested buy.</i>")
     bt = payload["backtest"]
-    msgs[-1] += (f"\n\n<i>Backtest {bt['period']}, before costs: {html.escape(bt['long'])}; "
-                 f"{html.escape(bt['short'])}. Educational, not investment advice.</i>"
+    msgs[-1] += (f"\n\n<i>Backtest {bt['period']}: {html.escape(bt['long'])}. {html.escape(bt['momentum'])}. "
+                 f"{html.escape(bt['short'])}. Past results, not a promise; educational, not investment advice.</i>"
                  f"\nscanbreakout.com/derivatives")
     return msgs
 
@@ -439,6 +475,9 @@ def main() -> None:
     logger.info("As of %s: %d buys / %d watch / %d short candidates, buys: %s",
                 payload["as_of"], payload["candidates"]["long"], payload["candidates"]["watch"],
                 payload["candidates"]["short"], ", ".join(p["symbol"] for p in payload["longs"]))
+    m = payload["momentum"]
+    logger.info("Weekly momentum (week ending %s, fresh=%s): %d new, %d exits, %d holding",
+                m["week_ending"], m["fresh"], len(m["new"]), len(m["exits"]), len(m["holding"]))
 
 
 if __name__ == "__main__":
