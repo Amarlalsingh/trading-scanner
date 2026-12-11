@@ -619,6 +619,46 @@ def _reason(scan: SymbolScan, hts: Hits, j: int) -> str:
     return _side_label(name, side)
 
 
+def _plain(scan: SymbolScan, hts: Hits, j: int) -> str:
+    """Telegram one-liner in plain words (no jargon, no dates, at most one price)."""
+    info = hts.info[j]
+    name, up = hts.name, scan.side == "LONG"
+    R = scan.real
+    rvol = info.get("rvol")
+    vol = f", on {rvol:.1f}× normal volume" if rvol and np.isfinite(rvol) and rvol >= 1.5 else ""
+    hl = "high" if up else "low"
+    if name == "BREAKOUT_52W":
+        return f"Closed at a new 52-week {hl}, {'above' if up else 'below'} {_fmt(R(info['level']))}{vol}"
+    if name == "NEAR_52W_HIGH":
+        return (f"Moving in a tight range just {'below' if up else 'above'} its 52-week {hl} of "
+                f"{_fmt(R(info['level']))}; a break {'up' if up else 'down'} would start the next leg")
+    if name == "TRENDLINE_BREAKOUT":
+        return (f"Broke {'above the falling' if up else 'below the rising'} line that "
+                f"{'capped' if up else 'supported'} it for {info['span'] / 21:.0f} months{vol}")
+    if name == "VCP_BREAKOUT":
+        return (f"Swings narrowed for {info['base_days']} days, then it broke "
+                f"{'above' if up else 'below'} {_fmt(R(info['pivot']))}")
+    if name == "VCP_SETUP":
+        return (f"Swings narrowing for {info['base_days']} days, just {'under' if up else 'above'} "
+                f"{_fmt(R(info['pivot']))}")
+    if name == "VOLUME_BREAKOUT":
+        return f"Broke {'above' if up else 'below'} its 20-day range at {_fmt(R(info['level']))}{vol}"
+    if name == "SQUEEZE_BREAKOUT":
+        return f"After a very quiet spell, broke {'above' if up else 'below'} its 10-day range{vol}"
+    if name in ("EMA21_RETEST", "EMA9_RETEST"):
+        p = 21 if name == "EMA21_RETEST" else 9
+        if up:
+            return f"In an uptrend, dipped {info['depth'] * 100:.0f}% to its {p} EMA and bounced"
+        return f"In a downtrend, bounced {info['depth'] * 100:.0f}% up to its {p} EMA and was sold again"
+    if name == "POCKET_PIVOT":
+        return (f"Heavy {'buying' if up else 'selling'} near its 21 EMA: today's volume beat every "
+                f"{'down' if up else 'up'} day of the last 2 weeks")
+    if name == "GAP_HOLD":
+        return (f"Opened {abs(info['gap']) * 100:.1f}% {'above' if up else 'below'} yesterday's {hl} "
+                f"and stayed there")
+    return _side_label(name, scan.side)
+
+
 @dataclass
 class Candidate:
     symbol: str
@@ -717,7 +757,8 @@ def build_candidates(scans: List[SymbolScan], t_of: Optional[Callable[[SymbolSca
         score = top_val + 0.35 * confluence + 1.5 * mom + 0.5 * near + 0.2 * trend
 
         setups = [{"name": f[1].name, "label": _side_label(f[1].name, s.side),
-                   "reason": _reason(s, f[1], f[2]), "confirmed": f[1].name in CONFIRMED}
+                   "reason": _reason(s, f[1], f[2]), "short": _plain(s, f[1], f[2]),
+                   "confirmed": f[1].name in CONFIRMED}
                   for f in fired]
         R = s.real
         real_plan = {"entry": R(plan["entry"]), "stop": R(plan["stop"]),

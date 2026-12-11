@@ -280,13 +280,13 @@ def _long_line(p: dict) -> str:
 
 
 def _short_line(p: dict) -> str:
-    why = html.escape(_crisp(p["setups"][0]["reason"]), quote=False)
+    why = html.escape(p["setups"][0].get("short") or _crisp(p["setups"][0]["reason"]), quote=False)
     return (f"{p['rank']}. <b>{html.escape(p['symbol'])}</b> {_pct(p['context'].get('day_chg_pct'))} — "
             f"{why} · SL {p['plan']['risk_pct']:.0f}% above")
 
 
 def _momentum_line(i: int, x: dict) -> str:
-    bits = ["momentum turned up"]
+    bits = ["weekly trend turned strong"]
     below = x.get("below_high_pct")
     if below is not None:
         bits.append("at a 52-week high" if below <= 1 else f"{below:.0f}% below its 52-week high" if below <= 15 else None)

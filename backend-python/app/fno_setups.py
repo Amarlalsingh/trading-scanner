@@ -284,17 +284,20 @@ def reason(name: str, info: dict) -> str:
 
 
 def short_reason(name: str, info: dict) -> str:
-    """One-liner for Telegram (no dates, at most one price level)."""
+    """Plain-English one-liner for Telegram: no jargon, no dates, at most one price."""
     if name == "SUPPORT_BOUNCE":
-        return f"Bounced off support near {_fmt(info['level'])}, tested {info['touches']}× before"
+        return f"Bounced off {_fmt(info['level'])}, a price where it turned up {info['touches']} times before"
     if name == "TRENDLINE_SUPPORT":
-        return f"Bounced off {_a(info['months'])} rising trendline"
+        return f"Bounced off the rising line joining its higher lows of the last {info['months']:.0f} months"
     if name == "FALLING_TL_BREAKOUT":
-        return f"Broke {_a(info['months'])} falling trendline on {info['rvol']:.1f}× volume"
+        return (f"Broke above the falling line that capped it for {info['months']:.0f} months, "
+                f"on {info['rvol']:.1f}× normal volume")
     if name == "REVERSAL_123":
-        return f"1-2-3 reversal after a {info['fall']:.0f}% fall, cleared the {_fmt(info['pivot'])} swing high"
+        return (f"Fell {info['fall']:.0f}%, held a higher low, and closed above its last peak "
+                f"of {_fmt(info['pivot'])}: the fall looks over")
     if name == "BASE_BREAKOUT":
-        return f"Broke out of a {info['days']}-day base above {_fmt(info['level'])} on {info['rvol']:.1f}× volume"
+        return (f"Broke above {_fmt(info['level'])} after {info['days']} days moving sideways, "
+                f"on {info['rvol']:.1f}× normal volume")
     return LABELS.get(name, name)
 
 
