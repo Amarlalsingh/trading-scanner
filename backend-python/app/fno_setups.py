@@ -19,6 +19,11 @@ What the tests showed, and why the code looks like this:
 * Weekly momentum (a trader's rule that tested best on its own): buy when the
   weekly RSI(14) closes above 70 after being at or below it, sell when a
   weekly close has RSI under 65.
+* Both buys and weekly-momentum entries only in stocks on the month's top-60
+  momentum list (the Nifty200 Momentum 30 score: 6- and 12-month returns over
+  1-year volatility), rebuilt at each month-end close. It lifted buys from about
+  23% to 27% a year and momentum from 22% to 25%. Refreshing it daily, weekly or
+  every 2 weeks did worse than monthly.
 * Dropped after testing: washout reversals, "quiet breakout" RSI filters,
   Bollinger squeezes. The EMA ride is context only.
 
@@ -41,14 +46,17 @@ TIER_A_RS5 = 1.5          # 5-day return minus the F&O median, in % points
 TIER_B_GAP_PCT = 1.0
 
 TREND_EMA = 200           # buys only above this EMA
-EXIT_RULE = {"entry": "next_open", "stop": "setup", "trail_pct": 15.0, "target": None, "max_days": None}
+EXIT_RULE = {"entry": "next_open", "stop": "setup", "trail_pct": 15.0, "target": None, "max_days": None,
+             "filter": "above the 200 EMA and on the month's top-60 momentum list"}
 
 # Weekly momentum (see module docstring).
+MOM_LIST_SIZE = 60        # buys and momentum entries only in the month's 60 strongest F&O stocks
 MOM_RSI_IN = 70.0
 MOM_RSI_OUT = 65.0
 MOM_MIN_WEEKS = 30
 MOM_RULE = {"entry": "next_open", "buy": "weekly RSI(14) closes above 70 (was <= 70)",
-            "sell": "weekly close with RSI(14) under 65", "stop": None}
+            "sell": "weekly close with RSI(14) under 65", "stop": None,
+            "filter": "only stocks on the month's top-60 momentum list"}
 
 LABELS = {
     "SUPPORT_BOUNCE": "Horizontal support bounce",
@@ -235,8 +243,9 @@ def detect(d: pd.DataFrame, ts: Optional[Iterable[int]] = None) -> Dict[int, Sig
 
 # ── Tiers, plans, reasons ────────────────────────────────────────────────────
 
-def tier_of(atr_pct: float, rs5: Optional[float], gap_pct: float, above_trend: bool = True) -> str:
-    if not above_trend:
+def tier_of(atr_pct: float, rs5: Optional[float], gap_pct: float, above_trend: bool = True,
+            in_list: bool = True) -> str:
+    if not (above_trend and in_list):
         return "WATCH"
     if rs5 is not None and atr_pct >= TIER_A_ATR_PCT and rs5 >= TIER_A_RS5:
         return "A"
@@ -301,6 +310,64 @@ def short_reason(name: str, info: dict) -> str:
     return LABELS.get(name, name)
 
 
+# ── Monthly momentum list ─────────────────────────────────────────────────────
+
+class MomentumList:
+    """Monthly top-N momentum list over the F&O universe.
+
+    Score (Nifty200 Momentum 30 method): mean of the cross-sectional z-scores of
+    6-month and 12-month return, each divided by 1-year volatility. Rebuilt at
+    each month-end close; the list in force on a day is the last one built at or
+    before that day's close.
+    """
+
+    def __init__(self, prepared: Dict[str, pd.DataFrame], size: int = MOM_LIST_SIZE):
+        self.size = size
+        cl = pd.DataFrame({s: pd.Series(d.close.to_numpy(float), index=pd.DatetimeIndex(d.date))
+                           for s, d in prepared.items()}).sort_index()
+        idx = cl.index
+        months = pd.Series(idx, index=idx).groupby(idx.to_period("M")).last()
+        ends = list(months.iloc[:-1]) if len(months) else []
+        if len(idx):                     # the current month counts once its last weekday is in
+            last = idx[-1]
+            if (last + pd.offsets.BDay(1)).month != last.month:
+                ends.append(last)
+        lr = np.log(cl).diff()
+        vol = lr.rolling(251, min_periods=200).std() * np.sqrt(252)
+        ok = cl.rolling(250).count() >= 200
+        m6 = ((cl / cl.shift(126) - 1) / vol).where(ok)
+        m12 = ((cl / cl.shift(252) - 1) / vol).where(ok)
+        both = m6.notna() & m12.notna()
+        m6, m12 = m6.where(both).loc[ends], m12.where(both).loc[ends]
+        z = lambda m: m.sub(m.mean(axis=1), axis=0).div(m.std(axis=1), axis=0)
+        score = (z(m6) + z(m12)) / 2
+        self.ranks = score.rank(axis=1, ascending=False)
+        self.ranks = self.ranks[self.ranks.notna().sum(axis=1) >= size]
+        self.dates = self.ranks.index
+
+    def _row(self, day) -> Optional[pd.Series]:
+        i = self.dates.searchsorted(pd.Timestamp(day), side="right") - 1
+        return self.ranks.iloc[i] if i >= 0 else None
+
+    def rank(self, symbol: str, day) -> Optional[int]:
+        row = self._row(day)
+        if row is None:
+            return None
+        v = row.get(symbol)
+        return int(v) if v is not None and np.isfinite(v) else None
+
+    def has(self, symbol: str, day) -> bool:
+        r = self.rank(symbol, day)
+        return r is not None and r <= self.size
+
+    def current(self) -> dict:
+        if not len(self.dates):
+            return {"as_of": None, "size": self.size, "symbols": []}
+        row = self.ranks.iloc[-1].dropna().sort_values()
+        return {"as_of": self.dates[-1].date().isoformat(), "size": self.size,
+                "symbols": list(row.index[: self.size])}
+
+
 # ── Candidates ────────────────────────────────────────────────────────────────
 
 @dataclass
@@ -320,12 +387,15 @@ def rs5_median(frames_last_r5: Iterable[float]) -> float:
 
 
 def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
-                          signals: Optional[Dict[str, Dict[int, Signal]]] = None) -> List[LongCandidate]:
+                          signals: Optional[Dict[str, Dict[int, Signal]]] = None,
+                          mom_list: Optional[MomentumList] = None) -> List[LongCandidate]:
     """Score every symbol with a setup on its scan bar.
 
     ``prepared``: symbol -> prepare() frame. ``t_of(symbol, d)`` picks the bar
     (default last). ``signals`` may pass precomputed detect() output.
+    ``mom_list``: the monthly momentum list; None builds it from ``prepared``.
     """
+    mom_list = mom_list if mom_list is not None else MomentumList(prepared)
     t_of = t_of or (lambda s, d: len(d) - 1)
     bars = {s: t_of(s, d) for s, d in prepared.items()}
     bars = {s: t for s, t in bars.items() if t is not None and t >= 0}
@@ -349,7 +419,9 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
         rs5 = float(row.r5 - med) if np.isfinite(row.r5) else None
         gap = float(row.gap_pct) if np.isfinite(row.gap_pct) else float("nan")
         above_trend = bool(np.isfinite(row[f"e{TREND_EMA}"]) and close > row[f"e{TREND_EMA}"])
-        tier = tier_of(atr_pct, rs5, gap, above_trend)
+        list_rank = mom_list.rank(s, row.date)
+        in_list = list_rank is not None and list_rank <= mom_list.size
+        tier = tier_of(atr_pct, rs5, gap, above_trend, in_list)
         holds = bool(row.higher_low)
         score = {"A": 10.0, "B": 5.0, "WATCH": 0.0}[tier] + (gap >= TIER_B_GAP_PCT) \
             + 0.5 * holds + (rs5 or 0) / 10
@@ -361,7 +433,8 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
             symbol=s, t=t, tier=tier, score=float(score), setups=setups, plan=plan,
             context={"close": close, "atr_pct": atr_pct, "rs5": rs5, "gap_pct": gap if np.isfinite(gap) else None,
                      "holds_lows": holds, "ema_ride": bool(row.ema_ride), "rvol": rv,
-                     "mom_pct": mom_rank.get(s), "date": row.date, "above_trend": above_trend},
+                     "mom_pct": mom_rank.get(s), "date": row.date, "above_trend": above_trend,
+                     "in_list": in_list, "list_rank": list_rank, "list_size": mom_list.size},
         ))
     out.sort(key=lambda x: x.score, reverse=True)
     return out
@@ -372,6 +445,10 @@ def context_lines(ctx: dict, tier: str) -> List[str]:
     bits = []
     if not ctx.get("above_trend", True):
         bits.append(f"below its {TREND_EMA} EMA, so not a buy")
+    if ctx.get("in_list") is False:
+        bits.append(f"not among this month's {ctx.get('list_size', MOM_LIST_SIZE)} strongest F&O stocks, so not a buy")
+    elif ctx.get("list_rank"):
+        bits.append(f"#{ctx['list_rank']} on this month's momentum list")
     if tier == "A":
         bits.append(f"volatile ({ctx['atr_pct']:.1f}% daily range) and {ctx['rs5']:+.1f} pts vs F&O over 5 days")
     if ctx.get("gap_pct") is not None and ctx["gap_pct"] >= TIER_B_GAP_PCT:
@@ -380,8 +457,6 @@ def context_lines(ctx: dict, tier: str) -> List[str]:
         bits.append("held above yesterday's low")
     if ctx.get("ema_ride"):
         bits.append("riding its 21/50 EMAs")
-    if ctx.get("mom_pct") is not None and ctx["mom_pct"] >= 0.9:
-        bits.append(f"12M momentum top {100 - round(ctx['mom_pct'] * 100) or 1}%")
     return bits
 
 
@@ -473,8 +548,13 @@ def weekly_bars(d: pd.DataFrame) -> pd.DataFrame:
     return w
 
 
-def momentum_state(d: pd.DataFrame) -> Optional[dict]:
-    """Where the stock stands under the weekly rule as of the last completed week."""
+def momentum_state(d: pd.DataFrame, allowed=None) -> Optional[dict]:
+    """Where the stock stands under the weekly rule as of the last completed week.
+
+    ``allowed(day)`` says whether an entry signalled at that day's close may be
+    taken (the monthly momentum list). A skipped entry is not held, so its later
+    exit is not reported either.
+    """
     w = weekly_bars(d)
     if len(w) < MOM_MIN_WEEKS:
         return None
@@ -482,6 +562,8 @@ def momentum_state(d: pd.DataFrame) -> Optional[dict]:
     holding, entry_week, exit_week, exited_entry = False, None, None, None
     for i in range(1, len(w)):
         if not holding and r[i] > MOM_RSI_IN and r[i - 1] <= MOM_RSI_IN:
+            if allowed is not None and not allowed(d.date.iloc[int(w.end.iloc[i])]):
+                continue
             holding, entry_week = True, i
         elif holding and r[i] < MOM_RSI_OUT:
             holding, exit_week, exited_entry = False, i, entry_week
@@ -515,12 +597,15 @@ def momentum_state(d: pd.DataFrame) -> Optional[dict]:
     return out
 
 
-def weekly_momentum(prepared: Dict[str, pd.DataFrame]) -> dict:
-    """New buys / exits for the last completed week and stocks still held under the rule."""
+def weekly_momentum(prepared: Dict[str, pd.DataFrame], mom_list: Optional[MomentumList] = None) -> dict:
+    """New buys / exits for the last completed week and stocks still held under the rule.
+    Entries only count for stocks on the monthly momentum list at the signal close."""
+    mom_list = mom_list if mom_list is not None else MomentumList(prepared)
     states = {}
     for s, d in prepared.items():
-        st = momentum_state(d)
+        st = momentum_state(d, allowed=lambda day, s=s: mom_list.has(s, day))
         if st:
+            st["list_rank"] = mom_list.rank(s, d.date.iloc[-1])
             mom = d["mom12"].iloc[-1]
             st["mom12_pct"] = float(mom * 100) if np.isfinite(mom) else None
             states[s] = st

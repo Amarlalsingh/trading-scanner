@@ -102,6 +102,7 @@ interface MomentumRow {
   gain_pct?: number
   weeks?: number
   mom12_pct?: number | null
+  list_rank?: number | null
 }
 interface FnoMomentum {
   week_ending: string | null
@@ -127,7 +128,7 @@ interface FnoPicks {
 const TIER_BADGE: Record<string, { text: string; cls: string; title: string }> = {
   A: { text: '★ A', cls: 'bg-bull/20 text-bull', title: 'Volatile stock beating the F&O median over 5 days — strongest tier in the backtest' },
   B: { text: 'B', cls: 'bg-bull/10 text-bull', title: 'Calmer stock confirmed by a 1%+ gap-up' },
-  WATCH: { text: 'WATCH', cls: 'bg-[var(--surface-light)] text-[var(--text-muted)]', title: 'Pattern only: below its 200 EMA or missing the tier filters' },
+  WATCH: { text: 'WATCH', cls: 'bg-[var(--surface-light)] text-[var(--text-muted)]', title: 'Pattern only: below its 200 EMA, not on the top-60 momentum list, or missing the tier filters' },
 }
 
 function fmtPx(p: number | null | undefined): string {
@@ -777,7 +778,7 @@ function DerivativesPageInner() {
                     </>
                   )}
                   <div className="px-3 py-3 text-label text-[var(--text-muted)] leading-snug">
-                    Buys: only above the 200 EMA; enter at the next open, keep the SL, then sell on a close 15% below the highest close since entry. No target, no time limit; size by the risk %. Shorts: enter only through the trigger.
+                    Buys and weekly momentum: only stocks on the month's top-60 momentum list, and buys only above the 200 EMA; enter at the next open, keep the SL, then sell on a close 15% below the highest close since entry. No target, no time limit; size by the risk %. Shorts: enter only through the trigger.
                     {' '}Backtest {picks.backtest.period}: {picks.backtest.long}.{picks.backtest.momentum ? ` ${picks.backtest.momentum}.` : ''} {picks.backtest.short}. Past results, not a promise; educational, not investment advice.
                   </div>
                 </>
@@ -957,6 +958,7 @@ function DerivativesPageInner() {
                     {selectedMomentum.status === 'NEW' && ' It closed the week above 70: buy at the next open.'}
                     {selectedMomentum.status === 'EXIT' && ' The weekly RSI closed under 65: sell at the next open.'}
                     {selectedMomentum.status === 'HOLD' && ' Still above the 65 exit line; check again at the next weekly close.'}
+                    {selectedMomentum.list_rank != null && ` #${selectedMomentum.list_rank} on this month's momentum list.`}
                     {selectedMomentum.entry != null && selectedMomentum.entry_date && selectedMomentum.gain_pct != null &&
                       ` Entered ${fmtDay(selectedMomentum.entry_date)} at ${fmtPx(selectedMomentum.entry)}: ${selectedMomentum.gain_pct >= 0 ? '+' : ''}${selectedMomentum.gain_pct.toFixed(1)}% so far.`}
                   </div>

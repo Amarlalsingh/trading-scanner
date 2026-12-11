@@ -2,7 +2,8 @@
 """Replay the live F&O long picks (app/fno_setups.py) day by day.
 
 For every trading day: detect setups on that bar, rank with the same
-build_long_candidates() the live scan uses, take the tier A/B buys (top N),
+build_long_candidates() the live scan uses (including the monthly top-60
+momentum list), take the tier A/B buys (top N),
 enter at the next open and exit at the stop or on a close 15% below the
 highest close since entry (sold at the next open). Trades still open when the
 data ends are marked at the last close. Results are per trade, in R and in %
@@ -77,11 +78,12 @@ def main() -> None:
     index = {s: pd.Series(np.arange(len(d)), index=d.date) for s, d in frames.items()}
     dates = sorted(set().union(*[set(d.date.iloc[WARMUP:]) for d in frames.values()]))
 
+    mom_list = fs.MomentumList(frames)          # month-end lists use only data up to each month-end
     rows = []
     for dt in dates:
         def t_of(s, d, dt=dt):
             return int(index[s][dt]) if dt in index[s].index else None
-        cands = fs.build_long_candidates(frames, t_of=t_of, signals=signals)
+        cands = fs.build_long_candidates(frames, t_of=t_of, signals=signals, mom_list=mom_list)
         buys = [c for c in cands if c.tier in ("A", "B")][:args.top]
         for rank, c in enumerate(cands, 1):
             r = simulate(frames[c.symbol], c.t, c.plan["stop"])
@@ -99,7 +101,7 @@ def main() -> None:
                                      win=("R", lambda x: (x > 0).mean()), n=("R", "size")).round(3)
 
     picked = tr[tr.picked]
-    print(f"\nDaily buys (tier A/B above the 200 EMA, top {args.top}), entry next open, stop / 15% trail")
+    print(f"\nDaily buys (tier A/B, above the 200 EMA, on the top-60 momentum list, top {args.top}), entry next open, stop / 15% trail")
     print(table(picked))
     print(f"all: {picked.R.mean():+.3f}R  {picked.pct.mean():+.2f}%  win {(picked.R > 0).mean():.0%}  n {len(picked)}  "
           f"({len(picked) / len(dates):.1f} per day)")

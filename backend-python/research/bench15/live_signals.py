@@ -1,5 +1,8 @@
-"""Replay the live buy algorithm day by day (same detect + build_long_candidates as production)."""
-import time, numpy as np, pandas as pd
+"""Replay the live buy algorithm day by day (same detect + build_long_candidates as production).
+
+--no-list replays without the monthly momentum list (needed by momentum_list.py, which applies it itself).
+"""
+import sys, time, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
 import core
 from core import fs
@@ -18,10 +21,14 @@ if __name__ == "__main__":
     F = {s: d for s, _, d, _ in L}; S = {s: g for s, _, _, g in L}
     idx = {s: pd.Series(np.arange(len(d)), index=d.date) for s, d in F.items()}
     dates = sorted(set().union(*[set(d.date.iloc[core.WARM:]) for d in F.values()]))
+    class _All:                       # every stock counts as on the list
+        size = 10 ** 9
+        def rank(self, s, day): return 1
+    ml = _All() if "--no-list" in sys.argv else fs.MomentumList(F)
     rows = []
     for dt in dates:
         t_of = lambda s, d, dt=dt: int(idx[s][dt]) if dt in idx[s].index else None
-        cands = fs.build_long_candidates(F, t_of=t_of, signals=S)
+        cands = fs.build_long_candidates(F, t_of=t_of, signals=S, mom_list=ml)
         buys = [c for c in cands if c.tier in ("A", "B")][:10]
         for rank, c in enumerate(cands):
             rows.append(dict(seg=c.symbol, t=c.t, date=dt, stop=c.plan["stop"], score=c.score, tier=c.tier,

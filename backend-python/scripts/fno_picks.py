@@ -62,11 +62,13 @@ TOP_MOMENTUM_TG = 10      # weekly momentum buys listed in Telegram (all on the 
 
 # Backtest summary shown with the picks. Longs and momentum: research/bench15 (2011-2026,
 # 289 current + former F&O stocks, 10 equal slots, 0.4% round-trip costs, median of
-# random pick orders). Shorts: scripts/fno_backtest.py, before costs. Update when re-calibrating.
+# random pick orders; with the monthly top-60 momentum list). These figures run high:
+# the same method put a Nifty200 Momentum 30 copy ~10 pts/yr above the real ETF in 2023-26.
+# Shorts: scripts/fno_backtest.py, before costs. Update when re-calibrating.
 BACKTEST_NOTE = {
     "period": "2011 – 2026 (shorts: 2024 – 2026)",
-    "long": "Buys as a 10-stock portfolio: about 23% a year, worst fall −30%; 37% of trades win, after costs",
-    "momentum": "Weekly momentum: about 22% a year, worst fall −28%; 38% of trades win, after costs",
+    "long": "Buys as a 10-stock portfolio: about 27% a year, worst fall −33%; 40% of trades win, after costs",
+    "momentum": "Weekly momentum: about 25% a year, worst fall −26%; 39% of trades win, after costs",
     "short": "Top-5 shorts: +0.13R per trade, 45% winners, before costs",
 }
 
@@ -166,7 +168,8 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         if len(c) >= 2 and c[-2] > 0:
             day_chg[sym] = round((c[-1] / c[-2] - 1) * 100, 2)
 
-    long_cands = fno_setups.build_long_candidates(prepared)
+    mom_list = fno_setups.MomentumList(prepared)
+    long_cands = fno_setups.build_long_candidates(prepared, mom_list=mom_list)
     buys = [c for c in long_cands if c.tier in ("A", "B")]
     watch = [c for c in long_cands if c.tier == "WATCH"]
     ranks = cross_sectional(scans, lambda s: len(s.d) - 1)
@@ -196,6 +199,8 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
                 "atr_pct": round(ctx["atr_pct"], 2),
                 "holds_lows": ctx["holds_lows"],
                 "ema_ride": ctx["ema_ride"],
+                "list_rank": ctx.get("list_rank"),
+                "in_list": ctx.get("in_list"),
             },
         }
 
@@ -224,12 +229,12 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         }
 
     followers = fno_setups.ema_followers(prepared)
-    mom = fno_setups.weekly_momentum(prepared)
+    mom = fno_setups.weekly_momentum(prepared, mom_list=mom_list)
 
     def pack_mom(x):
         keep = ("symbol", "status", "rsi", "rsi_prev", "close", "entry_date", "entry", "gain_pct", "weeks", "mom12_pct",
-                "week_chg_pct", "below_high_pct")
-        return {k: (round(v, 1) if k in ("rsi", "rsi_prev", "gain_pct", "mom12_pct", "week_chg_pct", "below_high_pct")
+                "week_chg_pct", "below_high_pct", "list_rank")
+        return {k: (round(v, 1) if k in ("rsi", "rsi_prev", "gain_pct", "mom12_pct", "week_chg_pct", "below_high_pct", "list_rank")
                     and v is not None else
                     _round(v) if k in ("close", "entry") else v) for k, v in x.items() if k in keep}
     regime_frames = {s: d.rename(columns={"e50": "ema50", "e200": "ema200"}) for s, d in prepared.items()}
@@ -249,6 +254,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         "momentum": {"week_ending": mom["week_ending"], "fresh": mom["fresh"],
                      "new": [pack_mom(x) for x in mom["new"]], "exits": [pack_mom(x) for x in mom["exits"]],
                      "holding": [pack_mom(x) for x in mom["holding"]]},
+        "momentum_list": mom_list.current(),
         "ema_followers": [{k: (_round(v) if isinstance(v, float) and k not in ("respect",) else
                                round(v, 2) if k == "respect" else v) for k, v in f.items()} for f in followers],
         "rules": {"LONG": dict(fno_setups.EXIT_RULE), "MOMENTUM": dict(fno_setups.MOM_RULE),

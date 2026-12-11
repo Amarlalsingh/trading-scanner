@@ -116,10 +116,15 @@ under **Top Picks** on `/derivatives`.
 - Universe: `backend-python/config/derivatives_universe.txt` (mirror in `app/lib/derivativesUniverse.ts`)
 - Buys: `backend-python/app/fno_setups.py` detects horizontal-support bounces, rising-trendline
   bounces, falling-trendline breakouts, 1-2-3 reversals and high-volume base breakouts. A setup
-  is a buy only when the stock closes above its 200 EMA and is in tier A (ATR >= 3.4% of price
+  is a buy only when the stock closes above its 200 EMA, is on the month's top-60 momentum list
+  (below), and is in tier A (ATR >= 3.4% of price
   and beating the F&O median over 5 days) or tier B (a 1%+ gap-up on the signal day); everything
   else is shown as a UI watchlist. Entry at the next open, stop under the setup's own low, then
   sell on a close 15% below the highest close since entry. No target, no time limit.
+- Monthly momentum list: at each month-end close, F&O stocks are ranked by the Nifty200
+  Momentum 30 score (6- and 12-month return over 1-year volatility) and the top 60 are kept
+  for the next month. Buys and weekly-momentum entries are taken only in those stocks.
+  Refreshing it daily, weekly or every 2 weeks tested worse than monthly.
 - Weekly momentum: buy when the weekly RSI(14) closes above 70 after being at or below it; sell
   when a weekly close has RSI under 65. New buys and exits go to Telegram once the week closes
   (Friday's run, or Monday's after a Friday holiday); the site also lists stocks still held.
@@ -133,9 +138,11 @@ under **Top Picks** on `/derivatives`.
 - Backtests:
   - `backend-python/research/bench15/` runs the live algorithm, exit variants and other
     strategies over 2011–2026 (289 current and former F&O stocks) as a ₹10 lakh, 10-slot
-    portfolio with 0.4% costs. Median of random pick orders: buys about 23% a year, worst fall
-    −30%; weekly momentum about 22%, −28%; the old 4R / 42-day exit about 14%, −38%; Nifty
-    9.5% (price only), −38%. Taxes and delisted stocks are not included.
+    portfolio with 0.4% costs. Median of random pick orders: buys about 27% a year, worst fall
+    −33%; weekly momentum about 25%, −26%; the old 4R / 42-day exit about 14%, −38%; Nifty
+    9.5% (price only), −38%. Simply holding the top 30 momentum stocks (monthly rebalance) did
+    better still, about 35%. Taxes and delisted stocks are not included, and these numbers run
+    high: over 2023–26 the same data put a Momentum 30 copy at 23% a year vs 12% for the real ETF.
   - `python scripts/fno_setups_backtest.py --csv-dir DIR` replays the daily buys per trade.
   - `python scripts/fno_backtest.py --csv-dir DIR` for the short side: +0.13R/trade, before costs.
 - Tested and left out: washout/capitulation reversals, "quiet breakout" RSI filters, Bollinger
