@@ -81,6 +81,19 @@ interface FnoPick {
     ema_ride?: boolean
   }
 }
+interface TurnaroundRow {
+  symbol: string
+  signal_date: string
+  days_ago: number
+  close: number
+  signal_close: number
+  e200: number
+  fall_pct: number
+  off_low_pct: number
+  since_signal_pct: number
+  stop: number
+  list_rank?: number | null
+}
 interface EmaFollower {
   symbol: string
   touches: number
@@ -121,6 +134,7 @@ interface FnoPicks {
   shorts: FnoPick[]
   watch?: FnoPick[]
   ema_followers?: EmaFollower[]
+  turnaround?: TurnaroundRow[]
   momentum?: FnoMomentum
   backtest: { period: string; long: string; short: string; momentum?: string }
 }
@@ -184,6 +198,24 @@ function FollowerRow({ f, selected, onSelect }: { f: EmaFollower; selected: bool
       </div>
       <div className="mt-0.5 text-label text-[var(--text-muted)]">
         Held {Math.round(f.respect * 100)}% of {f.touches} pullbacks · {f.dist_pct >= 0 ? '+' : ''}{f.dist_pct.toFixed(1)}% from 21 EMA · exit below {fmtPx(f.exit_below)}
+      </div>
+    </button>
+  )
+}
+
+function TurnaroundRowView({ r, selected, onSelect }: { r: TurnaroundRow; selected: boolean; onSelect: (sym: string) => void }) {
+  return (
+    <button
+      onClick={() => onSelect(r.symbol)}
+      className={`w-full text-left px-3 py-2 border-b border-[var(--border)] transition hover:bg-[var(--surface-light)]/50 ${selected ? 'bg-[var(--surface-light)]' : ''}`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="font-semibold text-body">{r.symbol}</span>
+        <span className="px-1.5 py-0.5 rounded text-label font-bold bg-[#f59e0b]/15 text-[#f59e0b]">{r.days_ago === 0 ? 'Today' : `${r.days_ago}d ago`}</span>
+        <span className={`ml-auto font-mono text-label ${r.since_signal_pct >= 0 ? 'text-bull' : 'text-bear'}`}>{r.since_signal_pct >= 0 ? '+' : ''}{r.since_signal_pct.toFixed(1)}% since</span>
+      </div>
+      <div className="mt-0.5 text-label text-[var(--text-muted)]">
+        Back above its 200 EMA after a {r.fall_pct.toFixed(0)}% fall · {r.off_low_pct.toFixed(0)}% off the low
       </div>
     </button>
   )
@@ -644,6 +676,12 @@ function DerivativesPageInner() {
     return m
   }, [picks])
 
+  const turnMap = useMemo(() => {
+    const m = new Map<string, TurnaroundRow>()
+    for (const r of picks?.turnaround || []) m.set(r.symbol, r)
+    return m
+  }, [picks])
+
   const momentumMap = useMemo(() => {
     const m = new Map<string, MomentumRow>()
     const mo = picks?.momentum
@@ -674,6 +712,7 @@ function DerivativesPageInner() {
   const selectedPick = selected ? pickMap.get(selected) || null : null
   const selectedFollower = selected ? followerMap.get(selected) || null : null
   const selectedMomentum = selected ? momentumMap.get(selected) || null : null
+  const selectedTurn = selected ? turnMap.get(selected) || null : null
   const selectedMeta = selectedStock ? getSignalMeta(selectedStock.symbol) : null
   const primarySignals = useMemo(() => signals.filter(sig => isCoreFnOSurferSignal(sig)), [signals])
   const confluenceSignals = useMemo(() => signals.filter(sig => !primarySignals.includes(sig)), [signals, primarySignals])
@@ -766,6 +805,15 @@ function DerivativesPageInner() {
                       <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">Trend-follow watch: buy near the 21 EMA, exit on a close below the line shown. A few big trends carried the backtest; most trades were small losses.</div>
                       {picks.ema_followers!.map(f => (
                         <FollowerRow key={`F-${f.symbol}`} f={f} selected={selected === f.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                      ))}
+                    </>
+                  )}
+                  {(picks.turnaround?.length || 0) > 0 && (
+                    <>
+                      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-[#f59e0b]" title="First close above the 200 EMA after spending most of 6 months below it, 25%+ off the 1-year high">Turnaround watch</div>
+                      <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">Research shortlist, not a buy signal. Back above the 200 EMA after a long fall. Over 15 years most of these failed (median trade −6%); a few doubled. Check the business before acting, and keep positions small.</div>
+                      {picks.turnaround!.map(r => (
+                        <TurnaroundRowView key={`T-${r.symbol}`} r={r} selected={selected === r.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
                       ))}
                     </>
                   )}
@@ -874,6 +922,19 @@ function DerivativesPageInner() {
                     />
                   )
                 }
+                if (!selectedPick && !selectedFollower && selectedTurn) {
+                  return (
+                    <StockChart
+                      key={selectedStock.symbol}
+                      symbol={selectedStock.symbol}
+                      showPatternOverlaysDefault={false}
+                      overlayLines={[
+                        { price: selectedTurn.e200, color: '#f59e0b', label: '200 EMA' },
+                        { price: selectedTurn.stop, color: '#ef4444', label: '20-day low' },
+                      ]}
+                    />
+                  )
+                }
                 if (!selectedPick && selectedFollower) {
                   return (
                     <StockChart
@@ -961,6 +1022,17 @@ function DerivativesPageInner() {
                     {selectedMomentum.list_rank != null && ` #${selectedMomentum.list_rank} on this month's momentum list.`}
                     {selectedMomentum.entry != null && selectedMomentum.entry_date && selectedMomentum.gain_pct != null &&
                       ` Entered ${fmtDay(selectedMomentum.entry_date)} at ${fmtPx(selectedMomentum.entry)}: ${selectedMomentum.gain_pct >= 0 ? '+' : ''}${selectedMomentum.gain_pct.toFixed(1)}% so far.`}
+                  </div>
+                </div>
+              )}
+              {!selectedPick && !selectedMomentum && selectedTurn && (
+                <div className="px-4 py-3 border-b border-[var(--border)] text-body">
+                  <div className="text-label uppercase tracking-[0.16em] text-[#f59e0b]">Turnaround watch</div>
+                  <div className="mt-1 text-[var(--text-muted)]">
+                    Closed back above its 200 EMA on {fmtDay(selectedTurn.signal_date)} at {fmtPx(selectedTurn.signal_close)}, after most of the last 6 months below it and a {selectedTurn.fall_pct.toFixed(0)}% fall from its 1-year high.
+                    {' '}Now {selectedTurn.since_signal_pct >= 0 ? '+' : ''}{selectedTurn.since_signal_pct.toFixed(1)}% since, {selectedTurn.off_low_pct.toFixed(0)}% above its low.
+                    {selectedTurn.list_rank != null && ` Momentum rank #${selectedTurn.list_rank} (buys need the top 60).`}
+                    {' '}If you act on it: small size, stop under the 20-day low ({fmtPx(selectedTurn.stop)}). A research shortlist, not a tested buy.
                   </div>
                 </div>
               )}

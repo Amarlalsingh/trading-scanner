@@ -523,6 +523,49 @@ def ema_followers(prepared: Dict[str, pd.DataFrame]) -> List[dict]:
     return out
 
 
+# ── Turnaround watch ──────────────────────────────────────────────────────────
+# First close back above the 200 EMA after the stock spent >= 80% of the previous
+# 120 sessions below it and fell 25%+ from its 1-year high (COFORGE Jun 2026,
+# SONACOMS Nov 2025). Tested 2011-2026 as buys with the live exit: 36% win,
+# median trade -6.5%, about 3% of trades doubled; 10% a year on its own and it
+# did not improve the live buys when added. So it is a research shortlist for
+# the site, not a Telegram buy.
+
+TURN_LOOKBACK = 120
+TURN_BELOW_SHARE = 0.8
+TURN_MIN_FALL = 25.0
+TURN_RECENT = 15           # list signals from the last 15 sessions
+
+
+def turnaround_watch(prepared: Dict[str, pd.DataFrame], mom_list: Optional[MomentumList] = None) -> List[dict]:
+    """Stocks that reclaimed their 200 EMA after a long fall in the last few weeks and are still above it."""
+    out = []
+    for s, d in prepared.items():
+        n = len(d)
+        if n < 260:
+            continue
+        c, l = d.close.to_numpy(float), d.low.to_numpy(float)
+        e200 = d[f"e{TREND_EMA}"].to_numpy(float)
+        hi = pd.Series(d.high.to_numpy(float)).rolling(252, min_periods=120).max().to_numpy()
+        below = pd.Series((c < e200).astype(float)).rolling(TURN_LOOKBACK).mean().to_numpy()
+        for t in range(n - 1, max(n - 1 - TURN_RECENT, 1), -1):
+            if not (c[t] > e200[t] and c[t - 1] <= e200[t - 1]):
+                continue
+            fall = (1 - c[t] / hi[t]) * 100
+            if below[t - 1] >= TURN_BELOW_SHARE and fall >= TURN_MIN_FALL:
+                if c[-1] > e200[-1]:
+                    low = float(np.min(l[max(0, t - 252):t + 1]))
+                    stop = float(np.min(l[max(0, t - 19):t + 1]))
+                    out.append({"symbol": s, "signal_date": d.date.iloc[t].date().isoformat(), "days_ago": n - 1 - t,
+                                "close": float(c[-1]), "signal_close": float(c[t]), "e200": float(e200[-1]),
+                                "fall_pct": float(fall), "off_low_pct": float((c[-1] / low - 1) * 100),
+                                "since_signal_pct": float((c[-1] / c[t] - 1) * 100), "stop": stop,
+                                "list_rank": mom_list.rank(s, d.date.iloc[-1]) if mom_list is not None else None})
+                break
+    out.sort(key=lambda x: x["days_ago"])
+    return out
+
+
 # ── Weekly momentum ───────────────────────────────────────────────────────────
 # Buy when a weekly close lifts RSI(14) above 70 from at or below it; sell when a
 # weekly close has RSI under 65. 2011-2026, 10 equal slots, costs included:

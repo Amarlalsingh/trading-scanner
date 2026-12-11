@@ -230,6 +230,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
 
     followers = fno_setups.ema_followers(prepared)
     mom = fno_setups.weekly_momentum(prepared, mom_list=mom_list)
+    turns = fno_setups.turnaround_watch(prepared, mom_list=mom_list)
 
     def pack_mom(x):
         keep = ("symbol", "status", "rsi", "rsi_prev", "close", "entry_date", "entry", "gain_pct", "weeks", "mom12_pct",
@@ -255,6 +256,8 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
                      "new": [pack_mom(x) for x in mom["new"]], "exits": [pack_mom(x) for x in mom["exits"]],
                      "holding": [pack_mom(x) for x in mom["holding"]]},
         "momentum_list": mom_list.current(),
+        "turnaround": [{k: (round(v, 1) if k.endswith("_pct") else _round(v) if isinstance(v, float) else v)
+                        for k, v in x.items()} for x in turns],
         "ema_followers": [{k: (_round(v) if isinstance(v, float) and k not in ("respect",) else
                                round(v, 2) if k == "respect" else v) for k, v in f.items()} for f in followers],
         "rules": {"LONG": dict(fno_setups.EXIT_RULE), "MOMENTUM": dict(fno_setups.MOM_RULE),

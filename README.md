@@ -128,6 +128,10 @@ under **Top Picks** on `/derivatives`.
 - Weekly momentum: buy when the weekly RSI(14) closes above 70 after being at or below it; sell
   when a weekly close has RSI under 65. New buys and exits go to Telegram once the week closes
   (Friday's run, or Monday's after a Friday holiday); the site also lists stocks still held.
+- Turnaround watch (site only): first close back above the 200 EMA after most of the last
+  6 months below it and a 25%+ fall from the 1-year high, in the last 15 sessions. A research
+  shortlist: as buys over 2011–2026 these had a median trade of −6% and did not improve the
+  live system, though about 3% doubled (COFORGE in 2026, SONACOMS in 2025–26).
 - 21 EMA followers: stocks whose own pullbacks to the 21 EMA held >= 75% of the time over the
   last year, flagged when they are back at the EMA. A trend-follow watch, not a tested buy.
 - Shorts: `backend-python/app/fno_engine.py` (breakdowns and EMA rejections from the long rules
