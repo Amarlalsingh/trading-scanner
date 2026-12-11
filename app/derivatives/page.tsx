@@ -79,6 +79,8 @@ interface FnoPick {
     gap_pct?: number | null
     holds_lows?: boolean
     ema_ride?: boolean
+    sector?: string | null
+    sector_rank?: number | null
   }
 }
 interface TurnaroundRow {
@@ -117,6 +119,26 @@ interface MomentumRow {
   mom12_pct?: number | null
   list_rank?: number | null
 }
+interface SectorRow {
+  sector: string
+  rank: number
+  rank_month_ago: number | null
+  stocks: number
+  ret_1m: number
+  ret_3m: number
+  ret_6m: number
+  vs_fno_1m: number
+  vs_fno_3m: number
+  vs_fno_6m: number
+  above_50ema_pct: number
+  leaders: string[]
+}
+interface FnoSectors {
+  as_of: string | null
+  of?: number
+  fno_avg?: { '1m'?: number; '3m'?: number; '6m'?: number }
+  rows: SectorRow[]
+}
 interface FnoMomentum {
   week_ending: string | null
   fresh: boolean
@@ -135,6 +157,7 @@ interface FnoPicks {
   watch?: FnoPick[]
   ema_followers?: EmaFollower[]
   turnaround?: TurnaroundRow[]
+  sectors?: FnoSectors
   momentum?: FnoMomentum
   backtest: { period: string; long: string; short: string; momentum?: string }
 }
@@ -218,6 +241,51 @@ function TurnaroundRowView({ r, selected, onSelect }: { r: TurnaroundRow; select
         Back above its 200 EMA after a {r.fall_pct.toFixed(0)}% fall · {r.off_low_pct.toFixed(0)}% off the low
       </div>
     </button>
+  )
+}
+
+const pct = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`
+
+function SectorTable({ sec }: { sec: FnoSectors }) {
+  const [open, setOpen] = useState(false)
+  const rows = open ? sec.rows : sec.rows.slice(0, 6)
+  return (
+    <div className="border-b border-[var(--border)]">
+      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-[var(--text-muted)]" title="Equal-weight basket of each sector's F&O stocks vs the average of all F&O stocks, ranked on 1, 3 and 6-month relative strength">
+        Sector strength{sec.fno_avg?.['3m'] != null && <span className="normal-case tracking-normal"> · F&amp;O avg {pct(sec.fno_avg['3m'])} in 3 months</span>}
+      </div>
+      <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">Context only. Tested as a filter it did not improve the picks: early leaders often come from weak sectors.</div>
+      <table className="w-full text-label">
+        <thead>
+          <tr className="text-[var(--text-muted)]">
+            <th className="text-left font-normal px-3 py-1">#</th>
+            <th className="text-left font-normal py-1">Sector</th>
+            <th className="text-right font-normal py-1">3M</th>
+            <th className="text-right font-normal py-1" title="3-month return minus the F&O average">vs F&amp;O</th>
+            <th className="text-right font-normal px-3 py-1" title="Share of the sector's stocks above their 50 EMA">&gt;50 EMA</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => {
+            const move = r.rank_month_ago != null ? r.rank_month_ago - r.rank : 0
+            return (
+              <tr key={r.sector} className="border-t border-[var(--border)]" title={`Leaders over 3 months: ${r.leaders.join(', ')} · 1M ${pct(r.ret_1m)} · 6M ${pct(r.ret_6m)} · ${r.stocks} stocks`}>
+                <td className="px-3 py-1 font-mono">{r.rank}{move !== 0 && <span className={move > 0 ? 'text-bull' : 'text-bear'}>{move > 0 ? ' ▲' : ' ▼'}</span>}</td>
+                <td className="py-1">{r.sector}</td>
+                <td className={`py-1 text-right font-mono ${r.ret_3m >= 0 ? 'text-bull' : 'text-bear'}`}>{pct(r.ret_3m)}</td>
+                <td className={`py-1 text-right font-mono ${r.vs_fno_3m >= 0 ? 'text-bull' : 'text-bear'}`}>{pct(r.vs_fno_3m)}</td>
+                <td className="px-3 py-1 text-right font-mono">{Math.round(r.above_50ema_pct)}%</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {sec.rows.length > 6 && (
+        <button onClick={() => setOpen(o => !o)} className="w-full px-3 py-1.5 text-left text-label text-[var(--text-muted)] hover:text-[var(--text)]">
+          {open ? 'Show top 6' : `Show all ${sec.rows.length} sectors`}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -808,6 +876,7 @@ function DerivativesPageInner() {
                       ))}
                     </>
                   )}
+                  {(picks.sectors?.rows?.length || 0) > 0 && <SectorTable sec={picks.sectors!} />}
                   {(picks.turnaround?.length || 0) > 0 && (
                     <>
                       <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-[#f59e0b]" title="First close above the 200 EMA after spending most of 6 months below it, 25%+ off the 1-year high">Turnaround watch</div>
@@ -1004,6 +1073,7 @@ function DerivativesPageInner() {
                     {selectedPick.plan.t1 != null
                       ? <div><span className="text-[var(--text-muted)] text-label">T1 / T2</span><br /><span className="font-mono text-bull">{fmtPx(selectedPick.plan.t1)} / {fmtPx(selectedPick.plan.t2)}</span></div>
                       : <div className="col-span-2"><span className="text-[var(--text-muted)] text-label">Exit</span><br /><span className="text-bull">Close {selectedPick.plan.trail_pct ?? 15}% below the highest close</span></div>}
+                    {selectedPick.context.sector && <div><span className="text-[var(--text-muted)] text-label">Sector</span><br /><span>{selectedPick.context.sector}{selectedPick.context.sector_rank != null && picks?.sectors?.of ? ` · #${selectedPick.context.sector_rank} of ${picks.sectors.of}` : ''}</span></div>}
                     {selectedPick.context.momentum_rank != null && <div><span className="text-[var(--text-muted)] text-label">12M {selectedPick.side === 'LONG' ? 'momentum' : 'weakness'}</span><br /><span className="font-mono">{selectedPick.context.momentum_rank}/100</span></div>}
                     {selectedPick.context.rvol != null && <div><span className="text-[var(--text-muted)] text-label">Volume</span><br /><span className="font-mono">{selectedPick.context.rvol.toFixed(1)}× avg</span></div>}
                   </div>

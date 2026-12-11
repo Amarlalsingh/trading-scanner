@@ -132,6 +132,11 @@ under **Top Picks** on `/derivatives`.
   6 months below it and a 25%+ fall from the 1-year high, in the last 15 sessions. A research
   shortlist: as buys over 2011–2026 these had a median trade of −6% and did not improve the
   live system, though about 3% doubled (COFORGE in 2026, SONACOMS in 2025–26).
+- Sector strength (information only): `backend-python/app/fno_sectors.py` ranks equal-weight
+  sector baskets (map in `backend-python/config/fno_sectors.json`; add new F&O names there) against
+  the F&O average over 1, 3 and 6 months. Shown as a table on the site and one "Strong / Weak" line
+  in Telegram. As a filter on the buys it did not help over 2011–2026: buys in the weakest third of
+  sectors did best per trade (early leaders of a sector turn).
 - 21 EMA followers: stocks whose own pullbacks to the 21 EMA held >= 75% of the time over the
   last year, flagged when they are back at the EMA. A trend-follow watch, not a tested buy.
 - Shorts: `backend-python/app/fno_engine.py` (breakdowns and EMA rejections from the long rules

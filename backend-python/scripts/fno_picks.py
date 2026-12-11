@@ -44,7 +44,7 @@ try:
 except ImportError:  # optional for local runs
     pass
 
-from app import fno_setups  # noqa: E402
+from app import fno_sectors, fno_setups  # noqa: E402
 from app.fno_engine import (  # noqa: E402
     EXIT_RULES, build_candidates, cross_sectional, market_regime, scan_symbol,
 )
@@ -201,6 +201,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
                 "ema_ride": ctx["ema_ride"],
                 "list_rank": ctx.get("list_rank"),
                 "in_list": ctx.get("in_list"),
+                **sec_ctx(c.symbol),
             },
         }
 
@@ -225,19 +226,31 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
                 "below_52w_high_pct": round(ctx["near_high_pct"], 1) if ctx.get("near_high_pct") is not None else None,
                 "trend_up": bool(ctx["trend"]) if c.side == "LONG" else None,
                 "trend_down": bool(ctx["trend"]) if c.side == "SHORT" else None,
+                **sec_ctx(c.symbol),
             },
         }
 
     followers = fno_setups.ema_followers(prepared)
     mom = fno_setups.weekly_momentum(prepared, mom_list=mom_list)
     turns = fno_setups.turnaround_watch(prepared, mom_list=mom_list)
+    try:
+        sectors = fno_sectors.sector_strength(prepared)
+    except Exception:
+        logger.exception("sector strength failed")
+        sectors = {"as_of": None, "rows": [], "sector_of": {}}
+    sec_of = sectors.get("sector_of", {})
+    sec_rank = {r["sector"]: r["rank"] for r in sectors.get("rows", [])}
+
+    def sec_ctx(sym):
+        g = sec_of.get(sym)
+        return {"sector": g, "sector_rank": sec_rank.get(g)}
 
     def pack_mom(x):
         keep = ("symbol", "status", "rsi", "rsi_prev", "close", "entry_date", "entry", "gain_pct", "weeks", "mom12_pct",
                 "week_chg_pct", "below_high_pct", "list_rank")
         return {k: (round(v, 1) if k in ("rsi", "rsi_prev", "gain_pct", "mom12_pct", "week_chg_pct", "below_high_pct", "list_rank")
                     and v is not None else
-                    _round(v) if k in ("close", "entry") else v) for k, v in x.items() if k in keep}
+                    _round(v) if k in ("close", "entry") else v) for k, v in x.items() if k in keep} | sec_ctx(x["symbol"])
     regime_frames = {s: d.rename(columns={"e50": "ema50", "e200": "ema200"}) for s, d in prepared.items()}
     return {
         "as_of": as_of.isoformat(),
@@ -256,6 +269,10 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
                      "new": [pack_mom(x) for x in mom["new"]], "exits": [pack_mom(x) for x in mom["exits"]],
                      "holding": [pack_mom(x) for x in mom["holding"]]},
         "momentum_list": mom_list.current(),
+        "sectors": {"as_of": sectors.get("as_of"), "of": sectors.get("of"),
+                    "fno_avg": {k: round(v, 1) for k, v in (sectors.get("fno_avg") or {}).items()},
+                    "rows": [{k: (round(v, 1) if isinstance(v, float) else v) for k, v in r.items()}
+                             for r in sectors.get("rows", [])]},
         "turnaround": [{k: (round(v, 1) if k.endswith("_pct") else _round(v) if isinstance(v, float) else v)
                         for k, v in x.items()} for x in turns],
         "ema_followers": [{k: (_round(v) if isinstance(v, float) and k not in ("respect",) else
@@ -345,6 +362,9 @@ def build_messages(payload: dict) -> List[str]:
             b.append(f"Sell at the open, momentum faded: {ex}")
         b.append("<i>Hold until weekly momentum fades; the sell is posted here.</i>")
         blocks.append(b)
+    sec_line = fno_sectors.telegram_line(payload.get("sectors") or {})
+    if sec_line:
+        blocks.append(["📊 " + html.escape(sec_line, quote=False)])
     at_ema = [f for f in payload.get("ema_followers") or [] if f.get("at_ema_today")]
     if at_ema:
         blocks.append(["📐 Back at their 21 EMA: " + ", ".join(html.escape(f["symbol"]) for f in at_ema[:8])])
