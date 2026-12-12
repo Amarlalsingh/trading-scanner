@@ -147,6 +147,24 @@ interface FnoMomentum {
   exits: MomentumRow[]
   holding: MomentumRow[]
 }
+interface PositionRow {
+  symbol: string
+  status: 'OPEN' | 'SELL' | 'STOPPED' | 'CLOSED'
+  pick_date: string
+  entry: number
+  stop: number
+  high_close: number
+  trail_level: number
+  gain_pct: number
+  days: number
+  times: number
+  buy_today?: boolean
+  why?: 'stop' | 'trail'
+  exit_date?: string
+  exit_px?: number
+  ret_pct?: number
+}
+interface FnoPositions { sell: PositionRow[]; stopped: PositionRow[]; open: PositionRow[]; closed: PositionRow[]; lookback: number }
 interface FnoPicks {
   as_of: string
   for_session: string
@@ -160,6 +178,7 @@ interface FnoPicks {
   turnaround?: TurnaroundRow[]
   sectors?: FnoSectors
   momentum?: FnoMomentum
+  positions?: FnoPositions | null
   backtest: { period: string; long: string; short: string; momentum?: string }
 }
 
@@ -210,6 +229,36 @@ function PickCard({ pick, selected, onSelect }: { pick: FnoPick; selected: boole
         {pick.plan.t1 != null
           ? <span className="text-bull">T1 {fmtPx(pick.plan.t1)}</span>
           : pick.plan.trail_pct != null && <span className="text-bull">Trail {pick.plan.trail_pct}% off high</span>}
+      </div>
+    </button>
+  )
+}
+
+const POS_BADGE: Record<PositionRow['status'], { text: string; cls: string }> = {
+  SELL: { text: 'SELL', cls: 'bg-bear/15 text-bear' },
+  STOPPED: { text: 'SL HIT', cls: 'bg-bear/15 text-bear' },
+  OPEN: { text: 'HOLD', cls: 'bg-bull/10 text-bull' },
+  CLOSED: { text: 'CLOSED', cls: 'bg-[var(--surface-light)] text-[var(--text-muted)]' },
+}
+
+function PositionRowView({ p, selected, onSelect }: { p: PositionRow; selected: boolean; onSelect: (sym: string) => void }) {
+  const g = p.status === 'CLOSED' ? (p.ret_pct ?? p.gain_pct) : p.gain_pct
+  return (
+    <button
+      onClick={() => onSelect(p.symbol)}
+      className={`w-full text-left px-3 py-2 border-b border-[var(--border)] transition hover:bg-[var(--surface-light)]/50 ${selected ? 'bg-[var(--surface-light)]' : ''}`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="font-semibold text-body">{p.symbol}</span>
+        <span className={`px-1.5 py-0.5 rounded text-label font-bold ${POS_BADGE[p.status].cls}`}>{POS_BADGE[p.status].text}</span>
+        <span className={`ml-auto font-mono text-label ${g >= 0 ? 'text-bull' : 'text-bear'}`}>{g >= 0 ? '+' : ''}{g.toFixed(1)}%</span>
+      </div>
+      <div className="mt-0.5 text-label text-[var(--text-muted)]">
+        Picked {fmtDay(p.pick_date)} at {fmtPx(p.entry)}
+        {p.status === 'OPEN' && <> · SL {fmtPx(p.stop)} · sell on a close below {fmtPx(Math.max(p.trail_level, p.stop))}</>}
+        {p.status === 'SELL' && <> · closed 15% below its highest close ({fmtPx(p.high_close)}): sell at the open{p.buy_today ? '; also a buy today, so holders may keep it with the new SL' : ''}</>}
+        {p.status === 'STOPPED' && <> · traded below its SL {fmtPx(p.stop)} today: out if your SL order was in, otherwise sell at the open</>}
+        {p.status === 'CLOSED' && p.exit_date && <> · {p.why === 'stop' ? 'SL hit' : 'trail exit'} {fmtDay(p.exit_date)} at {fmtPx(p.exit_px)}</>}
       </div>
     </button>
   )
@@ -852,6 +901,14 @@ function DerivativesPageInner() {
                     For <span className="text-[var(--text)] font-medium">{fmtDay(picks.for_session)}</span> · from the {fmtDay(picks.as_of)} close
                     {picks.regime?.above50_pct != null && <> · breadth {picks.regime.above50_pct}% above 50 EMA ({picks.regime.label})</>}
                   </div>
+                  {picks.positions && (picks.positions.sell.length + picks.positions.stopped.length) > 0 && (
+                    <>
+                      <div className="px-3 pt-2 pb-1 text-label uppercase tracking-[0.16em] text-bear">Sell: exits from earlier buys</div>
+                      {[...picks.positions.sell, ...picks.positions.stopped].map(p => (
+                        <PositionRowView key={`X-${p.symbol}`} p={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                      ))}
+                    </>
+                  )}
                   {picks.longs.length > 0 && <div className="px-3 pt-2 pb-1 text-label uppercase tracking-[0.16em] text-bull">Buy setups</div>}
                   {picks.longs.map(p => (
                     <PickCard key={`L-${p.symbol}`} pick={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
@@ -872,6 +929,23 @@ function DerivativesPageInner() {
                       {[...picks.momentum.new, ...picks.momentum.exits, ...picks.momentum.holding].map(m => (
                         <MomentumRowView key={`M-${m.symbol}`} m={m} selected={selected === m.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
                       ))}
+                    </>
+                  )}
+                  {picks.positions && picks.positions.open.length > 0 && (
+                    <>
+                      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-bull" title={`Every daily buy of the last ${picks.positions.lookback} sessions, followed under the exit rule; one position per stock`}>Held from earlier buys <span className="normal-case tracking-normal text-[var(--text-muted)]">· {picks.positions.open.length}</span></div>
+                      <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">Every earlier buy still open under the exit rule. Own one? Keep its SL order in, and sell at the open after a close below the level shown (15% under its highest close).</div>
+                      {picks.positions.open.map(p => (
+                        <PositionRowView key={`H-${p.symbol}`} p={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                      ))}
+                      {picks.positions.closed.length > 0 && (
+                        <details className="border-b border-[var(--border)]">
+                          <summary className="px-3 py-2 text-label text-[var(--text-muted)] cursor-pointer">Recently closed ({picks.positions.closed.length})</summary>
+                          {picks.positions.closed.map(p => (
+                            <PositionRowView key={`C-${p.symbol}-${p.pick_date}`} p={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
+                          ))}
+                        </details>
+                      )}
                     </>
                   )}
                   {(picks.ema_followers?.length || 0) > 0 && (

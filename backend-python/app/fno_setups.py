@@ -446,57 +446,86 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
     return out
 
 
-REPEAT_LOOKBACK = 60      # sessions searched for an earlier buy of the same stock
+POSITION_LOOKBACK = 250   # sessions of past buys replayed to find the picks still held
 
 
-def earlier_open_buys(prepared: Dict[str, pd.DataFrame], symbols: Iterable[str],
-                      mom_list: Optional[MomentumList] = None, top_n: int = 10,
-                      lookback: int = REPEAT_LOOKBACK) -> Dict[str, dict]:
-    """For today's buys that were already a buy recently and are still held under the exit rule.
+def track_buys(prepared: Dict[str, pd.DataFrame], mom_list: Optional[MomentumList] = None,
+               top_n: int = 10, lookback: int = POSITION_LOOKBACK) -> List[dict]:
+    """Every daily buy of the last ``lookback`` sessions, followed under the exit rule.
 
-    Replays the last ``lookback`` sessions with the same ranking (the top ``top_n``
-    tier A/B buys each day). For each symbol, takes the first earlier buy whose
-    trade is still open today: its stop not hit, and no close 15% below the
-    highest close since entry. Returns symbol -> {first_date, entry, stop,
-    gain_pct, times}, where times counts the buy days since first_date, today
-    included. Over 2011-2026, 56% of buy signals were such repeats; they did
-    no better than fresh ones (11.8% vs 11.4% a trade), so this is a label only.
+    Replays each past session with the live ranking (the top ``top_n`` tier A/B
+    buys), so it is a pure function of the price data. One position per stock:
+    a stock picked again while still held is a repeat of that position, not a new
+    one. Each position: symbol, pick_date, entry (next open), stop, high_close,
+    trail_level (a close below it sells), gain_pct, days, times (buy days while
+    held) and status:
+      OPEN    still held after today's close
+      SELL    today's close is 15% below the highest close: sell at the next open
+      STOPPED the stop traded today
+      CLOSED  exited before today (exit_date, exit_px, ret_pct)
+    Today's buys are not included (they start at the next open).
     """
-    want = set(symbols)
-    if not want:
-        return {}
     mom_list = mom_list if mom_list is not None else MomentumList(prepared)
     days = sorted(set().union(*[set(d.date.iloc[-lookback - 1:-1]) for d in prepared.values()]))[-lookback:]
     pos = {s: pd.Series(np.arange(len(d)), index=pd.DatetimeIndex(d.date)) for s, d in prepared.items()}
     sigs = {s: detect(d, range(max(0, len(d) - lookback - 1), len(d) - 1)) for s, d in prepared.items()}
-    hits: Dict[str, List[Tuple[pd.Timestamp, int, float]]] = {}
+    picks: Dict[str, List[Tuple[pd.Timestamp, int, float]]] = {}
     for day in days:
         t_of = lambda s, d, day=day: int(pos[s][day]) if day in pos[s].index else None
         cands = build_long_candidates(prepared, t_of=t_of, signals=sigs, mom_list=mom_list)
         for c in [c for c in cands if c.tier in ("A", "B")][:top_n]:
-            if c.symbol in want:
-                hits.setdefault(c.symbol, []).append((pd.Timestamp(day), c.t, c.plan["stop"]))
+            picks.setdefault(c.symbol, []).append((pd.Timestamp(day), c.t, c.plan["stop"]))
     trail = 1 - EXIT_RULE["trail_pct"] / 100
-    out = {}
-    for s, hs in hits.items():
+    out: List[dict] = []
+    for s, ps in picks.items():
         d = prepared[s]
         o, l, c = (d[k].to_numpy(float) for k in ("open", "low", "close"))
+        dates = d.date.to_numpy()
         n = len(d)
-        for k, (day, t, stop) in enumerate(hs):
-            entry = o[t + 1]
-            if entry <= stop:
+        cur = None                                   # (position dict, decision bar of the exit or None)
+        for day, t, stop in ps:
+            if cur is not None and (cur[1] is None or cur[1] > t):
+                cur[0]["times"] += 1                 # picked again while held
                 continue
-            maxc, alive = entry, True
+            entry = o[t + 1]
+            if t + 1 >= n or entry <= stop:
+                continue
+            maxc, hit, why = entry, None, None
             for j in range(t + 1, n):
-                maxc = max(maxc, c[j])
-                if l[j] <= stop or c[j] <= trail * maxc:
-                    alive = False
+                if l[j] <= stop:
+                    hit, why = j, "stop"
                     break
-            if alive:
-                out[s] = {"first_date": day.date().isoformat(), "entry": float(entry), "stop": float(stop),
-                          "gain_pct": float((c[-1] / entry - 1) * 100), "times": len(hs) - k + 1}
-                break
+                maxc = max(maxc, c[j])
+                if c[j] <= trail * maxc:
+                    hit, why = j, "trail"
+                    break
+            p = {"symbol": s, "pick_date": day.date().isoformat(), "entry": float(entry), "stop": float(stop),
+                 "high_close": float(maxc), "trail_level": float(trail * maxc), "times": 1,
+                 "days": int((hit if hit is not None else n - 1) - t)}
+            if hit is None:
+                p.update(status="OPEN", gain_pct=float((c[-1] / entry - 1) * 100))
+            elif hit == n - 1:
+                px = min(o[hit], stop) if why == "stop" else c[hit]
+                p.update(status="STOPPED" if why == "stop" else "SELL", gain_pct=float((px / entry - 1) * 100))
+            else:
+                px = min(o[hit], stop) if why == "stop" else o[hit + 1]
+                ex = dates[hit] if why == "stop" else dates[hit + 1]
+                p.update(status="CLOSED", why=why, exit_date=pd.Timestamp(ex).date().isoformat(), exit_px=float(px),
+                         ret_pct=float((px / entry - 1) * 100), gain_pct=float((px / entry - 1) * 100))
+            out.append(p)
+            cur = (p, hit)
     return out
+
+
+def repeats_of(positions: List[dict], symbols: Iterable[str]) -> Dict[str, dict]:
+    """Today's buys that are still held from an earlier pick (status OPEN).
+
+    Over 2011-2026, 56% of buy signals were such repeats; they did no better than
+    first picks (11.8% vs 11.4% a trade), so this is a label only."""
+    want = set(symbols)
+    return {p["symbol"]: {"first_date": p["pick_date"], "entry": p["entry"], "stop": p["stop"],
+                          "gain_pct": p["gain_pct"], "times": p["times"] + 1}
+            for p in positions if p["status"] == "OPEN" and p["symbol"] in want}
 
 
 def context_lines(ctx: dict, tier: str) -> List[str]:

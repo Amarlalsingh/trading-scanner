@@ -173,10 +173,12 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
     buys = [c for c in long_cands if c.tier in ("A", "B")]
     watch = [c for c in long_cands if c.tier == "WATCH"]
     try:
-        repeats = fno_setups.earlier_open_buys(prepared, [c.symbol for c in buys[:top_long]], mom_list, top_n=top_long)
+        positions = fno_setups.track_buys(prepared, mom_list, top_n=top_long)
     except Exception:
-        logger.exception("repeat check failed")
-        repeats = {}
+        logger.exception("position tracking failed")
+        positions = None
+    repeats = fno_setups.repeats_of(positions or [], [c.symbol for c in buys[:top_long]])
+    today_buys = {c.symbol for c in buys[:top_long]}
     ranks = cross_sectional(scans, lambda s: len(s.d) - 1)
     cands = build_candidates(scans, ranks=ranks)
     shorts = [c for c in cands if c.side == "SHORT"][:top_short]
@@ -276,6 +278,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
                      "new": [pack_mom(x) for x in mom["new"]], "exits": [pack_mom(x) for x in mom["exits"]],
                      "holding": [pack_mom(x) for x in mom["holding"]]},
         "momentum_list": mom_list.current(),
+        "positions": pack_positions(positions, today_buys),
         "sectors": {"as_of": sectors.get("as_of"), "of": sectors.get("of"),
                     "fno_avg": {k: round(v, 1) for k, v in (sectors.get("fno_avg") or {}).items()},
                     "rows": [{k: (round(v, 1) if isinstance(v, float) else v) for k, v in r.items()}
@@ -292,6 +295,28 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
 
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
+
+def pack_positions(positions: Optional[List[dict]], today_buys: set) -> Optional[dict]:
+    """Daily buys still held, to sell, stopped today, and recently closed (see fno_setups.track_buys)."""
+    if positions is None:
+        return None
+
+    def pk(p):
+        q = {k: (_round(v) if k in ("entry", "stop", "high_close", "trail_level", "exit_px") else
+                 round(v, 1) if k in ("gain_pct", "ret_pct") else v) for k, v in p.items()}
+        if p["symbol"] in today_buys:
+            q["buy_today"] = True
+        return q
+    by = lambda st: [pk(p) for p in positions if p["status"] == st]
+    closed = sorted(by("CLOSED"), key=lambda p: p["exit_date"], reverse=True)
+    return {"sell": by("SELL"), "stopped": by("STOPPED"),
+            "open": sorted(by("OPEN"), key=lambda p: -p["gain_pct"]),
+            "closed": closed[:30], "lookback": fno_setups.POSITION_LOOKBACK}
+
+
+def _day(iso: str) -> str:
+    return datetime.fromisoformat(iso).strftime("%d %b").lstrip("0")
+
 
 def _pct(v: Optional[float]) -> str:
     return "" if v is None else f"{v:+.1f}%"
@@ -311,8 +336,7 @@ def _long_line(p: dict) -> str:
     rep = p.get("repeat")
     again = ""
     if rep:
-        first = datetime.fromisoformat(rep["first_date"]).strftime("%d %b").lstrip("0")
-        again = f" · 🔁 again, first {first}, {_pct(rep['gain_pct'])} since"
+        again = f" · 🔁 again, first {_day(rep['first_date'])}, {_pct(rep['gain_pct'])} since"
     return (f"{p['rank']}. {star}<b>{html.escape(p['symbol'])}</b> {_pct(p['context'].get('day_chg_pct'))} — "
             f"{why} · SL {p['plan']['risk_pct']:.0f}% below{again}")
 
@@ -354,6 +378,17 @@ def build_messages(payload: dict) -> List[str]:
     longs, shorts = payload["longs"], payload["shorts"]
     trail = payload["rules"]["LONG"].get("trail_pct") or 15
     blocks = [[f"<b>F&amp;O picks for {nxt}</b>"]]
+    pos = payload.get("positions") or {}
+    if pos.get("sell") or pos.get("stopped"):
+        b = ["⛔ <b>Sell: exits from earlier buys</b>"]
+        for p in pos.get("sell", []):
+            keep = " (also a buy today: holders may keep it with the new SL)" if p.get("buy_today") else ""
+            b.append(f"• <b>{html.escape(p['symbol'])}</b> {_pct(p['gain_pct'])} since {_day(p['pick_date'])} — "
+                     f"closed 15% below its high: sell at the open{keep}")
+        for p in pos.get("stopped", []):
+            b.append(f"• <b>{html.escape(p['symbol'])}</b> {_pct(p['gain_pct'])} since {_day(p['pick_date'])} — "
+                     f"hit its SL today: out if your SL order was in, otherwise sell at the open")
+        blocks.append(b)
     if longs:
         blocks.append(["🟢 <b>Buy at the open</b>"] + [_long_line(p) for p in longs]
                       + [f"<i>Exit at the SL, or on a close {trail:.0f}% below the highest close.</i>"]
@@ -376,6 +411,8 @@ def build_messages(payload: dict) -> List[str]:
             b.append(f"Sell at the open, momentum faded: {ex}")
         b.append("<i>Hold until weekly momentum fades; the sell is posted here.</i>")
         blocks.append(b)
+    if pos.get("open"):
+        blocks.append([f"📋 {len(pos['open'])} earlier buys are still open; the exit level for each is on the site."])
     sec_line = fno_sectors.telegram_line(payload.get("sectors") or {})
     if sec_line:
         blocks.append(["📊 " + html.escape(sec_line, quote=False)])
