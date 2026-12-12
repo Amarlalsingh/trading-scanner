@@ -63,6 +63,7 @@ interface FnoPick {
   side: 'LONG' | 'SHORT'
   tier?: 'A' | 'B' | 'WATCH'
   notes?: string[]
+  repeat?: { first_date: string; entry: number; stop: number; gain_pct: number; times: number } | null
   score: number
   primary: string
   primary_label: string
@@ -193,8 +194,14 @@ function PickCard({ pick, selected, onSelect }: { pick: FnoPick; selected: boole
           ? null
           : <span className={`px-1.5 py-0.5 rounded text-label font-bold ${long ? 'bg-bull/15 text-bull' : 'bg-bear/15 text-bear'}`}>{long ? 'BUY' : 'SHORT'}</span>}
         {pick.tier && <span title={TIER_BADGE[pick.tier].title} className={`px-1.5 py-0.5 rounded text-label font-bold ${TIER_BADGE[pick.tier].cls}`}>{TIER_BADGE[pick.tier].text}</span>}
+        {pick.repeat && <span title="Still open from an earlier pick: if you bought then, keep that SL; if not, it is a fresh buy" className="px-1.5 py-0.5 rounded text-label font-bold bg-[#8b5cf6]/15 text-[#8b5cf6]">Again</span>}
         <span className="ml-auto font-mono text-label text-[var(--text-muted)]">{fmtPx(pick.context.close)}</span>
       </div>
+      {pick.repeat && (
+        <div className="mt-1 pl-6 text-label text-[#8b5cf6]">
+          First picked {fmtDay(pick.repeat.first_date)} at {fmtPx(pick.repeat.entry)}, {pick.repeat.gain_pct >= 0 ? '+' : ''}{pick.repeat.gain_pct.toFixed(1)}% since · bought then? keep SL {fmtPx(pick.repeat.stop)}
+        </div>
+      )}
       <div className="mt-1 pl-6 text-label text-[var(--text)]">{pick.setups.slice(0, 3).map(s => s.label).join(' + ')}</div>
       <div className="mt-0.5 pl-6 text-label leading-snug text-[var(--text-muted)]">{pick.setups[0]?.reason}</div>
       <div className="mt-1 pl-6 flex flex-wrap gap-x-3 text-label font-mono">
@@ -1062,6 +1069,9 @@ function DerivativesPageInner() {
                     {selectedPick.setups.map(s => (
                       <li key={s.name}><span className="font-medium">{s.label}:</span> <span className="text-[var(--text-muted)]">{s.reason}</span></li>
                     ))}
+                    {selectedPick.repeat && (
+                      <li><span className="font-medium">Picked again:</span> <span className="text-[var(--text-muted)]">first picked {fmtDay(selectedPick.repeat.first_date)} at {fmtPx(selectedPick.repeat.entry)} and still open ({selectedPick.repeat.gain_pct >= 0 ? '+' : ''}{selectedPick.repeat.gain_pct.toFixed(1)}%, buy signal {selectedPick.repeat.times} times since). If you bought then, keep holding with that SL ({fmtPx(selectedPick.repeat.stop)}); if not, this is a fresh buy with the SL below. Repeats tested no better or worse than first picks.</span></li>
+                    )}
                     {selectedPick.notes && selectedPick.notes.length > 0 && (
                       <li><span className="font-medium">Context:</span> <span className="text-[var(--text-muted)]">{selectedPick.notes.join('; ')}</span></li>
                     )}

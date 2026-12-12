@@ -172,6 +172,11 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
     long_cands = fno_setups.build_long_candidates(prepared, mom_list=mom_list)
     buys = [c for c in long_cands if c.tier in ("A", "B")]
     watch = [c for c in long_cands if c.tier == "WATCH"]
+    try:
+        repeats = fno_setups.earlier_open_buys(prepared, [c.symbol for c in buys[:top_long]], mom_list, top_n=top_long)
+    except Exception:
+        logger.exception("repeat check failed")
+        repeats = {}
     ranks = cross_sectional(scans, lambda s: len(s.d) - 1)
     cands = build_candidates(scans, ranks=ranks)
     shorts = [c for c in cands if c.side == "SHORT"][:top_short]
@@ -188,6 +193,8 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
             "primary_label": c.setups[0]["label"],
             "setups": c.setups,
             "notes": fno_setups.context_lines(ctx, c.tier),
+            "repeat": ({k: (_round(v) if k in ("entry", "stop") else round(v, 1) if k == "gain_pct" else v)
+                        for k, v in repeats[c.symbol].items()} if c.symbol in repeats else None),
             "plan": {k: (_round(v) if k != "max_days" else v) for k, v in c.plan.items() if k != "risk"},
             "context": {
                 "close": _round(ctx["close"]),
@@ -301,8 +308,13 @@ def _crisp(text: str, max_words: int = 20) -> str:
 def _long_line(p: dict) -> str:
     star = "⭐ " if p.get("tier") == "A" else ""
     why = html.escape(p["setups"][0].get("short") or _crisp(p["setups"][0]["reason"]), quote=False)
+    rep = p.get("repeat")
+    again = ""
+    if rep:
+        first = datetime.fromisoformat(rep["first_date"]).strftime("%d %b").lstrip("0")
+        again = f" · 🔁 again, first {first}, {_pct(rep['gain_pct'])} since"
     return (f"{p['rank']}. {star}<b>{html.escape(p['symbol'])}</b> {_pct(p['context'].get('day_chg_pct'))} — "
-            f"{why} · SL {p['plan']['risk_pct']:.0f}% below")
+            f"{why} · SL {p['plan']['risk_pct']:.0f}% below{again}")
 
 
 def _short_line(p: dict) -> str:
@@ -344,7 +356,9 @@ def build_messages(payload: dict) -> List[str]:
     blocks = [[f"<b>F&amp;O picks for {nxt}</b>"]]
     if longs:
         blocks.append(["🟢 <b>Buy at the open</b>"] + [_long_line(p) for p in longs]
-                      + [f"<i>Exit at the SL, or on a close {trail:.0f}% below the highest close.</i>"])
+                      + [f"<i>Exit at the SL, or on a close {trail:.0f}% below the highest close.</i>"]
+                      + (["<i>🔁 = still open from an earlier pick: if you bought then, keep that SL; "
+                          "if not, it is a fresh buy.</i>"] if any(p.get("repeat") for p in longs) else []))
     else:
         blocks.append(["🟢 No buys today"])
     if shorts:
