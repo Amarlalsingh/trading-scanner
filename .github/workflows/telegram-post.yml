@@ -1,0 +1,36 @@
+name: Telegram post
+
+# Manual only: send a one-off message file from the repo to the channel, optionally pinned.
+
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: 'Message file under backend-python/ (Telegram HTML)'
+        required: true
+        default: 'telegram/sop_pinned.html'
+      pin:
+        description: 'Pin it (silently)'
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      - name: Post
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          FILE: ${{ github.event.inputs.file }}
+        working-directory: backend-python
+        run: |
+          PIN=""
+          if [ "${{ github.event.inputs.pin }}" = "true" ]; then PIN="--pin"; fi
+          python scripts/telegram_post.py "$FILE" $PIN
