@@ -420,7 +420,7 @@ def build_messages(payload: dict) -> List[str]:
     if at_ema:
         blocks.append(["📐 Back at their 21 EMA: " + ", ".join(html.escape(f["symbol"]) for f in at_ema[:8])])
     msgs = _pack(blocks)
-    msgs[-1] += "\n\nscanbreakout.com/derivatives · not investment advice"
+    msgs[-1] += "\n\nscanbreakout.com/derivatives · how to trade: scanbreakout.com/derivatives/guide · not investment advice"
     return msgs
 
 

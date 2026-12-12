@@ -900,6 +900,7 @@ function DerivativesPageInner() {
                   <div className="px-3 py-2 border-b border-[var(--border)] text-label text-[var(--text-muted)] leading-snug">
                     For <span className="text-[var(--text)] font-medium">{fmtDay(picks.for_session)}</span> · from the {fmtDay(picks.as_of)} close
                     {picks.regime?.above50_pct != null && <> · breadth {picks.regime.above50_pct}% above 50 EMA ({picks.regime.label})</>}
+                    {' · '}<a href="/derivatives/guide" className="text-accent hover:underline">How to trade these</a>
                   </div>
                   {picks.positions && (picks.positions.sell.length + picks.positions.stopped.length) > 0 && (
                     <>
