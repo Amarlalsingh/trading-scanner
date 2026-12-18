@@ -9,6 +9,7 @@ import { addWatchlistSymbol, fetchUserWatchlist, removeWatchlistSymbol } from '.
 import { fetchCDN, fetchSymbolSignals } from '../lib/cdn'
 import { usePrefs } from '../lib/prefs'
 import StockChart from '../components/StockChart'
+import PatternHistory from '../components/PatternHistory'
 import { StarIcon } from '@heroicons/react/24/solid'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
 import { SIGNAL_COLORS, STATUS_COLORS, STATUS_BORDER, patternDisplayName, signalGrade } from '../lib/constants'
@@ -190,6 +191,7 @@ function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [signalsLoading, setSignalsLoading] = useState(false)
   const [filter, setFilter] = useState<'WATCHLIST' | 'ALL' | 'INDICES'>('WATCHLIST')
+  const [view, setView] = useState<'chart' | 'patterns'>(() => searchParams.get('view') === 'patterns' ? 'patterns' : 'chart')
 
   // Sync tab from URL param on mount
   useEffect(() => {
@@ -658,7 +660,10 @@ function Dashboard() {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected, sorted, signals, watchlist])
 
+  // A symbol opened by link (e.g. /scan?symbol=MCX) may not be in today's lists: still show its chart.
   const selectedStock = stocks.find(s => s.symbol === selected) || indices.find(s => s.symbol === selected)
+    || (selected ? ({ symbol: selected, score: null, signal: null, insight_code: null, price: null, change_pct: null, status: null,
+      surfer_status: null, is_surfer: false, urgency: 0, market_cap: null, pe_ratio: null, fundamental_score: null } as unknown as StockRow) : undefined)
 
   if (loading) return <div className="flex items-center justify-center h-[80vh] text-gray-500">
     <div className="w-full max-w-md px-8 space-y-3">
@@ -855,7 +860,20 @@ function Dashboard() {
                 </div>
               )}
             </div>
-            {/* Chart */}
+            {/* Chart / Pattern history tabs */}
+            <div className="flex items-center gap-1 px-3 pt-1.5 border-b border-[var(--border)] bg-[var(--surface)] flex-shrink-0 text-label">
+              {(['chart', 'patterns'] as const).map(v => (
+                <button key={v} onClick={() => setView(v)}
+                  className={`px-3 py-1 -mb-px border-b-2 transition ${view === v ? 'border-accent text-accent font-semibold' : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text)]'}`}>
+                  {v === 'chart' ? 'Chart' : 'Pattern history'}
+                </button>
+              ))}
+            </div>
+            {view === 'patterns' ? (
+              <div className="flex-1 min-h-0 md:min-h-[400px]" onClick={() => showFundPopup && setShowFundPopup(false)}>
+                <PatternHistory symbol={selected} />
+              </div>
+            ) : (
             <div className="flex-1 min-h-0 p-2 md:min-h-[400px]" onClick={() => showFundPopup && setShowFundPopup(false)}>
               <ChartErrorBoundary symbol={selected}>
               {(() => {
@@ -869,6 +887,7 @@ function Dashboard() {
               })()}
               </ChartErrorBoundary>
             </div>
+            )}
 
             {/* Signal details */}
             {signalsLoading && (

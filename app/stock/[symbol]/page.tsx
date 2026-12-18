@@ -80,7 +80,10 @@ export default async function StockPage({ params }: Props) {
           {fund?.sales_growth_ttm != null && <span>Revenue TTM <span className={fund.sales_growth_ttm > 0 ? 'text-bull' : 'text-bear'}>{fund.sales_growth_ttm > 0 ? '+' : ''}{fund.sales_growth_ttm}%</span></span>}
           {fund?.profit_growth_ttm != null && <span>Profit TTM <span className={fund.profit_growth_ttm > 0 ? 'text-bull' : 'text-bear'}>{fund.profit_growth_ttm > 0 ? '+' : ''}{fund.profit_growth_ttm}%</span></span>}
         </div>
-        <Link href={`/scan?symbol=${sym}`} className="inline-block mt-3 text-label text-accent hover:underline">View chart & patterns →</Link>
+        <div className="flex gap-4 mt-3">
+          <Link href={`/scan?symbol=${sym}`} className="text-label text-accent hover:underline">View chart & patterns →</Link>
+          <Link href={`/scan?symbol=${sym}&view=patterns`} className="text-label text-accent hover:underline">Pattern history: when it looked like this before →</Link>
+        </div>
       </div>
 
       {/* Active signals */}
