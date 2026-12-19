@@ -339,20 +339,16 @@ def _sym(s: str) -> str:
     return f"<b>{html.escape(s)}</b>"
 
 
-SLOT = 50_000   # ₹ per pick on ₹10 lakh capital (5%), used to show results in rupees
-
-
 def _tag(sym: str) -> str:
     """#SYMBOL so Telegram shows every post about the stock when tapped (tags allow letters, digits, _)."""
     return "#" + re.sub(r"[^A-Za-z0-9_]", "_", sym)
 
 
 def _res(pct: Optional[float]) -> str:
-    """🟢 +7.0% (+₹3,500)  /  🔴 −6.1% (−₹3,050) — result on a ₹50,000 position."""
+    """🟢 +7.0%  /  🔴 −6.1%"""
     if pct is None:
         return ""
-    rs = pct / 100 * SLOT
-    return f"{'🟢' if pct >= 0 else '🔴'} {pct:+.1f}% ({'+' if rs >= 0 else '−'}₹{abs(rs):,.0f})".replace("-", "−")
+    return f"{'🟢' if pct >= 0 else '🔴'} {pct:+.1f}%".replace("-", "−")
 
 
 def _buy_line(p: dict) -> str:
@@ -360,18 +356,15 @@ def _buy_line(p: dict) -> str:
     line = f"<b>{_tag(p['symbol'])}</b> at ~{_rs(plan.get('entry'))} · SL {_rs(plan.get('stop'))}"
     rep = p.get("repeat")
     if rep:
-        line += f" · already a pick since {_day(rep['first_date'])}, skip if you have it"
+        line += f" · already a pick since {_day(rep['first_date'])} (you may already hold it)"
     return line
 
 
-def _lakh(x: float) -> str:
-    return f"₹{x / 1e5:.0f} lakh" if x < 1e7 else f"₹{x / 1e7:.1f} crore"
-
-
 def _call_card(c: dict) -> List[str]:
-    return [f"BUY <b>{_tag(c['symbol'])} {c['strike']:g} CE</b> {c['expiry'][8:10]} {datetime.fromisoformat(c['expiry']).strftime('%b').upper()} at ~₹{c['premium']:g}",
-            f"1 lot = ₹{c['premium']:g} × {c['lot']:,} = ₹{c['lot_cost']:,} · only if your capital is {_lakh(c['min_capital'])}+",
-            f"No SL of its own: sell it when we post SELL for the stock, or by {_day(c['sell_by'])} at the latest."]
+    exp = datetime.fromisoformat(c["expiry"]).strftime("%d %b").lstrip("0")
+    return [f"BUY <b>{_tag(c['symbol'])} {c['strike']:g} CE</b> ({exp} expiry) at ~₹{c['premium']:g}",
+            f"1 lot ({c['lot']:,} options) costs ~₹{c['lot_cost']:,}. Sell when we post SELL for "
+            f"{html.escape(c['symbol'])}, or by {_day(c['sell_by'])} at the latest."]
 
 
 def _pack(blocks: List[List[str]], limit: int = 3900) -> List[str]:
@@ -421,29 +414,29 @@ def build_messages(payload: dict) -> List[str]:
             b.append(f"<b>{html.escape(e['contract'])}</b> · expiry is close, sell the call (keep the shares)")
         blocks.append(b)
     if longs:
-        blocks.append(["🟢 <b>BUY</b> · 5% of your capital in each (₹50,000 per ₹10 lakh)"]
+        blocks.append(["🟢 <b>BUY</b> · best first"]
                       + [_buy_line(p) for p in longs]
-                      + ["Hold at most 10 daily picks. If you have 10, skip; else buy from the top.",
-                         "👉 Tomorrow morning: place a GTT stop-loss at each SL."])
+                      + ["👉 After buying, place a GTT stop-loss order at the SL."])
     if calls:
-        b = ["📞 <b>CALL OPTION</b> · optional, instead of the shares"]
+        b = ["📞 <b>CALL OPTION</b> · the same picks as options (higher risk, can go to zero)"]
         for c in calls:
             b += _call_card(c)
         blocks.append(b)
     if weekly:
-        b = ["📈 <b>WEEKLY PICKS</b> · separate money, 5% of capital each, max 10"]
+        b = ["📈 <b>WEEKLY PICKS</b> · longer holds: stocks in a strong weekly uptrend, kept for weeks or months",
+             "No stop-loss. We post SELL when the uptrend fades (checked every Friday)."]
         for x in mom.get("new") or []:
-            b.append(f"BUY <b>{_tag(x['symbol'])}</b> at ~{_rs(x.get('close'))} · no SL")
+            b.append(f"BUY <b>{_tag(x['symbol'])}</b> at ~{_rs(x.get('close'))}")
         for x in mom.get("exits") or []:
-            b.append(f"SELL <b>{_tag(x['symbol'])}</b> {_res(x.get('gain_pct'))} · momentum faded")
+            b.append(f"SELL <b>{_tag(x['symbol'])}</b> {_res(x.get('gain_pct'))} · uptrend faded")
         blocks.append(b)
         gone = {p["symbol"] for p in longs} | {p["symbol"] for p in sells}
         held = [p for p in pos.get("open") or [] if p["symbol"] not in gone]
         hold = ["✋ <b>CARRYING</b> · if you own these, keep them"]
         if held:
-            hold.append(f"Daily ({len(held)}): " + ", ".join(f"{html.escape(p['symbol'])} {p['gain_pct']:+.0f}%" for p in held))
+            hold.append(f"Daily picks ({len(held)}): " + ", ".join(f"{html.escape(p['symbol'])} {p['gain_pct']:+.0f}%" for p in held))
         if mom.get("holding"):
-            hold.append(f"Weekly ({len(mom['holding'])}): " + ", ".join(
+            hold.append(f"Weekly picks ({len(mom['holding'])}): " + ", ".join(
                 f"{html.escape(x['symbol'])} {x['gain_pct']:+.0f}%" if x.get("gain_pct") is not None else html.escape(x["symbol"])
                 for x in mom["holding"]))
         if len(hold) > 1:
@@ -455,9 +448,9 @@ def build_messages(payload: dict) -> List[str]:
         week += [(x["symbol"] + " (weekly)", x.get("gain_pct")) for x in mom.get("exits") or [] if x.get("gain_pct") is not None]
         if week:
             won = sum(r > 0 for _, r in week)
-            net = sum(r for _, r in week) / 100 * SLOT
+            avg = sum(r for _, r in week) / len(week)
             blocks.append([f"📊 <b>THIS WEEK'S EXITS</b> · {len(week)} trades · {won} 🟢 {len(week) - won} 🔴 · "
-                           f"net {'+' if net >= 0 else '−'}₹{abs(net):,.0f} on ₹50,000 each",
+                           f"average {avg:+.1f}% per trade".replace("-", "−"),
                            ", ".join(f"{html.escape(sym)} {r:+.1f}%".replace("-", "−") for sym, r in week)])
     elif sells or longs or expiring:
         blocks.append(["✋ Everything else you own: keep it. We post SELL when it is time."])
