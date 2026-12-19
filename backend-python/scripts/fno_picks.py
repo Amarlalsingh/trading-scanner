@@ -322,40 +322,24 @@ def _pct(v: Optional[float]) -> str:
     return "" if v is None else f"{v:+.1f}%"
 
 
-def _crisp(text: str, max_words: int = 20) -> str:
-    """First clause of a setup reason, without dates/levels in brackets, at most ~20 words."""
-    t = re.sub(r"\s*\([^)]*\)", "", text).split(";")[0].strip()
-    t = re.sub(r"\s+", " ", t)
-    words = t.split(" ")
-    return " ".join(words[:max_words]) + ("…" if len(words) > max_words else "")
+def _rs(x: Optional[float]) -> str:
+    """Rupee price as a trader writes it: ₹2,719 / ₹94.0 / ₹7.45."""
+    if x is None:
+        return "—"
+    return f"₹{x:,.0f}" if x >= 100 else f"₹{x:.1f}" if x >= 20 else f"₹{x:.2f}"
 
 
-def _long_line(p: dict) -> str:
-    star = "⭐ " if p.get("tier") == "A" else ""
-    why = html.escape(p["setups"][0].get("short") or _crisp(p["setups"][0]["reason"]), quote=False)
+def _sym(s: str) -> str:
+    return f"<b>{html.escape(s)}</b>"
+
+
+def _buy_line(p: dict) -> str:
+    plan = p["plan"]
+    line = f"{p['rank']}. {_sym(p['symbol'])} {_rs(plan.get('entry'))} · SL {_rs(plan.get('stop'))}"
     rep = p.get("repeat")
-    again = ""
     if rep:
-        again = f" · 🔁 again, first {_day(rep['first_date'])}, {_pct(rep['gain_pct'])} since"
-    return (f"{p['rank']}. {star}<b>{html.escape(p['symbol'])}</b> {_pct(p['context'].get('day_chg_pct'))} — "
-            f"{why} · SL {p['plan']['risk_pct']:.0f}% below{again}")
-
-
-def _short_line(p: dict) -> str:
-    why = html.escape(p["setups"][0].get("short") or _crisp(p["setups"][0]["reason"]), quote=False)
-    return (f"{p['rank']}. <b>{html.escape(p['symbol'])}</b> {_pct(p['context'].get('day_chg_pct'))} — "
-            f"{why} · SL {p['plan']['risk_pct']:.0f}% above")
-
-
-def _momentum_line(i: int, x: dict) -> str:
-    bits = ["weekly trend turned strong"]
-    below = x.get("below_high_pct")
-    if below is not None:
-        bits.append("at a 52-week high" if below <= 1 else f"{below:.0f}% below its 52-week high" if below <= 15 else None)
-    if x.get("mom12_pct") is not None:
-        bits.append(f"{x['mom12_pct']:+.0f}% in 12 months")
-    why = ", ".join(b for b in bits if b)
-    return f"{i}. <b>{html.escape(x['symbol'])}</b> {_pct(x.get('week_chg_pct'))} this week — {why[:1].upper() + why[1:]}"
+        return line + f" · 🔁 already a buy since {_day(rep['first_date'])} ({_pct(rep['gain_pct'])}): skip if you hold it"
+    return line + f" · {html.escape(p.get('primary_label') or p['setups'][0]['label'], quote=False)}"
 
 
 def _pack(blocks: List[List[str]], limit: int = 3900) -> List[str]:
@@ -372,55 +356,56 @@ def _pack(blocks: List[List[str]], limit: int = 3900) -> List[str]:
 
 
 def build_messages(payload: dict) -> List[str]:
-    """Crisp daily message: per stock only today's move, a one-line reason and the stop distance.
-    Weekly momentum is added once the week closes (Friday, or Monday after a Friday holiday)."""
+    """Telegram is the product: every line says what to do, with prices, and needs nothing from the site.
+    Order: sells, buys, weekly momentum (once the week closes), then what to keep holding."""
     nxt = datetime.fromisoformat(payload["for_session"]).strftime("%a %d %b")
-    longs, shorts = payload["longs"], payload["shorts"]
-    trail = payload["rules"]["LONG"].get("trail_pct") or 15
-    blocks = [[f"<b>F&amp;O picks for {nxt}</b>"]]
+    longs = payload["longs"]
     pos = payload.get("positions") or {}
-    if pos.get("sell") or pos.get("stopped"):
-        b = ["⛔ <b>Sell: exits from earlier buys</b>"]
-        for p in pos.get("sell", []):
-            keep = " (also a buy today: holders may keep it with the new SL)" if p.get("buy_today") else ""
-            b.append(f"• <b>{html.escape(p['symbol'])}</b> {_pct(p['gain_pct'])} since {_day(p['pick_date'])} — "
-                     f"closed 15% below its high: sell at the open{keep}")
-        for p in pos.get("stopped", []):
-            b.append(f"• <b>{html.escape(p['symbol'])}</b> {_pct(p['gain_pct'])} since {_day(p['pick_date'])} — "
-                     f"hit its SL today: out if your SL order was in, otherwise sell at the open")
+    mom = payload.get("momentum") or {}
+    weekly = bool(mom.get("fresh") and (mom.get("new") or mom.get("exits")))
+    sells = (pos.get("sell") or []) + (pos.get("stopped") or [])
+    blocks = [[f"<b>F&amp;O picks · for {nxt}</b>"]]
+    if not (sells or longs or weekly):
+        blocks[0].append("✅ No action today. Keep holding what you have.")
+    else:
+        blocks[0].append("<i>Place these as AMO orders tonight: sells first, then buys.</i>")
+    if sells:
+        b = ["⛔ <b>SELL at the open</b>"]
+        for p in pos.get("stopped") or []:
+            b.append(f"• {_sym(p['symbol'])} {_pct(p['gain_pct'])} · hit its SL (already out if your GTT triggered)")
+        for p in pos.get("sell") or []:
+            keep = " · also today's buy: if you hold it, keep it" if p.get("buy_today") else ""
+            b.append(f"• {_sym(p['symbol'])} {_pct(p['gain_pct'])} · closed 15% below its top{keep}")
         blocks.append(b)
     if longs:
-        blocks.append(["🟢 <b>Buy at the open</b>"] + [_long_line(p) for p in longs]
-                      + [f"<i>Exit at the SL, or on a close {trail:.0f}% below the highest close.</i>"]
-                      + (["<i>🔁 = still open from an earlier pick: if you bought then, keep that SL; "
-                          "if not, it is a fresh buy.</i>"] if any(p.get("repeat") for p in longs) else []))
-    else:
-        blocks.append(["🟢 No buys today"])
-    if shorts:
-        blocks.append(["🔴 <b>Short setups</b>"] + [_short_line(p) for p in shorts]
-                      + ["<i>Enter only below the trigger shown on the site.</i>"])
-    mom = payload.get("momentum") or {}
-    if mom.get("fresh") and (mom.get("new") or mom.get("exits")):
-        b = ["📈 <b>Weekly momentum</b>"]
+        blocks.append(["🟢 <b>BUY at the open</b> · fill your free slots in this order"]
+                      + [_buy_line(p) for p in longs]
+                      + ["👉 Tomorrow morning, set a GTT stop-loss at each SL."])
+    elif sells or weekly:
+        blocks.append(["🟢 No new buys today."])
+    if weekly:
+        b = ["📈 <b>Weekly momentum</b> · its own 10 slots"]
         if mom.get("new"):
-            b += ["Buy at the open:"] + [_momentum_line(i, x) for i, x in enumerate(mom["new"][:TOP_MOMENTUM_TG], 1)]
-            if len(mom["new"]) > TOP_MOMENTUM_TG:
-                b.append(f"<i>+{len(mom['new']) - TOP_MOMENTUM_TG} more on the site</i>")
+            b.append("BUY: " + ", ".join(f"{_sym(x['symbol'])} {_rs(x.get('close'))}" for x in mom["new"][:TOP_MOMENTUM_TG]))
         if mom.get("exits"):
-            ex = ", ".join(f"{html.escape(x['symbol'])} ({_pct(x.get('week_chg_pct'))})" for x in mom["exits"])
-            b.append(f"Sell at the open, momentum faded: {ex}")
-        b.append("<i>Hold until weekly momentum fades; the sell is posted here.</i>")
+            b.append("SELL: " + ", ".join(f"{_sym(x['symbol'])} {_pct(x.get('gain_pct'))}" for x in mom["exits"]))
+        b.append("👉 No stop-loss on these. Hold until a SELL is posted here.")
         blocks.append(b)
-    if pos.get("open"):
-        blocks.append([f"📋 {len(pos['open'])} earlier buys are still open; the exit level for each is on the site."])
-    sec_line = fno_sectors.telegram_line(payload.get("sectors") or {})
-    if sec_line:
-        blocks.append(["📊 " + html.escape(sec_line, quote=False)])
-    at_ema = [f for f in payload.get("ema_followers") or [] if f.get("at_ema_today")]
-    if at_ema:
-        blocks.append(["📐 Back at their 21 EMA: " + ", ".join(html.escape(f["symbol"]) for f in at_ema[:8])])
+    if weekly:   # the full holding list once a week, with the weekly roundup
+        gone = {p["symbol"] for p in longs} | {p["symbol"] for p in sells}
+        held = [p["symbol"] for p in pos.get("open") or [] if p["symbol"] not in gone]
+        hold = []
+        if held:
+            hold.append(f"Daily buys ({len(held)}): " + ", ".join(html.escape(s) for s in held))
+        if mom.get("holding"):
+            hold.append(f"Weekly momentum ({len(mom['holding'])}): " + ", ".join(html.escape(x["symbol"]) for x in mom["holding"]))
+        if hold:
+            blocks.append(["✋ <b>HOLD, no action</b> · if you own any of these, keep them"] + hold
+                          + ["We post a SELL here when it is time."])
+    elif sells or longs:
+        blocks.append(["✋ Everything else you hold: keep it. We post a SELL here when it is time."])
     msgs = _pack(blocks)
-    msgs[-1] += "\n\nscanbreakout.com/derivatives · how to trade: scanbreakout.com/derivatives/guide · not investment advice"
+    msgs[-1] += "\n\n<i>How to trade: see the pinned message · not investment advice</i>"
     return msgs
 
 
