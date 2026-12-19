@@ -67,8 +67,8 @@ TOP_MOMENTUM_TG = 10      # weekly momentum buys listed in Telegram (all on the 
 # Shorts: scripts/fno_backtest.py, before costs. Update when re-calibrating.
 BACKTEST_NOTE = {
     "period": "2011 – 2026 (shorts: 2024 – 2026)",
-    "long": "Buys as a 10-stock portfolio: about 30% a year, worst fall −33%; 40% of trades win, after costs",
-    "momentum": "Weekly momentum: about 25% a year, worst fall −26%; 39% of trades win, after costs",
+    "long": "Swing buys as a 10-stock portfolio: about 4 in 10 trades win, the account fell up to 33% from its high",
+    "momentum": "Long-term picks: about 4 in 10 trades win, the account fell up to 26% from its high",
     "short": "Top-5 shorts: +0.13R per trade, 45% winners, before costs",
 }
 
@@ -349,7 +349,11 @@ def _mark(pct: Optional[float]) -> str:
 
 
 def _pc(pct: Optional[float], dp: int = 1) -> str:
-    return "" if pct is None else f"{pct:+.{dp}f}%".replace("-", "−")
+    if pct is None:
+        return ""
+    if round(pct, dp) == 0:
+        return f"{0:.{dp}f}%"
+    return f"{pct:+.{dp}f}%".replace("-", "−")
 
 
 def _exp(iso: str) -> str:
