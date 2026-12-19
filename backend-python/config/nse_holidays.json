@@ -1,0 +1,10 @@
+{
+  "_note": "NSE equity / F&O trading holidays that fall on weekdays. 2026 checked against the days with no NSE F&O file, plus 25 Dec. Add 2027 from NSE's circular when it is out (usually mid/late December); only 26 Jan 2027 is listed until then.",
+  "covered_until": "2027-01-31",
+  "holidays": [
+    "2026-01-15", "2026-01-26", "2026-03-03", "2026-03-26", "2026-03-31", "2026-04-03",
+    "2026-04-14", "2026-05-01", "2026-05-28", "2026-06-26", "2026-09-14", "2026-10-02",
+    "2026-10-20", "2026-11-10", "2026-11-24", "2026-12-25",
+    "2027-01-26"
+  ]
+}

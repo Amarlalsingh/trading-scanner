@@ -4,6 +4,11 @@ name: F&O Picks
 # rank F&O setups, upload api/fno_picks.json to R2 and send Telegram.
 # daily-scan.yml runs the same step; Telegram is sent once per trading date
 # whichever job gets there first.
+#
+# Timing: GitHub starts scheduled runs here 5-21 hours late, so the cron below is only a fallback.
+# The on-time trigger is a workflow_dispatch from the Vercel cron at app/api/cron/fno-dispatch
+# (needs GH_DISPATCH_TOKEN and CRON_SECRET in Vercel). The first step exits early when the post is
+# already out, and otherwise waits for NSE's F&O file (about 6:45-7:20 pm IST) so calls use today's prices.
 
 on:
   schedule:
@@ -15,6 +20,10 @@ on:
         required: false
         default: false
         type: boolean
+      max_wait:
+        description: "Minutes to wait for today's NSE F&O file"
+        required: false
+        default: '80'
 
 concurrency:
   group: fno-picks
@@ -23,30 +32,46 @@ concurrency:
 jobs:
   picks:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
+
+      - name: Already sent? Wait for today's NSE F&O file
+        id: gate
+        env:
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        working-directory: backend-python
+        run: |
+          FLAG=""
+          if [ "${{ github.event.inputs.force_telegram }}" = "true" ]; then FLAG="--force"; fi
+          python3 scripts/wait_for_nse.py --max-wait "${{ github.event.inputs.max_wait || '80' }}" $FLAG
+
       - uses: actions/setup-python@v4
+        if: steps.gate.outputs.go == 'true'
         with:
           python-version: '3.10'
           cache: 'pip'
           cache-dependency-path: backend-python/requirements.txt
 
       - name: Clone EOD2 with data
+        if: steps.gate.outputs.go == 'true'
         run: |
           git clone --depth 1 --recurse-submodules --shallow-submodules \
             https://github.com/BennyThadikaran/eod2.git
 
       - name: Install dependencies
+        if: steps.gate.outputs.go == 'true'
         run: |
           pip install -r backend-python/requirements.txt
           pip install -r eod2/requirements.txt
 
       - name: Sync EOD2 (fetch latest NSE data)
+        if: steps.gate.outputs.go == 'true'
         continue-on-error: true
         run: cd eod2/src && python init.py
 
       - name: Rank F&O setups + publish
+        if: steps.gate.outputs.go == 'true'
         env:
           EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

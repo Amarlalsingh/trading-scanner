@@ -26,7 +26,8 @@ export default function GuidePage() {
 
       <div className="space-y-7 text-body text-[var(--text-muted)] leading-relaxed">
         <Step n="0" title="What arrives each evening">
-          <p>Around 6:30 pm IST the post names the day to act on, for example &quot;MON 21 DEC · act at the 9:15 am open&quot;. Prices shown are that day&apos;s close.</p>
+          <p>Usually between 7 and 8 pm IST, once NSE publishes the day&apos;s option prices, the post names the day to act on, for example &quot;MON 21 DEC · act at the 9:15 am open&quot;. Prices shown are that day&apos;s close.</p>
+          <p>If a post ever arrives after the 9:15 am open, its first line says &quot;sent late&quot;. Check the live price before you act on it.</p>
           <ul className="list-disc pl-5 mt-2 space-y-1">
             <li><B>⛔ SELL</B>: picks posted earlier that should now be sold. If you don&apos;t own one, ignore the line.</li>
             <li><B>🛒 BUY · SWING</B>: new picks with a stop-loss (SL), strongest first.</li>

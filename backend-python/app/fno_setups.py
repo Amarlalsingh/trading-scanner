@@ -40,6 +40,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+from app import nse_calendar
 
 MIN_BARS = 150
 K = 5                     # bars each side for a swing high / low
@@ -668,13 +669,13 @@ def weekly_rsi(close: np.ndarray, n: int = 14) -> np.ndarray:
 
 
 def weekly_bars(d: pd.DataFrame) -> pd.DataFrame:
-    """Completed weekly bars (Mon-Fri). The current week counts as complete only
-    once its Friday bar is in; after a Friday holiday it is picked up on Monday."""
+    """Completed weekly bars (Mon-Fri). The current week counts as complete once its last trading day
+    is in (Friday, or Thursday before a Friday holiday; see app/nse_calendar)."""
     key = d.date.dt.to_period("W")
     g = d.groupby(key, sort=True)
     w = pd.DataFrame({"open": g.open.first(), "close": g.close.last(),
                       "end": d.index.to_series().groupby(key).last()}).reset_index(drop=True)
-    if len(w) and d.date.iloc[-1].weekday() != 4:
+    if len(w) and not nse_calendar.is_week_last_session(d.date.iloc[-1].date()):
         w = w.iloc[:-1]
     return w
 
@@ -702,7 +703,8 @@ def momentum_state(d: pd.DataFrame, allowed=None) -> Optional[dict]:
     end_idx = int(w.end.iloc[last])
     n = len(d)
     week_end = d.date.iloc[end_idx]
-    fresh = end_idx == n - 1 or (end_idx == n - 2 and week_end.weekday() != 4)
+    # a week whose last day was a holiday the calendar didn't know is picked up on the next session
+    fresh = end_idx == n - 1 or (end_idx == n - 2 and not nse_calendar.is_week_last_session(week_end.date()))
     close = float(d.close.iloc[-1])
     wc = w.close.to_numpy(float)
     hi = float(d.high.iloc[-252:].max())

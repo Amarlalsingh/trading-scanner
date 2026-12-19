@@ -6,5 +6,15 @@
   "devCommand": "npm run dev",
   "env": {
     "NEXT_PUBLIC_API_URL": "https://trading-scanner-api.onrender.com"
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/fno-dispatch",
+      "schedule": "40 13 * * 1-5"
+    },
+    {
+      "path": "/api/cron/fno-dispatch?retry=1",
+      "schedule": "10 15 * * 1-5"
+    }
+  ]
 }

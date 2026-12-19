@@ -44,7 +44,7 @@ try:
 except ImportError:  # optional for local runs
     pass
 
-from app import fno_options, fno_sectors, fno_setups  # noqa: E402
+from app import fno_options, fno_sectors, fno_setups, nse_calendar  # noqa: E402
 from app.fno_engine import (  # noqa: E402
     EXIT_RULES, build_candidates, cross_sectional, market_regime, scan_symbol,
 )
@@ -57,6 +57,8 @@ TOP_SHORT = 5
 TOP_WATCH = 15
 LATEST_KEY = "api/fno_picks.json"
 MAX_STALE_DAYS = 4  # don't send Telegram for data older than this
+IST = timezone(timedelta(hours=5, minutes=30))
+CALLS_WAIT_UNTIL_IST = 21   # before 9 pm IST, hold Telegram for a later run if the F&O file isn't out yet
 
 TOP_MOMENTUM_TG = 10      # weekly momentum buys listed in Telegram (all on the site)
 
@@ -123,10 +125,7 @@ def load_csv_dir(base: str, symbols: List[str]) -> Dict[str, pd.DataFrame]:
 # ── Compute ───────────────────────────────────────────────────────────────────
 
 def _next_session(d: date) -> date:
-    nxt = d + timedelta(days=1)
-    while nxt.weekday() >= 5:
-        nxt += timedelta(days=1)
-    return nxt
+    return nse_calendar.next_session(d)
 
 
 def _round(p: Optional[float]) -> Optional[float]:
@@ -293,10 +292,10 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         "telegram_sent": False,
     }
     try:
-        payload["calls"] = fno_options.calls_for(payload["longs"], as_of)
+        payload["calls"], payload["calls_status"] = fno_options.calls_for(payload["longs"], as_of)
     except Exception:
         logger.exception("call option lookup failed")
-        payload["calls"] = []
+        payload["calls"], payload["calls_status"] = [], "error"
     return payload
 
 
@@ -396,7 +395,11 @@ def build_messages(payload: dict) -> List[str]:
     n_sell = len(stopped) + len(trailed) + len(w_exit) + len(call_sold) + len(expiring)
     n_buy = len(longs) + len(w_new) + len(calls)
 
-    head = [f"📅 <b>{day}</b> · act at the 9:15 am open"]
+    if payload.get("late"):
+        head = [f"📅 <b>{day}</b> · ⚠️ sent late, after the 9:15 am open",
+                f"Prices are from {as_of.strftime('%a %d %b')}'s close. Check the live price before you act."]
+    else:
+        head = [f"📅 <b>{day}</b> · act at the 9:15 am open"]
     if not n_sell and not n_buy:
         head.append(f"✅ Nothing to do on {dname}. Hold all our open picks.")
         blocks = [head]
@@ -509,6 +512,10 @@ def _r2_put_json(key: str, data: dict) -> None:
         os.unlink(path)
 
 
+def _now_ist() -> datetime:
+    return datetime.now(IST)
+
+
 def publish(payload: dict, telegram: bool = True, force_telegram: bool = False) -> dict:
     """Upload JSON to R2 and send Telegram once per trading date."""
     from app.r2_storage import ACCESS_KEY, upload_cache_version
@@ -524,7 +531,12 @@ def publish(payload: dict, telegram: bool = True, force_telegram: bool = False) 
         payload["telegram_sent"] = True
     elif age > MAX_STALE_DAYS and not force_telegram:
         logger.warning("Telegram: data is %d days old (%s) — not sending", age, payload["as_of"])
+    elif (payload.get("calls_status") == "file_missing" and not force_telegram
+          and _now_ist().date() <= date.fromisoformat(payload["as_of"]) and _now_ist().hour < CALLS_WAIT_UNTIL_IST):
+        logger.warning("Telegram: NSE F&O file for %s not out yet — holding the post for a later run", payload["as_of"])
     else:
+        payload["late"] = _now_ist() >= datetime.combine(date.fromisoformat(payload["for_session"]),
+                                                        datetime.min.time(), IST).replace(hour=9, minute=15)
         log = (_r2_get_json(fno_options.LOG_KEY) or {}).get("calls", []) if r2_ok else []
         log, payload["call_alerts"] = fno_options.update_log(log, payload)
         payload["open_calls"] = [e for e in log if e.get("status") == "OPEN"]

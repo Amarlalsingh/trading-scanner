@@ -13,12 +13,15 @@ import io
 import logging
 import math
 import os
+import time
 import urllib.request
 import zipfile
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
+
+from app import nse_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -45,39 +48,47 @@ def _parse(raw: bytes, d: date) -> pd.DataFrame:
     return df[list(COLS.values()) + ["bhav_date"]].reset_index(drop=True)
 
 
-def fetch_calls(as_of: date, tries: int = 4) -> Optional[pd.DataFrame]:
-    """Stock call options from the F&O file for as_of (or the latest earlier weekday that is out)."""
-    local = os.getenv("FNO_BHAV_DIR")   # tests / research: read fo_YYYYMMDD.zip from a folder
-    d, n = as_of, 0
-    while n < tries:
-        if d.weekday() < 5:
-            n += 1
-            key = d.strftime("%Y%m%d")
-            try:
-                if local:
-                    p = os.path.join(local, f"fo_{key}.zip")
-                    if os.path.exists(p):
-                        with open(p, "rb") as f:
-                            return _parse(f.read(), d)
-                else:
-                    req = urllib.request.Request(URL.format(d=key), headers=HEADERS)
-                    with urllib.request.urlopen(req, timeout=30) as r:
-                        raw = r.read()
-                    if raw[:2] == b"PK":
-                        return _parse(raw, d)
-            except Exception as e:  # 404 before the file is out, holidays, blocks
-                logger.info("F&O file %s not available: %s", key, e)
-        d -= timedelta(days=1)
-    logger.warning("No NSE F&O file found up to %s; calls skipped", as_of)
+def _fetch_one(d: date) -> Optional[pd.DataFrame]:
+    key = d.strftime("%Y%m%d")
+    try:
+        local = os.getenv("FNO_BHAV_DIR")   # tests / research: read fo_YYYYMMDD.zip from a folder
+        if local:
+            p = os.path.join(local, f"fo_{key}.zip")
+            if os.path.exists(p):
+                with open(p, "rb") as f:
+                    return _parse(f.read(), d)
+            return None
+        req = urllib.request.Request(URL.format(d=key), headers=HEADERS)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read()
+        if raw[:2] == b"PK":
+            return _parse(raw, d)
+    except Exception as e:  # 404 until NSE publishes it (about 6:45-7:20 pm IST), blocks
+        logger.info("F&O file %s not available: %s", key, e)
+    return None
+
+
+def fetch_calls(as_of: date, wait_min: Optional[float] = None) -> Optional[pd.DataFrame]:
+    """Stock call options from NSE's F&O file for as_of itself. An older file is never used: its premiums
+    would be a day out of date. If the file isn't out yet, poll for up to wait_min minutes
+    (env FNO_BHAV_WAIT_MIN, default 0), then give up and return None."""
+    if wait_min is None:
+        wait_min = float(os.getenv("FNO_BHAV_WAIT_MIN", "0") or 0)
+    deadline = time.monotonic() + wait_min * 60
+    while True:
+        df = _fetch_one(as_of)
+        if df is not None:
+            return df
+        if time.monotonic() + 180 > deadline:
+            break
+        logger.info("F&O file for %s not out yet; retrying in 3 min", as_of)
+        time.sleep(180)
+    logger.warning("NSE F&O file for %s not available; calls skipped", as_of)
     return None
 
 
 def _minus_trading_days(d: date, n: int) -> date:
-    while n > 0:
-        d -= timedelta(days=1)
-        if d.weekday() < 5:
-            n -= 1
-    return d
+    return nse_calendar.minus_sessions(d, n)
 
 
 RATE = 0.065
@@ -139,14 +150,17 @@ def pick_call(calls: pd.DataFrame, symbol: str, close: float, as_of: date,
     }
 
 
-def calls_for(longs: List[dict], as_of: date) -> List[dict]:
-    """One call per fresh daily buy (repeats already have theirs)."""
+def calls_for(longs: List[dict], as_of: date) -> Tuple[List[dict], str]:
+    """One call per fresh daily buy (repeats already have theirs), and a status:
+    "ok", "no_buys", "off" (FNO_CALLS=0) or "file_missing" (NSE's F&O file for as_of isn't out)."""
     fresh = [p for p in longs if not p.get("repeat")]
-    if not fresh or os.getenv("FNO_CALLS", "1") == "0":
-        return []
+    if os.getenv("FNO_CALLS", "1") == "0":
+        return [], "off"
+    if not fresh:
+        return [], "no_buys"
     calls = fetch_calls(as_of)
     if calls is None:
-        return []
+        return [], "file_missing"
     out = []
     for p in fresh:
         plan = p.get("plan") or {}
@@ -154,7 +168,7 @@ def calls_for(longs: List[dict], as_of: date) -> List[dict]:
         if c:
             c["rank"] = p["rank"]
             out.append(c)
-    return out
+    return out, "ok"
 
 
 def update_log(log: List[dict], payload: dict) -> Tuple[List[dict], Dict[str, List[dict]]]:
