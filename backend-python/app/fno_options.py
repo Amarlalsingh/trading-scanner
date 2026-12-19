@@ -1,0 +1,144 @@
+"""Call option for each daily buy, from NSE's end-of-day F&O file, and the log that says when to sell it.
+
+Rules (from the 2011-2026 research, ~5% out-of-the-money calls did best for return per unit of risk):
+* strike: the traded strike closest to 5% above today's close (at least 3% above);
+* expiry: the nearest monthly expiry at least 15 calendar days away;
+* size: one lot, and only when a lot costs at most 10% of a daily-buy slot (a slot is 5% of capital),
+  so the capital needed is 200 x the lot cost;
+* exit: when the stock gets a SELL, or 2 trading days before expiry (stock options settle by delivery).
+"""
+from __future__ import annotations
+
+import io
+import logging
+import os
+import urllib.request
+import zipfile
+from datetime import date, timedelta
+from typing import Dict, List, Optional, Tuple
+
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+URL = "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{d}_F_0000.csv.zip"
+HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
+           "Accept": "*/*", "Referer": "https://www.nseindia.com/"}
+OTM = 0.05
+MIN_OTM = 0.03
+MIN_DTE = 15
+EXIT_DAYS_BEFORE = 2
+CAPITAL_PER_LOT_COST = 200      # lot <= 10% of a slot, slot = 5% of capital
+LOG_KEY = "api/fno_calls_log.json"
+COLS = {"TckrSymb": "symbol", "XpryDt": "expiry", "StrkPric": "strike", "ClsPric": "close", "SttlmPric": "settle",
+        "TtlTradgVol": "vol", "OpnIntrst": "oi", "NewBrdLotQty": "lot", "UndrlygPric": "underlying"}
+
+
+def _parse(raw: bytes, d: date) -> pd.DataFrame:
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        name = [n for n in z.namelist() if n.endswith(".csv")][0]
+        df = pd.read_csv(io.BytesIO(z.read(name)), usecols=["FinInstrmTp", "OptnTp", *COLS])
+    df = df[(df.FinInstrmTp == "STO") & (df.OptnTp == "CE")].rename(columns=COLS)
+    df["expiry"] = pd.to_datetime(df["expiry"]).dt.date
+    df["bhav_date"] = d
+    return df[list(COLS.values()) + ["bhav_date"]].reset_index(drop=True)
+
+
+def fetch_calls(as_of: date, tries: int = 4) -> Optional[pd.DataFrame]:
+    """Stock call options from the F&O file for as_of (or the latest earlier weekday that is out)."""
+    local = os.getenv("FNO_BHAV_DIR")   # tests / research: read fo_YYYYMMDD.zip from a folder
+    d, n = as_of, 0
+    while n < tries:
+        if d.weekday() < 5:
+            n += 1
+            key = d.strftime("%Y%m%d")
+            try:
+                if local:
+                    p = os.path.join(local, f"fo_{key}.zip")
+                    if os.path.exists(p):
+                        with open(p, "rb") as f:
+                            return _parse(f.read(), d)
+                else:
+                    req = urllib.request.Request(URL.format(d=key), headers=HEADERS)
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        raw = r.read()
+                    if raw[:2] == b"PK":
+                        return _parse(raw, d)
+            except Exception as e:  # 404 before the file is out, holidays, blocks
+                logger.info("F&O file %s not available: %s", key, e)
+        d -= timedelta(days=1)
+    logger.warning("No NSE F&O file found up to %s; calls skipped", as_of)
+    return None
+
+
+def _minus_trading_days(d: date, n: int) -> date:
+    while n > 0:
+        d -= timedelta(days=1)
+        if d.weekday() < 5:
+            n -= 1
+    return d
+
+
+def pick_call(calls: pd.DataFrame, symbol: str, close: float, as_of: date) -> Optional[dict]:
+    x = calls[calls.symbol == symbol]
+    if x.empty or not close:
+        return None
+    exps = sorted(e for e in x.expiry.unique() if (e - as_of).days >= MIN_DTE)
+    if not exps:
+        return None
+    ex = exps[0]
+    x = x[(x.expiry == ex) & (x.strike >= close * (1 + MIN_OTM)) & (x.vol > 0) & (x.oi > 0) & (x.close > 0)]
+    if x.empty:
+        return None
+    r = x.loc[(x.strike - close * (1 + OTM)).abs().idxmin()]
+    lot, prem = int(r.lot), float(r.close)
+    cost = prem * lot
+    return {
+        "symbol": symbol, "strike": float(r.strike), "expiry": ex.isoformat(),
+        "contract": f"{symbol} {r.strike:g} CE {ex.strftime('%d %b').lstrip('0')}",
+        "premium": round(prem, 2), "lot": lot, "lot_cost": round(cost),
+        "min_capital": round(cost * CAPITAL_PER_LOT_COST, -4),
+        "otm_pct": round(float(r.strike / close - 1) * 100, 1),
+        "sell_by": _minus_trading_days(ex, EXIT_DAYS_BEFORE).isoformat(),
+        "price_date": r.bhav_date.isoformat(), "vol": int(r.vol), "oi": int(r.oi),
+    }
+
+
+def calls_for(longs: List[dict], as_of: date) -> List[dict]:
+    """One call per fresh daily buy (repeats already have theirs)."""
+    fresh = [p for p in longs if not p.get("repeat")]
+    if not fresh or os.getenv("FNO_CALLS", "1") == "0":
+        return []
+    calls = fetch_calls(as_of)
+    if calls is None:
+        return []
+    out = []
+    for p in fresh:
+        c = pick_call(calls, p["symbol"], (p.get("plan") or {}).get("entry") or p["context"]["close"], as_of)
+        if c:
+            c["rank"] = p["rank"]
+            out.append(c)
+    return out
+
+
+def update_log(log: List[dict], payload: dict) -> Tuple[List[dict], Dict[str, List[dict]]]:
+    """Add today's calls to the log and work out which posted calls to sell at the next open:
+    the stock got a SELL today, or the call is within 2 trading days of expiry."""
+    pos = payload.get("positions") or {}
+    sold = {p["symbol"] for p in (pos.get("sell") or []) + (pos.get("stopped") or [])}
+    nxt = date.fromisoformat(payload["for_session"])
+    with_stock, expiring = [], []
+    for e in log:
+        if e.get("status") != "OPEN":
+            continue
+        if e["symbol"] in sold:
+            e.update(status="CLOSED", closed_on=payload["as_of"], why="stock sell")
+            with_stock.append(e)
+        elif date.fromisoformat(e["sell_by"]) <= nxt:
+            e.update(status="CLOSED", closed_on=payload["as_of"], why="expiry near")
+            expiring.append(e)
+    have = {(e["symbol"], e["expiry"]) for e in log if e.get("status") == "OPEN"}
+    for c in payload.get("calls") or []:
+        if (c["symbol"], c["expiry"]) not in have:
+            log.append({**c, "posted_on": payload["as_of"], "status": "OPEN"})
+    return log[-300:], {"with_stock": with_stock, "expiring": expiring}
