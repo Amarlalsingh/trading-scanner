@@ -389,10 +389,6 @@ def build_messages(payload: dict) -> List[str]:
     expiring = alerts.get("expiring") or []
     swing_open = {p["symbol"]: p for p in pos.get("open") or []}
     long_open = {x["symbol"]: x for x in mom.get("holding") or []}
-    recent: Dict[str, dict] = {}
-    for p in sorted(pos.get("closed") or [], key=lambda p: p.get("exit_date") or "", reverse=True):
-        if p.get("exit_date") and (as_of - date.fromisoformat(p["exit_date"][:10])).days <= 14:
-            recent.setdefault(p["symbol"], p)
     n_sell = len(stopped) + len(trailed) + len(w_exit) + len(call_sold) + len(expiring)
     n_buy = len(longs) + len(w_new) + len(calls)
 
@@ -414,9 +410,7 @@ def build_messages(payload: dict) -> List[str]:
             if e:
                 b.append(f"   Bought the call? Also sell {html.escape(e['contract'])}.")
         for x in w_exit:
-            b.append(f"{_mark(x.get('gain_pct'))} <b>{_tag(x['symbol'])}</b> {_pc(x.get('gain_pct'))} · long-term pick, uptrend has ended. Sell.")
-            if x["symbol"] in swing_open:
-                b.append("   Also hold it as a swing pick? Keep that one.")
+            b.append(f"{_mark(x.get('gain_pct'))} <b>{_tag(x['symbol'])}</b> {_pc(x.get('gain_pct'))} · weekly uptrend ended. Sell.")
         for e in expiring:
             b.append(f"⏳ <b>{_tag(e['symbol'])} {e['strike']:g} CE</b> ({_exp(e['expiry'])}) · expiry is near, sell this call."
                      f" Own {html.escape(e['symbol'])} shares? Keep them.")
@@ -426,28 +420,19 @@ def build_messages(payload: dict) -> List[str]:
         for p in longs:
             plan = p["plan"]
             b.append(f"<b>{_tag(p['symbol'])}</b> ~{_rs(plan.get('entry'))} · SL {_rs(plan.get('stop'))}")
-            rep = p.get("repeat")
-            if rep:
-                b.append(f"   Also posted on {_day(rep['first_date'])}. Already own it? Hold, don't buy more.")
-            elif p["symbol"] in recent:
-                b.append(f"   New signal (our last trade in it closed on {_day(recent[p['symbol']]['exit_date'][:10])}).")
-            if p["symbol"] in long_open:
-                b.append("   Also an open long-term pick. This is a separate buy.")
-        b.append("👉 Right after buying, set a GTT stop-loss at the SL.")
         blocks.append(b)
     if w_new:
         b = ["🛒 <b>BUY · LONG-TERM</b> (no stop-loss, held for weeks or months)"]
         for x in w_new:
             b.append(f"<b>{_tag(x['symbol'])}</b> ~{_rs(x.get('close'))}")
-            if x["symbol"] in swing_open:
-                b.append(f"   Also an open swing pick ({_pc(swing_open[x['symbol']]['gain_pct'], 0)}). This is a separate buy.")
         blocks.append(b)
     if calls:
-        b = ["🎯 <b>OPTION</b> · instead of the shares · high risk"]
+        b = ["🎯 <b>OPTION</b> · high risk"]
         for c in calls:
+            sl = f"SL ₹{c['sl_premium']:g} · " if c.get("sl_premium") else ""
             b += [f"BUY <b>{_tag(c['symbol'])} {c['strike']:g} CE</b> · {_exp(c['expiry'])} expiry · ~₹{c['premium']:g}",
-                  f"1 lot ≈ ₹{c['lot_cost']:,} (you can lose all of it)",
-                  f"Sell when we post SELL {html.escape(c['symbol'])}, or by {_day(c['sell_by'])} at the latest."]
+                  f"{sl}sell by {_day(c['sell_by'])} at the latest",
+                  f"1 lot ≈ ₹{c['lot_cost']:,} (you can lose all of it)"]
         blocks.append(b)
     if n_sell or n_buy:
         blocks.append(["✋ All our other open picks: hold." + (" Full list below." if weekly else "")])

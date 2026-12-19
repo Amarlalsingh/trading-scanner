@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import os
 import urllib.request
 import zipfile
@@ -79,7 +80,40 @@ def _minus_trading_days(d: date, n: int) -> date:
     return d
 
 
-def pick_call(calls: pd.DataFrame, symbol: str, close: float, as_of: date) -> Optional[dict]:
+RATE = 0.065
+
+
+def _bs_call(S: float, K: float, T: float, v: float) -> float:
+    if T <= 0 or v <= 0:
+        return max(S - K, 0.0)
+    d1 = (math.log(S / K) + (RATE + v * v / 2) * T) / (v * math.sqrt(T))
+    n = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
+    return S * n(d1) - K * math.exp(-RATE * T) * n(d1 - v * math.sqrt(T))
+
+
+def _implied_vol(P: float, S: float, K: float, T: float) -> Optional[float]:
+    lo, hi = 0.01, 4.0
+    if not (_bs_call(S, K, T, lo) < P < _bs_call(S, K, T, hi)):
+        return None
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if _bs_call(S, K, T, mid) < P else (lo, mid)
+    return (lo + hi) / 2
+
+
+def call_stop(premium: float, close: float, strike: float, expiry: date, as_of: date, stock_sl: float) -> Optional[float]:
+    """The call's price if the stock fell to its own SL now, at today's implied volatility: the call's stop-loss.
+    Rounded to the 5-paise tick; None when it can't be worked out."""
+    T = (expiry - as_of).days / 365
+    v = _implied_vol(premium, close, strike, T)
+    if v is None or not stock_sl or stock_sl >= close:
+        return None
+    px = math.floor(_bs_call(stock_sl, strike, T, v) * 20) / 20
+    return px if 0 < px < premium else None
+
+
+def pick_call(calls: pd.DataFrame, symbol: str, close: float, as_of: date,
+              stock_sl: Optional[float] = None) -> Optional[dict]:
     x = calls[calls.symbol == symbol]
     if x.empty or not close:
         return None
@@ -101,6 +135,7 @@ def pick_call(calls: pd.DataFrame, symbol: str, close: float, as_of: date) -> Op
         "otm_pct": round(float(r.strike / close - 1) * 100, 1),
         "sell_by": _minus_trading_days(ex, EXIT_DAYS_BEFORE).isoformat(),
         "price_date": r.bhav_date.isoformat(), "vol": int(r.vol), "oi": int(r.oi),
+        "sl_premium": call_stop(prem, close, float(r.strike), ex, as_of, stock_sl) if stock_sl else None,
     }
 
 
@@ -114,7 +149,8 @@ def calls_for(longs: List[dict], as_of: date) -> List[dict]:
         return []
     out = []
     for p in fresh:
-        c = pick_call(calls, p["symbol"], (p.get("plan") or {}).get("entry") or p["context"]["close"], as_of)
+        plan = p.get("plan") or {}
+        c = pick_call(calls, p["symbol"], plan.get("entry") or p["context"]["close"], as_of, plan.get("stop"))
         if c:
             c["rank"] = p["rank"]
             out.append(c)
