@@ -46,3 +46,6 @@ backend-python/data/ml_meta.json
 *.tsbuildinfo
 *.bak
 .VSCodeCounter/
+
+# Unsent Telegram drafts (kept locally, not published)
+backend-python/telegram/backtest_pinned.html
