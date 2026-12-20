@@ -1,29 +1,32 @@
 name: F&O Picks
 
-# Lightweight run of scripts/fno_picks.py: fetch the latest NSE EOD data,
-# rank F&O setups, upload api/fno_picks.json to R2 and send Telegram.
-# daily-scan.yml runs the same step; Telegram is sent once per trading date
-# whichever job gets there first.
+# The evening F&O posts on Telegram, in two parts:
+#   picks: scripts/fno_picks.py ranks the F&O stocks once NSE's stock file is out (~4:35 pm IST),
+#          uploads api/fno_picks.json to R2 and sends the main post (sell / buy / hold).
+#   calls: scripts/fno_calls_post.py sends the option post once NSE's F&O file is out (~6:20-7:50 pm IST).
+# Each is sent once per trading date. daily-scan.yml can also send the main post (whichever runs first).
 #
-# Timing: GitHub starts scheduled runs here 5-21 hours late, so the cron below is only a fallback.
-# The on-time trigger is a workflow_dispatch from the Vercel cron at app/api/cron/fno-dispatch
-# (needs GH_DISPATCH_TOKEN and CRON_SECRET in Vercel). The first step exits early when the post is
-# already out, and otherwise waits for NSE's F&O file (about 6:45-7:20 pm IST) so calls use today's prices.
+# Timing: GitHub starts this repo's scheduled runs 5-21 hours late, so the cron here is only a fallback.
+# The on-time triggers are workflow_dispatch calls from the Vercel crons in vercel.json
+# (app/api/cron/fno-dispatch; needs GH_DISPATCH_TOKEN and CRON_SECRET in Vercel).
+# The gate step decides in seconds what is due and never waits, so a run with nothing to do costs ~1 minute.
 
 on:
   schedule:
-    - cron: '0 13 * * 1-5'   # 13:00 UTC = 18:30 IST, after the NSE bhavcopy is out
+    - cron: '0 13 * * 1-5'   # fallback only (see above)
   workflow_dispatch:
     inputs:
+      job:
+        description: 'picks = main post, calls = option post, both = whatever is due'
+        required: false
+        default: 'both'
+        type: choice
+        options: [both, picks, calls]
       force_telegram:
-        description: 'Send Telegram even if already sent for this date'
+        description: 'Send the main post even if already sent for this date'
         required: false
         default: false
         type: boolean
-      max_wait:
-        description: "Minutes to wait for today's NSE F&O file"
-        required: false
-        default: '80'
 
 concurrency:
   group: fno-picks
@@ -32,11 +35,11 @@ concurrency:
 jobs:
   picks:
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Already sent? Wait for today's NSE F&O file
+      - name: What is due?
         id: gate
         env:
           R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
@@ -44,34 +47,38 @@ jobs:
         run: |
           FLAG=""
           if [ "${{ github.event.inputs.force_telegram }}" = "true" ]; then FLAG="--force"; fi
-          python3 scripts/wait_for_nse.py --max-wait "${{ github.event.inputs.max_wait || '80' }}" $FLAG
+          python3 scripts/fno_gate.py --job "${{ github.event.inputs.job || 'both' }}" $FLAG
 
       - uses: actions/setup-python@v4
-        if: steps.gate.outputs.go == 'true'
+        if: steps.gate.outputs.any == 'true'
         with:
           python-version: '3.10'
           cache: 'pip'
           cache-dependency-path: backend-python/requirements.txt
 
       - name: Clone EOD2 with data
-        if: steps.gate.outputs.go == 'true'
+        if: steps.gate.outputs.picks == 'true'
         run: |
           git clone --depth 1 --recurse-submodules --shallow-submodules \
             https://github.com/BennyThadikaran/eod2.git
 
       - name: Install dependencies
-        if: steps.gate.outputs.go == 'true'
+        if: steps.gate.outputs.picks == 'true'
         run: |
           pip install -r backend-python/requirements.txt
           pip install -r eod2/requirements.txt
 
+      - name: Install option-post dependencies
+        if: steps.gate.outputs.picks != 'true' && steps.gate.outputs.calls == 'true'
+        run: pip install pandas boto3 httpx python-dotenv
+
       - name: Sync EOD2 (fetch latest NSE data)
-        if: steps.gate.outputs.go == 'true'
+        if: steps.gate.outputs.picks == 'true'
         continue-on-error: true
         run: cd eod2/src && python init.py
 
-      - name: Rank F&O setups + publish
-        if: steps.gate.outputs.go == 'true'
+      - name: Main post (rank F&O setups + publish)
+        if: steps.gate.outputs.picks == 'true'
         env:
           EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -87,8 +94,20 @@ jobs:
           if [ "${{ github.event.inputs.force_telegram }}" = "true" ]; then FLAG="--force-telegram"; fi
           python scripts/fno_picks.py --source eod2 $FLAG --out fno_picks.json
 
+      - name: Option post
+        if: steps.gate.outputs.calls == 'true'
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: nse-candles
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+        working-directory: backend-python
+        run: python scripts/fno_calls_post.py
+
       - name: Keep the payload
-        if: always()
+        if: steps.gate.outputs.picks == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: fno-picks

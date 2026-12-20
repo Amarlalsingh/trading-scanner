@@ -103,6 +103,9 @@ def main() -> None:
     parser.add_argument("--skip-scanner",    action="store_true", help="Skip pattern scanner")
     parser.add_argument("--force",           action="store_true", help="Skip staleness check")
     args = parser.parse_args()
+    # Weekdays run --universe derivatives (F&O stocks only, ~6-8 min); the Saturday run is the full
+    # universe and also catches every stock up, since EOD2 data always holds the complete history.
+    full = args.universe == "all" and not args.symbols and not args.limit
 
     # ── Step 1: Sync EOD2 ────────────────────────────────────────────────────
     from scripts.sync import run_eod2_sync
@@ -119,7 +122,7 @@ def main() -> None:
         if last_date < cutoff and not args.force:
             logger.warning("EOD2 data is stale (%s) — running CDN export only", last_date)
             from scripts.export_cdn import export_all
-            export_all(get_supabase_client())
+            export_all(get_supabase_client(), symbols=None if full else get_derivatives_universe())
             return
         logger.info("EOD2 data: %s", last_date)
 
@@ -158,8 +161,8 @@ def main() -> None:
     except Exception:
         logger.exception("Futures OI refresh failed")
 
-    # ── Step 5b: Market breadth ───────────────────────────────────────────────
-    if adjusted_data:
+    # ── Step 5b: Market breadth (full universe only) ──────────────────────────
+    if adjusted_data and full:
         try:
             from app.market_data import compute_market_breadth
             # Fetch mcaps for segmented breadth
@@ -194,8 +197,8 @@ def main() -> None:
     except Exception:
         logger.exception("FII/DII fetch failed")
 
-    # ── Step 5c: Full-universe RS top 50 ─────────────────────────────────────
-    if adjusted_data:
+    # ── Step 5c: Full-universe RS top 50 (full universe only) ─────────────────
+    if adjusted_data and full:
         try:
             from app.market_data import compute_full_universe_rs
             top_rs, sector_rs = compute_full_universe_rs(adjusted_data, top_n=50)
@@ -268,7 +271,7 @@ def main() -> None:
 
     # ── Step 7: Export to CDN ─────────────────────────────────────────────────
     from scripts.export_cdn import export_all
-    export_all(get_supabase_client())
+    export_all(get_supabase_client(), symbols=None if full else (selected_symbols or get_derivatives_universe()))
 
     # ── Step 8: Refresh signal outcomes (track record) ────────────────────────
     try:

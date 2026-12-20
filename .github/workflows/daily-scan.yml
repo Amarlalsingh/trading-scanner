@@ -3,8 +3,11 @@ name: Daily Sync & Scan
 on:
   schedule:
     - cron: '15 3 * * 1-5'   # 03:15 UTC = 08:45 IST — morning refresh (results + watchlist fundamentals)
-    - cron: '30 11 * * 1-5'  # 11:30 UTC = 17:00 IST — primary scan
-    - cron: '30 13 * * 1-5'  # 13:30 UTC = 19:00 IST — fallback (skips if already processed)
+    - cron: '30 11 * * 1-5'  # weekdays: F&O stocks only (~6-8 min; the site's F&O pages + scanner)
+    - cron: '30 3 * * 6'     # Saturday 09:00 IST: every stock (~80 min), also catches everything up
+    # GitHub starts these hours late; fine for the site. The Telegram F&O posts come from fno-picks.yml.
+    # To go back to a full daily sync, drop "--universe derivatives" below (or run this workflow by hand
+    # with universe = all: it rebuilds every stock from EOD2's complete history).
   workflow_dispatch:
     inputs:
       job:
@@ -17,6 +20,12 @@ on:
           - morning-results
           - weekly-fundamentals
           - all
+      universe:
+        description: 'daily-sync: all stocks or F&O only'
+        required: false
+        default: 'all'
+        type: choice
+        options: [all, derivatives]
 
 jobs:
   morning-results:
@@ -79,7 +88,7 @@ jobs:
 
   daily-sync:
     if: >
-      contains(fromJSON('["30 11 * * 1-5","30 13 * * 1-5"]'), github.event.schedule) ||
+      contains(fromJSON('["30 11 * * 1-5","30 3 * * 6"]'), github.event.schedule) ||
       (github.event_name == 'workflow_dispatch' && (github.event.inputs.job == 'daily-sync' || github.event.inputs.job == 'all'))
     runs-on: ubuntu-latest
     steps:
@@ -122,5 +131,8 @@ jobs:
         working-directory: backend-python
         run: |
           FORCE_FLAG=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then FORCE_FLAG="--force"; fi
-          python scripts/daily_run.py --skip-eod2-sync $FORCE_FLAG
+          UNIVERSE="derivatives"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then FORCE_FLAG="--force"; UNIVERSE="${{ github.event.inputs.universe || 'all' }}"; fi
+          # Saturday: full universe; --force because Friday's F&O rows already made the date look processed
+          if [ "${{ github.event.schedule }}" = "30 3 * * 6" ]; then FORCE_FLAG="--force"; UNIVERSE="all"; fi
+          python scripts/daily_run.py --skip-eod2-sync --universe "$UNIVERSE" $FORCE_FLAG

@@ -171,9 +171,9 @@ def calls_for(longs: List[dict], as_of: date) -> Tuple[List[dict], str]:
     return out, "ok"
 
 
-def update_log(log: List[dict], payload: dict) -> Tuple[List[dict], Dict[str, List[dict]]]:
-    """Add today's calls to the log and work out which posted calls to sell at the next open:
-    the stock got a SELL today, or the call is within 2 trading days of expiry."""
+def close_calls(log: List[dict], payload: dict) -> Tuple[List[dict], Dict[str, List[dict]]]:
+    """Which posted calls to sell at the next open: the stock got a SELL today, or the call is within
+    2 trading days of expiry. Marks them CLOSED in the log (saved only if the post goes out)."""
     pos = payload.get("positions") or {}
     sold = {p["symbol"] for p in (pos.get("sell") or []) + (pos.get("stopped") or [])}
     nxt = date.fromisoformat(payload["for_session"])
@@ -187,8 +187,19 @@ def update_log(log: List[dict], payload: dict) -> Tuple[List[dict], Dict[str, Li
         elif date.fromisoformat(e["sell_by"]) <= nxt:
             e.update(status="CLOSED", closed_on=payload["as_of"], why="expiry near")
             expiring.append(e)
+    return log, {"with_stock": with_stock, "expiring": expiring}
+
+
+def add_calls(log: List[dict], calls: List[dict], as_of: str) -> List[dict]:
+    """Log newly posted calls (one open entry per symbol and expiry)."""
     have = {(e["symbol"], e["expiry"]) for e in log if e.get("status") == "OPEN"}
-    for c in payload.get("calls") or []:
+    for c in calls:
         if (c["symbol"], c["expiry"]) not in have:
-            log.append({**c, "posted_on": payload["as_of"], "status": "OPEN"})
-    return log[-300:], {"with_stock": with_stock, "expiring": expiring}
+            log.append({**c, "posted_on": as_of, "status": "OPEN"})
+    return log[-300:]
+
+
+def update_log(log: List[dict], payload: dict) -> Tuple[List[dict], Dict[str, List[dict]]]:
+    """close_calls then add_calls for payload["calls"] (one-step form, used by tests and research)."""
+    log, alerts = close_calls(log, payload)
+    return add_calls(log, payload.get("calls") or [], payload["as_of"]), alerts

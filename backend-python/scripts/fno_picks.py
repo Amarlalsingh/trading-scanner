@@ -58,7 +58,7 @@ TOP_WATCH = 15
 LATEST_KEY = "api/fno_picks.json"
 MAX_STALE_DAYS = 4  # don't send Telegram for data older than this
 IST = timezone(timedelta(hours=5, minutes=30))
-CALLS_WAIT_UNTIL_IST = 21   # before 9 pm IST, hold Telegram for a later run if the F&O file isn't out yet
+CALL_KEYS = ("calls", "calls_status", "calls_sent", "calls_sent_at")   # owned by fno_calls_post.py
 
 TOP_MOMENTUM_TG = 10      # weekly momentum buys listed in Telegram (all on the site)
 
@@ -291,11 +291,8 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         "backtest": BACKTEST_NOTE,
         "telegram_sent": False,
     }
-    try:
-        payload["calls"], payload["calls_status"] = fno_options.calls_for(payload["longs"], as_of)
-    except Exception:
-        logger.exception("call option lookup failed")
-        payload["calls"], payload["calls_status"] = [], "error"
+    # Calls come later, in their own post, once NSE's F&O file is out (scripts/fno_calls_post.py).
+    payload.update(calls=[], calls_status="pending", calls_sent=False)
     return payload
 
 
@@ -383,7 +380,6 @@ def build_messages(payload: dict) -> List[str]:
     pos = payload.get("positions") or {}
     mom = payload.get("momentum") or {}
     alerts = payload.get("call_alerts") or {}
-    calls = payload.get("calls") or []
     weekly = bool(mom.get("fresh"))
     w_new = (mom.get("new") or []) if weekly else []
     w_exit = (mom.get("exits") or []) if weekly else []
@@ -393,7 +389,7 @@ def build_messages(payload: dict) -> List[str]:
     swing_open = {p["symbol"]: p for p in pos.get("open") or []}
     long_open = {x["symbol"]: x for x in mom.get("holding") or []}
     n_sell = len(stopped) + len(trailed) + len(w_exit) + len(call_sold) + len(expiring)
-    n_buy = len(longs) + len(w_new) + len(calls)
+    n_buy = len(longs) + len(w_new)
 
     if payload.get("late"):
         head = [f"📅 <b>{day}</b> · ⚠️ sent late, after the 9:15 am open",
@@ -427,19 +423,13 @@ def build_messages(payload: dict) -> List[str]:
         for p in longs:
             plan = p["plan"]
             b.append(f"<b>{_tag(p['symbol'])}</b> ~{_rs(plan.get('entry'))} · SL {_rs(plan.get('stop'))}")
+        if any(not p.get("repeat") for p in longs):
+            b.append("🎯 Trade options? A call on these may follow in a second post later this evening.")
         blocks.append(b)
     if w_new:
         b = ["🛒 <b>BUY · LONG-TERM</b> (no stop-loss, held for weeks or months)"]
         for x in w_new:
             b.append(f"<b>{_tag(x['symbol'])}</b> ~{_rs(x.get('close'))}")
-        blocks.append(b)
-    if calls:
-        b = ["🎯 <b>OPTION</b> · high risk"]
-        for c in calls:
-            sl = f"SL ₹{c['sl_premium']:g} · " if c.get("sl_premium") else ""
-            b += [f"BUY <b>{_tag(c['symbol'])} {c['strike']:g} CE</b> · {_exp(c['expiry'])} expiry · ~₹{c['premium']:g}",
-                  f"{sl}sell by {_day(c['sell_by'])} at the latest",
-                  f"1 lot ≈ ₹{c['lot_cost']:,} (you can lose all of it)"]
         blocks.append(b)
     if n_sell or n_buy:
         blocks.append(["✋ All our other open picks: hold." + (" Full list below." if weekly else "")])
@@ -479,6 +469,20 @@ def build_messages(payload: dict) -> List[str]:
         lines += ["", "You only hold the picks you bought. That's fine."]
         msgs.append("\n".join(lines))
     return msgs
+
+
+def build_option_message(payload: dict, calls: List[dict]) -> str:
+    """The evening's second post: a call option on each fresh swing buy, once NSE's F&O prices are out."""
+    act = datetime.fromisoformat(payload["for_session"])
+    lines = [f"🎯 <b>OPTION · {act.strftime('%a %d %b').upper()}</b> · high risk · act at the 9:15 am open",
+             "A call on today's swing buy" + ("s" if len(calls) > 1 else "") + ", for those who trade options."]
+    for c in calls:
+        sl = f"SL ₹{c['sl_premium']:g} · " if c.get("sl_premium") else ""
+        lines += ["", f"BUY <b>{_tag(c['symbol'])} {c['strike']:g} CE</b> · {_exp(c['expiry'])} expiry · ~₹{c['premium']:g}",
+                  f"{sl}sell by {_day(c['sell_by'])} at the latest",
+                  f"1 lot ≈ ₹{c['lot_cost']:,} (you can lose all of it)"]
+    lines += ["", "<i>Rules: pinned message · not investment advice</i>"]
+    return "\n".join(lines)
 
 
 def send_telegram(payload: dict) -> bool:
@@ -524,6 +528,8 @@ def publish(payload: dict, telegram: bool = True, force_telegram: bool = False) 
     already = bool(prev and prev.get("as_of") == payload["as_of"] and prev.get("telegram_sent"))
     age = (date.today() - date.fromisoformat(payload["as_of"])).days
 
+    if prev and prev.get("as_of") == payload["as_of"] and not force_telegram:
+        payload.update({k: prev[k] for k in CALL_KEYS if k in prev})   # keep the option post's state on reruns
     if not telegram:
         payload["telegram_sent"] = already
     elif already and not force_telegram:
@@ -531,14 +537,11 @@ def publish(payload: dict, telegram: bool = True, force_telegram: bool = False) 
         payload["telegram_sent"] = True
     elif age > MAX_STALE_DAYS and not force_telegram:
         logger.warning("Telegram: data is %d days old (%s) — not sending", age, payload["as_of"])
-    elif (payload.get("calls_status") == "file_missing" and not force_telegram
-          and _now_ist().date() <= date.fromisoformat(payload["as_of"]) and _now_ist().hour < CALLS_WAIT_UNTIL_IST):
-        logger.warning("Telegram: NSE F&O file for %s not out yet — holding the post for a later run", payload["as_of"])
     else:
         payload["late"] = _now_ist() >= datetime.combine(date.fromisoformat(payload["for_session"]),
                                                         datetime.min.time(), IST).replace(hour=9, minute=15)
         log = (_r2_get_json(fno_options.LOG_KEY) or {}).get("calls", []) if r2_ok else []
-        log, payload["call_alerts"] = fno_options.update_log(log, payload)
+        log, payload["call_alerts"] = fno_options.close_calls(log, payload)
         payload["open_calls"] = [e for e in log if e.get("status") == "OPEN"]
         payload["telegram_sent"] = send_telegram(payload)
         if r2_ok and payload["telegram_sent"]:

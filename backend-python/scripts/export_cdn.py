@@ -13,12 +13,16 @@ import tempfile
 logger = logging.getLogger("export_cdn")
 
 
-def export_all(sb) -> None:
+def export_all(sb, symbols=None) -> None:
     """Upload all JSON snapshots to R2 CDN and bust the cache version.
 
     Args:
         sb: Supabase client
+        symbols: if given, only these symbols' per-symbol files (api/signals/X.json, sr/x.json) are
+            re-uploaded; the combined files are always complete. The F&O-only weekday run passes the
+            F&O list (the per-symbol S/R upload alone takes ~50 min for all ~3,500 stocks).
     """
+    keep = None if symbols is None else {s.upper() for s in symbols}
     from app.r2_storage import get_r2_client, BUCKET, ACCESS_KEY, upload_cache_version
 
     if not ACCESS_KEY:
@@ -72,9 +76,12 @@ def export_all(sb) -> None:
                 signals_by_symbol[symbol].append(signal)
         
         # Upload per-symbol signal files
+        n = 0
         for symbol, symbol_signals in signals_by_symbol.items():
-            upload(f'api/signals/{symbol}.json', symbol_signals)
-        logger.info("CDN: %d per-symbol signal files uploaded", len(signals_by_symbol))
+            if keep is None or symbol.upper() in keep:
+                upload(f'api/signals/{symbol}.json', symbol_signals)
+                n += 1
+        logger.info("CDN: %d per-symbol signal files uploaded", n)
 
         # fundamentals.json
         rows = fetch_all('fundamentals')
@@ -130,10 +137,13 @@ def export_all(sb) -> None:
         # sr.json — support/resistance keyed by symbol + individual files
         sr_rows = [r for r in all_market if r['sector'].startswith('_sr_')]
         upload('api/sr.json', {r['sector'].replace('_sr_', ''): r['data'] for r in sr_rows})
+        n = 0
         for r in sr_rows:
-            sym = r['sector'].replace('_sr_', '').lower()
-            upload(f'sr/{sym}.json', r['data'])
-        logger.info("CDN: sr.json + %d individual S/R files", len(sr_rows))
+            sym = r['sector'].replace('_sr_', '')
+            if keep is None or sym.upper() in keep:
+                upload(f'sr/{sym.lower()}.json', r['data'])
+                n += 1
+        logger.info("CDN: sr.json + %d individual S/R files", n)
 
         # Bust cache so frontend fetches fresh data
         upload_cache_version()

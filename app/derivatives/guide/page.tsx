@@ -26,13 +26,13 @@ export default function GuidePage() {
 
       <div className="space-y-7 text-body text-[var(--text-muted)] leading-relaxed">
         <Step n="0" title="What arrives each evening">
-          <p>Usually between 7 and 8 pm IST, once NSE publishes the day&apos;s option prices, the post names the day to act on, for example &quot;MON 21 DEC · act at the 9:15 am open&quot;. Prices shown are that day&apos;s close.</p>
+          <p>The main post comes around 5:30–6:30 pm IST, once NSE publishes the day&apos;s stock prices. It names the day to act on, for example &quot;MON 21 DEC · act at the 9:15 am open&quot;. Prices shown are that day&apos;s close.</p>
           <p>If a post ever arrives after the 9:15 am open, its first line says &quot;sent late&quot;. Check the live price before you act on it.</p>
           <ul className="list-disc pl-5 mt-2 space-y-1">
             <li><B>⛔ SELL</B>: picks posted earlier that should now be sold. If you don&apos;t own one, ignore the line.</li>
             <li><B>🛒 BUY · SWING</B>: new picks with a stop-loss (SL), strongest first.</li>
             <li><B>🛒 BUY · LONG-TERM</B> (Fridays): stocks in a strong weekly uptrend, held for weeks or months, with no stop-loss.</li>
-            <li><B>🎯 OPTION</B>: a call option on a swing pick, for those who trade options.</li>
+            <li><B>🎯 OPTION</B>: a separate, later post (usually 7–8:30 pm, once NSE publishes option prices) with a call option on a new swing pick, for those who trade options. Some days there is none.</li>
             <li><B>📊 and 📋</B> (Fridays): every pick closed that week, losses included, and every pick still open.</li>
           </ul>
           <p className="mt-2">The same picks, with more detail, are on the <Link href="/derivatives" className="text-accent hover:underline">F&amp;O page</Link>.</p>

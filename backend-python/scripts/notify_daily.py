@@ -4,6 +4,7 @@ Called from daily_run.py after data pipeline completes.
 Keeps all notification logic in one place, separate from data ingestion.
 """
 import logging
+import os
 
 logger = logging.getLogger("notify_daily")
 
@@ -16,7 +17,12 @@ def send_all(today_signals: list, adjusted_data: dict, sb) -> None:
         adjusted_data: Symbol → DataFrame map from ingest step (for chart generation)
         sb: Supabase client
     """
-    _send_telegram(today_signals, adjusted_data, sb)
+    # The Telegram channel is F&O-only now (scripts/fno_picks.py). These general posts (signal alerts,
+    # Signal of the Day, market summary, result alerts) are off unless GENERAL_TELEGRAM=1.
+    if os.getenv("GENERAL_TELEGRAM", "0") == "1":
+        _send_telegram(today_signals, adjusted_data, sb)
+    else:
+        logger.info("Telegram: general signal posts are off (set GENERAL_TELEGRAM=1 to send)")
     _send_twitter(today_signals, sb)
 
 

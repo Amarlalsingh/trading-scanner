@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""First step of the F&O picks workflow: decide in a few seconds what this run needs to do, so runs with
+nothing to do cost under a minute of GitHub Actions time. It never waits for data; a later trigger retries.
+
+Writes to $GITHUB_OUTPUT (and prints):
+  picks=true  the main post for the latest trading day isn't out and NSE's stock file for it is
+  calls=true  the option post may be due: the main post is out (or is being made in this run), the option post
+              isn't, it is before 9 am IST on the day to act, and NSE's F&O file for that day is out
+  any=true    either of the above
+
+NSE publishes the stock file about 4:35 pm IST and the F&O file about 6:20-7:50 pm IST.
+Standard library only, so it runs before any dependencies are installed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from app import nse_calendar  # noqa: E402
+
+IST = timezone(timedelta(hours=5, minutes=30))
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
+      "Referer": "https://www.nseindia.com/"}
+CM_URL = "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{d}_F_0000.csv.zip"
+FO_URL = "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{d}_F_0000.csv.zip"
+CDN = os.getenv("R2_PUBLIC_URL") or "https://trading-scanner.amarlalsingh1503.workers.dev"
+STOCK_FILE_AFTER = (16, 40)   # IST; before this, today's data can't be in yet
+
+
+def head_ok(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA, method="HEAD"), timeout=20) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def latest_payload() -> dict:
+    try:
+        req = urllib.request.Request(f"{CDN.rstrip('/')}/api/fno_picks.json?t={int(time.time())}", headers=UA)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read())
+    except Exception as e:
+        print(f"could not read the published payload: {e}")
+        return {}
+
+
+def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok) -> dict:
+    today = now.date()
+    after = (now.hour, now.minute) >= STOCK_FILE_AFTER
+    data_day = today if nse_calendar.is_trading_day(today) and after else nse_calendar.prev_session(today)
+    key = data_day.strftime("%Y%m%d")
+    sent = bool(payload.get("as_of") and payload["as_of"] >= data_day.isoformat() and payload.get("telegram_sent"))
+    notes = []
+
+    picks = False
+    if job in ("picks", "both"):
+        if sent and not force:
+            notes.append(f"main post for {payload['as_of']} already sent")
+        elif data_day == today and not file_out(CM_URL.format(d=key)):
+            notes.append(f"NSE stock file for {data_day} not out yet")
+        else:
+            picks = True
+
+    calls = False
+    if job in ("calls", "both"):
+        day = data_day if picks else (date.fromisoformat(payload["as_of"]) if payload.get("as_of") else None)
+        nxt = nse_calendar.next_session(day) if day else None
+        if day is None:
+            notes.append("no payload yet")
+        elif not picks and not payload.get("telegram_sent"):
+            notes.append(f"main post for {day} not sent yet")
+        elif not picks and (payload.get("calls_sent") or payload.get("calls_status") not in ("pending", "send_failed")):
+            notes.append(f"option post for {day} already handled")
+        elif now >= datetime(nxt.year, nxt.month, nxt.day, 9, 0, tzinfo=IST):
+            notes.append(f"too late for {day}'s option post")
+        elif not file_out(FO_URL.format(d=day.strftime("%Y%m%d"))):
+            notes.append(f"NSE F&O file for {day} not out yet")
+        else:
+            calls = True
+    return {"picks": picks, "calls": calls, "any": picks or calls, "data_day": data_day.isoformat(), "notes": notes}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--job", choices=["picks", "calls", "both"], default="both")
+    ap.add_argument("--force", action="store_true", help="redo the main post even if already sent")
+    a = ap.parse_args()
+    d = decide(a.job, a.force, datetime.now(IST), latest_payload())
+    print(json.dumps(d))
+    path = os.getenv("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a") as f:
+            for k in ("picks", "calls", "any"):
+                f.write(f"{k}={'true' if d[k] else 'false'}\n")
+
+
+if __name__ == "__main__":
+    main()

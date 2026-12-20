@@ -1,5 +1,5 @@
 """Checks for the evening F&O post: trading calendar, call picking and its log, message text, and when publish()
-sends. Nothing here talks to Telegram, R2 or NSE.
+sends, the workflow gate and the option post. Nothing here talks to Telegram, R2 or NSE.
 
     cd backend-python && python -m unittest tests.test_fno_delivery -v
 """
@@ -122,7 +122,7 @@ def _payload(**kw):
             {"symbol": "ABC", "rank": 1, "plan": {"entry": 1000.0, "stop": 930.0}, "context": {"close": 1000.0}}],
          "positions": {"sell": [], "stopped": [{"symbol": "OLD", "gain_pct": -0.04}], "open": [], "closed": []},
          "momentum": {"fresh": False, "new": [], "exits": [], "holding": []},
-         "calls": [], "calls_status": "ok", "shorts": [], "telegram_sent": False}
+         "calls": [], "calls_status": "pending", "shorts": [], "telegram_sent": False}
     p.update(kw)
     return p
 
@@ -147,37 +147,123 @@ class Messages(unittest.TestCase):
 
 
 class Publish(unittest.TestCase):
-    """publish() holds the post while NSE's F&O file is missing (before 9 pm IST) and marks late posts."""
+    """publish() flags late posts and keeps the option post's state when the main post is recomputed."""
 
-    def run_publish(self, payload, now_ist, force=False):
-        stub = types.SimpleNamespace(ACCESS_KEY=None, upload_cache_version=lambda: None)
-        sent = []
+    def run_publish(self, payload, now_ist, prev=None, force=False):
+        stub = types.SimpleNamespace(ACCESS_KEY="x" if prev else None, upload_cache_version=lambda: None)
+        sent, put = [], {}
         with mock.patch.dict(sys.modules, {"app.r2_storage": stub}), \
              mock.patch.object(fno_picks, "_now_ist", return_value=now_ist), \
+             mock.patch.object(fno_picks, "_r2_get_json", side_effect=lambda k: prev if k == fno_picks.LATEST_KEY else None), \
+             mock.patch.object(fno_picks, "_r2_put_json", side_effect=lambda k, d: put.__setitem__(k, d)), \
              mock.patch.object(fno_picks, "date", wraps=date) as dt, \
              mock.patch.object(fno_picks, "send_telegram", side_effect=lambda p: sent.append(p) or True):
             dt.today.return_value = now_ist.date()
             dt.fromisoformat = date.fromisoformat
             out = fno_picks.publish(payload, force_telegram=force)
-        return out, sent
+        return out, sent, put
 
     def at(self, s):
         return datetime.fromisoformat(s).replace(tzinfo=fno_picks.IST)
 
-    def test_holds_until_file_or_9pm(self):
-        p = _payload(as_of="2026-12-21", for_session="2026-12-22", calls_status="file_missing")
-        _, sent = self.run_publish(dict(p), self.at("2026-12-21T19:00"))
-        self.assertEqual(sent, [])
-        _, sent = self.run_publish(dict(p), self.at("2026-12-21T21:05"))
-        self.assertEqual(len(sent), 1)
-        self.assertFalse(sent[0]["late"])
-
     def test_late_flag(self):
         p = _payload(as_of="2026-12-21", for_session="2026-12-22")
-        _, sent = self.run_publish(dict(p), self.at("2026-12-22T10:40"))
+        _, sent, _ = self.run_publish(dict(p), self.at("2026-12-22T10:40"))
         self.assertTrue(sent[0]["late"])
-        _, sent = self.run_publish(dict(p), self.at("2026-12-21T19:30"))
+        _, sent, _ = self.run_publish(dict(p), self.at("2026-12-21T17:40"))
         self.assertFalse(sent[0]["late"])
+
+    def test_rerun_keeps_option_state(self):
+        prev = _payload(as_of="2026-12-21", for_session="2026-12-22", telegram_sent=True, calls_sent=True,
+                        calls=[{"symbol": "ABC"}], calls_status="ok")
+        out, sent, put = self.run_publish(_payload(as_of="2026-12-21", for_session="2026-12-22"), self.at("2026-12-21T22:30"), prev)
+        self.assertEqual(sent, [])                                   # main post not sent twice
+        self.assertTrue(out["calls_sent"])
+        self.assertEqual(put[fno_picks.LATEST_KEY]["calls"], [{"symbol": "ABC"}])
+
+
+import fno_gate  # noqa: E402
+import fno_calls_post  # noqa: E402
+
+
+class Gate(unittest.TestCase):
+    def at(self, s):
+        return datetime.fromisoformat(s).replace(tzinfo=fno_gate.IST)
+
+    def test_picks_waits_for_the_stock_file_without_sleeping(self):
+        old = {"as_of": "2026-12-18", "telegram_sent": True, "calls_sent": True}
+        d = fno_gate.decide("picks", False, self.at("2026-12-21T17:35"), old, file_out=lambda u: False)
+        self.assertFalse(d["any"])
+        d = fno_gate.decide("picks", False, self.at("2026-12-21T17:35"), old, file_out=lambda u: True)
+        self.assertTrue(d["picks"])
+        d = fno_gate.decide("picks", False, self.at("2026-12-21T15:00"), old, file_out=lambda u: True)
+        self.assertFalse(d["picks"])                                  # before 4:40 pm: Friday's post is out
+
+    def test_calls_need_main_post_and_fo_file(self):
+        p = {"as_of": "2026-12-21", "telegram_sent": True, "calls_sent": False, "calls_status": "pending"}
+        fo_only = lambda u: "_FO_" in u
+        d = fno_gate.decide("both", False, self.at("2026-12-21T19:20"), p, file_out=fo_only)
+        self.assertEqual((d["picks"], d["calls"]), (False, True))
+        d = fno_gate.decide("both", False, self.at("2026-12-21T19:20"), p, file_out=lambda u: False)
+        self.assertFalse(d["any"])
+        d = fno_gate.decide("calls", False, self.at("2026-12-21T19:20"), dict(p, calls_sent=True), file_out=fo_only)
+        self.assertFalse(d["calls"])
+        d = fno_gate.decide("calls", False, self.at("2026-12-22T09:05"), p, file_out=fo_only)
+        self.assertFalse(d["calls"])                                  # past 9 am on the act day
+
+    def test_both_does_picks_then_calls_when_main_post_missing(self):
+        old = {"as_of": "2026-12-18", "telegram_sent": True, "calls_sent": True}
+        d = fno_gate.decide("both", False, self.at("2026-12-21T19:20"), old, file_out=lambda u: True)
+        self.assertEqual((d["picks"], d["calls"]), (True, True))
+
+    def test_old_payload_never_gets_an_option_post(self):
+        p = {"as_of": "2026-12-18", "telegram_sent": True}            # made before the option post existed
+        d = fno_gate.decide("both", False, self.at("2026-12-20T12:00"), p, file_out=lambda u: True)
+        self.assertFalse(d["any"])
+        self.assertIn("already handled", fno_calls_post.should_run(dict(p, for_session="2026-12-21"), self.at("2026-12-20T12:00")))
+
+    def test_holiday(self):
+        p = {"as_of": "2026-12-24", "telegram_sent": True, "calls_sent": True}
+        d = fno_gate.decide("both", False, self.at("2026-12-25T19:20"), p, file_out=lambda u: True)
+        self.assertFalse(d["any"])
+
+
+class OptionPost(unittest.TestCase):
+    def at(self, s):
+        return datetime.fromisoformat(s).replace(tzinfo=fno_picks.IST)
+
+    CALL = {"symbol": "ABC", "strike": 1040.0, "expiry": "2027-01-25", "contract": "ABC 1040 CE 25 Jan", "premium": 31.5,
+            "lot": 500, "lot_cost": 15750, "sell_by": "2027-01-21", "sl_premium": 9.4}
+
+    def test_posts_once_and_logs(self):
+        p = _payload(as_of="2026-12-21", for_session="2026-12-22", telegram_sent=True)
+        with mock.patch.object(fno_options, "calls_for", return_value=([dict(self.CALL)], "ok")):
+            p, log, msg = fno_calls_post.run(p, self.at("2026-12-21T19:30"), send=False, log=[])
+        self.assertIn("OPTION · TUE 22 DEC", msg)
+        self.assertIn("#ABC 1040 CE", msg)
+        self.assertIn("SL ₹9.4", msg)
+        self.assertTrue(p["calls_sent"])
+        self.assertEqual([e["status"] for e in log], ["OPEN"])
+        _, _, msg2 = fno_calls_post.run(p, self.at("2026-12-21T20:30"), send=False, log=log)
+        self.assertIsNone(msg2)
+
+    def test_file_missing_retries_later(self):
+        p = _payload(as_of="2026-12-21", for_session="2026-12-22", telegram_sent=True)
+        with mock.patch.object(fno_options, "calls_for", return_value=([], "file_missing")):
+            p, _, msg = fno_calls_post.run(p, self.at("2026-12-21T19:00"), send=False, log=[])
+        self.assertIsNone(msg)
+        self.assertFalse(p.get("calls_sent"))
+
+    def test_no_main_post_or_too_late(self):
+        p = _payload(as_of="2026-12-21", for_session="2026-12-22")
+        self.assertIn("not sent", fno_calls_post.should_run(p, self.at("2026-12-21T19:00")))
+        p["telegram_sent"] = True
+        self.assertIn("too late", fno_calls_post.should_run(p, self.at("2026-12-22T09:00")))
+
+    def test_main_post_mentions_option_post_not_calls(self):
+        m = fno_picks.build_messages(_payload())
+        self.assertNotIn("CE", m[0])
+        self.assertIn("may follow in a second post", m[0])
 
 
 if __name__ == "__main__":

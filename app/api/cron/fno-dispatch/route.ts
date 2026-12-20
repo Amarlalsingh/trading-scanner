@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
 
-// On-time trigger for the evening F&O picks. GitHub starts this repo's scheduled workflows
+// On-time trigger for the evening F&O posts. GitHub starts this repo's scheduled workflows
 // 5-21 hours late, but a workflow_dispatch starts within a minute. Vercel Cron (vercel.json)
-// calls this route on weekday evenings; the workflow then waits for NSE's F&O file and exits
-// early if the post is already out, so an extra call is harmless.
+// calls this route on weekday evenings with ?job=picks (main post) or ?job=both (option post,
+// plus the main post if it is still missing). The workflow's first step exits in seconds when
+// nothing is due, so an extra call is harmless.
 //
 // Needs two Vercel environment variables (Production):
 //   CRON_SECRET        any long random string; Vercel sends it as "Authorization: Bearer <CRON_SECRET>"
@@ -24,6 +25,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
   }
 
+  const asked = new URL(req.url).searchParams.get('job') || 'both'
+  const job = ['picks', 'calls', 'both'].includes(asked) ? asked : 'both'
+
   const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
     method: 'POST',
     headers: {
@@ -32,7 +36,7 @@ export async function GET(req: Request) {
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'scanbreakout-cron',
     },
-    body: JSON.stringify({ ref: 'main' }),
+    body: JSON.stringify({ ref: 'main', inputs: { job } }),
     cache: 'no-store',
   })
   if (res.status !== 204) {
@@ -40,5 +44,5 @@ export async function GET(req: Request) {
     console.error('fno-dispatch failed', res.status, detail)
     return NextResponse.json({ ok: false, status: res.status, detail }, { status: 502 })
   }
-  return NextResponse.json({ ok: true, dispatched: WORKFLOW, at: new Date().toISOString() })
+  return NextResponse.json({ ok: true, dispatched: WORKFLOW, job, at: new Date().toISOString() })
 }

@@ -9,12 +9,20 @@
   },
   "crons": [
     {
-      "path": "/api/cron/fno-dispatch",
-      "schedule": "40 13 * * 1-5"
+      "path": "/api/cron/fno-dispatch?job=picks",
+      "schedule": "5 12 * * 1-5"
     },
     {
-      "path": "/api/cron/fno-dispatch?retry=1",
-      "schedule": "10 15 * * 1-5"
+      "path": "/api/cron/fno-dispatch?job=both",
+      "schedule": "50 13 * * 1-5"
+    },
+    {
+      "path": "/api/cron/fno-dispatch?job=both&retry=1",
+      "schedule": "40 14 * * 1-5"
+    },
+    {
+      "path": "/api/cron/fno-dispatch?job=both&retry=2",
+      "schedule": "45 15 * * 1-5"
     }
   ]
 }
