@@ -38,7 +38,7 @@ def get_candles_for_symbol(symbol: str, days: int = 500) -> list:
                 pass
 
     # Fallback: fetch from R2
-    r2_url = os.getenv('R2_PUBLIC_URL', 'https://trading-scanner.amarlalsingh1503.workers.dev')
+    r2_url = os.getenv('R2_PUBLIC_URL', '').strip() or 'https://trading-scanner.amarlalsingh1503.workers.dev'
     if r2_url:
         try:
             import httpx

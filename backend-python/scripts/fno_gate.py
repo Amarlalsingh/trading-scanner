@@ -29,7 +29,7 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, 
       "Referer": "https://www.nseindia.com/"}
 CM_URL = "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{d}_F_0000.csv.zip"
 FO_URL = "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{d}_F_0000.csv.zip"
-CDN = os.getenv("R2_PUBLIC_URL") or "https://trading-scanner.amarlalsingh1503.workers.dev"
+CDN = (os.getenv("R2_PUBLIC_URL") or "").strip() or "https://trading-scanner.amarlalsingh1503.workers.dev"
 STOCK_FILE_AFTER = (16, 40)   # IST; before this, today's data can't be in yet
 
 

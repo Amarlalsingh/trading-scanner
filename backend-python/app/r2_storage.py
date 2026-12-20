@@ -7,7 +7,7 @@ ACCOUNT_ID = os.getenv('R2_ACCOUNT_ID', '57c81412dfd26daa4415ddb7518be3b0')
 ACCESS_KEY  = os.getenv('R2_ACCESS_KEY_ID')
 SECRET_KEY  = os.getenv('R2_SECRET_ACCESS_KEY')
 BUCKET      = os.getenv('R2_BUCKET', 'nse-candles')
-PUBLIC_URL  = os.getenv('R2_PUBLIC_URL', '').rstrip('/')  # e.g. https://pub-xxx.r2.dev
+PUBLIC_URL  = os.getenv('R2_PUBLIC_URL', '').strip().rstrip('/')  # e.g. https://pub-xxx.r2.dev
 
 _client = None
 
