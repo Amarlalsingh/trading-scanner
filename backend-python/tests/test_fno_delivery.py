@@ -181,6 +181,18 @@ class Publish(unittest.TestCase):
         self.assertTrue(out["calls_sent"])
         self.assertEqual(put[fno_picks.LATEST_KEY]["calls"], [{"symbol": "ABC"}])
 
+    def test_rerun_of_old_format_post_never_gets_option_post(self):
+        # 20 Dec 2026: a rerun of Friday's picks (published before the option post existed) reset them
+        # to "pending", and the option post went out on a Sunday.
+        prev = _payload(as_of="2026-12-18", for_session="2026-12-21", telegram_sent=True)
+        for k in fno_picks.CALL_KEYS:
+            prev.pop(k, None)
+        out, sent, put = self.run_publish(_payload(as_of="2026-12-18", for_session="2026-12-21"),
+                                          self.at("2026-12-20T20:15"), prev)
+        self.assertEqual(sent, [])
+        self.assertEqual(put[fno_picks.LATEST_KEY]["calls_status"], "legacy")
+        self.assertIn("handled", fno_calls_post.should_run(put[fno_picks.LATEST_KEY], self.at("2026-12-20T20:16")))
+
 
 import fno_gate  # noqa: E402
 import fno_calls_post  # noqa: E402

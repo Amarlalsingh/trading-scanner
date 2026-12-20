@@ -530,6 +530,9 @@ def publish(payload: dict, telegram: bool = True, force_telegram: bool = False) 
 
     if prev and prev.get("as_of") == payload["as_of"] and not force_telegram:
         payload.update({k: prev[k] for k in CALL_KEYS if k in prev})   # keep the option post's state on reruns
+        if "calls_status" not in prev:
+            # Published before the separate option post existed: it never gets one on a rerun.
+            payload.update(calls=[], calls_status="legacy", calls_sent=False)
     if not telegram:
         payload["telegram_sent"] = already
     elif already and not force_telegram:
