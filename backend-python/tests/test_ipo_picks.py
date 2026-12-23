@@ -125,6 +125,12 @@ class Posts(unittest.TestCase):
         _, sent = self.day(BASE + [108, 109, 92], prev=p)
         self.assertEqual(sent, [])
 
+    def test_only_posted_buys_are_listed_as_open_or_closed(self):
+        for closes, key in ((BASE + [108, 109], "open"), (BASE + [108, 109, 92], "closed")):
+            f = frame(closes)
+            self.assertEqual(ipo_picks.compute({"ABC": f}, INFO)[key], [])
+            self.assertEqual([r["symbol"] for r in ipo_picks.compute({"ABC": f}, INFO, {"ABC"})[key]], ["ABC"])
+
     def test_missed_evening_still_gets_its_sell(self):
         p, _ = self.day(BASE + [108])
         _, sent = self.day(BASE + [108, 109, 92, 91], prev=p)

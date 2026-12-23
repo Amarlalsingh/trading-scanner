@@ -447,35 +447,32 @@ def build_long_candidates(prepared: Dict[str, pd.DataFrame], t_of=None,
     return out
 
 
-POSITION_LOOKBACK = 250   # sessions of past buys replayed to find the picks still held
+def track_buys(prepared: Dict[str, pd.DataFrame], posted: Dict[str, Iterable[str]]) -> List[dict]:
+    """Every daily buy we posted on Telegram, followed under the exit rule.
 
-
-def track_buys(prepared: Dict[str, pd.DataFrame], mom_list: Optional[MomentumList] = None,
-               top_n: int = 10, lookback: int = POSITION_LOOKBACK) -> List[dict]:
-    """Every daily buy of the last ``lookback`` sessions, followed under the exit rule.
-
-    Replays each past session with the live ranking (the top ``top_n`` tier A/B
-    buys), so it is a pure function of the price data. One position per stock:
-    a stock picked again while still held is a repeat of that position, not a new
-    one. Each position: symbol, pick_date, entry (next open), stop, high_close,
-    trail_level (a close below it sells), gain_pct, days, times (buy days while
-    held) and status:
+    ``posted``: symbol -> the trading dates (ISO) whose close the posted BUY came from. A pick that was never
+    posted is not a position: nobody was told to buy it, so nobody must be told to sell it. Prices, stops and
+    exits are recomputed from the price data, so a later split changes nothing. One position per stock: a stock
+    posted again while still held is a repeat of that position, not a new one. Each position: symbol, pick_date,
+    entry (next open), stop, high_close, trail_level (a close below it sells), gain_pct, days, times (buy days
+    while held) and status:
       OPEN    still held after today's close
       SELL    today's close is 15% below the highest close: sell at the next open
       STOPPED the stop traded today
       CLOSED  exited before today (exit_date, exit_px, ret_pct)
     Today's buys are not included (they start at the next open).
     """
-    mom_list = mom_list if mom_list is not None else MomentumList(prepared)
-    days = sorted(set().union(*[set(d.date.iloc[-lookback - 1:-1]) for d in prepared.values()]))[-lookback:]
-    pos = {s: pd.Series(np.arange(len(d)), index=pd.DatetimeIndex(d.date)) for s, d in prepared.items()}
-    sigs = {s: detect(d, range(max(0, len(d) - lookback - 1), len(d) - 1)) for s, d in prepared.items()}
     picks: Dict[str, List[Tuple[pd.Timestamp, int, float]]] = {}
-    for day in days:
-        t_of = lambda s, d, day=day: int(pos[s][day]) if day in pos[s].index else None
-        cands = build_long_candidates(prepared, t_of=t_of, signals=sigs, mom_list=mom_list)
-        for c in [c for c in cands if c.tier in ("A", "B")][:top_n]:
-            picks.setdefault(c.symbol, []).append((pd.Timestamp(day), c.t, c.plan["stop"]))
+    for s, dates in posted.items():
+        d = prepared.get(s)
+        if d is None:
+            continue
+        idx = pd.DatetimeIndex(d.date)
+        for day in sorted({pd.Timestamp(x) for x in dates}):
+            t = int(idx.searchsorted(day))
+            if t < len(d) - 1 and idx[t] == day:
+                stop = float(d.low.iloc[max(0, t - STOP_LOOKBACK + 1):t + 1].min())
+                picks.setdefault(s, []).append((day, t, stop))
     trail = 1 - EXIT_RULE["trail_pct"] / 100
     out: List[dict] = []
     for s, ps in picks.items():
@@ -730,13 +727,19 @@ def momentum_state(d: pd.DataFrame, allowed=None) -> Optional[dict]:
     return out
 
 
-def weekly_momentum(prepared: Dict[str, pd.DataFrame], mom_list: Optional[MomentumList] = None) -> dict:
+def weekly_momentum(prepared: Dict[str, pd.DataFrame], mom_list: Optional[MomentumList] = None,
+                    posted: Optional[Dict[str, Iterable[str]]] = None) -> dict:
     """New buys / exits for the last completed week and stocks still held under the rule.
-    Entries only count for stocks on the monthly momentum list at the signal close."""
+    A new buy must be on the monthly momentum list at the signal close. An earlier one only counts as held if we
+    posted it: ``posted`` maps symbol -> the week-ending dates (ISO) of its posted BUYs."""
     mom_list = mom_list if mom_list is not None else MomentumList(prepared)
     states = {}
     for s, d in prepared.items():
-        st = momentum_state(d, allowed=lambda day, s=s: mom_list.has(s, day))
+        w = weekly_bars(d)
+        if len(w) < MOM_MIN_WEEKS:
+            continue
+        last, weeks = d.date.iloc[int(w.end.iloc[-1])], set((posted or {}).get(s, ()))
+        st = momentum_state(d, allowed=lambda day: day.date().isoformat() in weeks or (day == last and mom_list.has(s, day)))
         if st:
             st["list_rank"] = mom_list.rank(s, d.date.iloc[-1])
             mom = d["mom12"].iloc[-1]

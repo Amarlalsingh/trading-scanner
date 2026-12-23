@@ -139,6 +139,7 @@ export default function IpoPage() {
               <li>Buy at the next open after the first close above that high. Each stock is bought only once.</li>
               <li>The stop-loss is the 3-week low. If a month ends close to where it began after a wide swing, the stop-loss moves up to just under that month&apos;s low. It never moves down.</li>
               <li>Sell half at 1.8 times the buying price and the rest at 2 times.</li>
+              <li>Stocks that broke out before we posted a buy for them are not shown.</li>
             </ol>
           </details>
         </div>
@@ -146,7 +147,7 @@ export default function IpoPage() {
           ? <Section title="Buy at the next open" tone="text-bull" rows={data.buys} {...shared} />
           : <p className="px-3 py-3 text-body text-[var(--text-muted)] border-b border-[var(--border)]/60">No new breakouts today.</p>}
         <Section title="Close to a breakout" note="Within 10% of the high of their first 3 weeks." rows={data.near} {...shared} />
-        <Section title="Open trades" note="Every breakout still open under the rule. The percentage is the change since the buying price." rows={data.open} {...shared} />
+        <Section title="Open trades" note="Buys we posted on Telegram that are still open. The percentage is the change since the buying price." rows={data.open} {...shared} />
         <Section title="In their first 3 weeks" note="Too early to buy. The range is still forming." rows={data.base} {...shared} />
         <Section title="Further away" fold rows={data.watch} {...shared} />
         <Section title="Closed in the last 90 days" fold rows={data.closed} {...shared} />

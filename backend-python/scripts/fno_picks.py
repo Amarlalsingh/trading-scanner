@@ -56,6 +56,7 @@ TOP_LONG = 10
 TOP_SHORT = 5
 TOP_WATCH = 15
 LATEST_KEY = "api/fno_picks.json"
+POSTED_KEY = "api/fno_posted.json"      # which BUYs went out on Telegram
 MAX_STALE_DAYS = 4  # don't send Telegram for data older than this
 IST = timezone(timedelta(hours=5, minutes=30))
 CALL_KEYS = ("calls", "calls_status", "calls_sent", "calls_sent_at")   # owned by fno_calls_post.py
@@ -134,9 +135,9 @@ def _round(p: Optional[float]) -> Optional[float]:
     return round(float(p), 2)
 
 
-def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
+def compute_picks(frames: Dict[str, pd.DataFrame], posted: dict, top_long: int = TOP_LONG,
                   top_short: int = TOP_SHORT) -> dict:
-    """Scan, rank and return the JSON payload (no side effects)."""
+    """Scan, rank and return the JSON payload (no side effects). ``posted``: the BUYs we sent (load_posted())."""
     last_dates = {}
     for sym, df in frames.items():
         if df is None or len(df) == 0:
@@ -172,7 +173,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
     buys = [c for c in long_cands if c.tier in ("A", "B")]
     watch = [c for c in long_cands if c.tier == "WATCH"]
     try:
-        positions = fno_setups.track_buys(prepared, mom_list, top_n=top_long)
+        positions = fno_setups.track_buys(prepared, posted["swing"])
     except Exception:
         logger.exception("position tracking failed")
         positions = None
@@ -239,7 +240,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
         }
 
     followers = fno_setups.ema_followers(prepared)
-    mom = fno_setups.weekly_momentum(prepared, mom_list=mom_list)
+    mom = fno_setups.weekly_momentum(prepared, mom_list=mom_list, posted=posted["long"])
     turns = fno_setups.turnaround_watch(prepared, mom_list=mom_list)
     try:
         sectors = fno_sectors.sector_strength(prepared)
@@ -299,7 +300,7 @@ def compute_picks(frames: Dict[str, pd.DataFrame], top_long: int = TOP_LONG,
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
 def pack_positions(positions: Optional[List[dict]], today_buys: set) -> Optional[dict]:
-    """Daily buys still held, to sell, stopped today, and recently closed (see fno_setups.track_buys)."""
+    """Posted daily buys still held, to sell, stopped today, and recently closed (see fno_setups.track_buys)."""
     if positions is None:
         return None
 
@@ -313,7 +314,7 @@ def pack_positions(positions: Optional[List[dict]], today_buys: set) -> Optional
     closed = sorted(by("CLOSED"), key=lambda p: p["exit_date"], reverse=True)
     return {"sell": by("SELL"), "stopped": by("STOPPED"),
             "open": sorted(by("OPEN"), key=lambda p: -p["gain_pct"]),
-            "closed": closed[:30], "lookback": fno_setups.POSITION_LOOKBACK}
+            "closed": closed[:30]}
 
 
 def _day(iso: str) -> str:
@@ -390,6 +391,7 @@ def build_messages(payload: dict) -> List[str]:
     long_open = {x["symbol"]: x for x in mom.get("holding") or []}
     n_sell = len(stopped) + len(trailed) + len(w_exit) + len(call_sold) + len(expiring)
     n_buy = len(longs) + len(w_new)
+    still_open = (set(swing_open) | set(long_open) | {e["symbol"] for e in payload.get("open_calls") or []})
 
     if payload.get("late"):
         head = [f"📅 <b>{day}</b> · ⚠️ sent late, after the 9:15 am open",
@@ -397,7 +399,7 @@ def build_messages(payload: dict) -> List[str]:
     else:
         head = [f"📅 <b>{day}</b> · act at the 9:15 am open"]
     if not n_sell and not n_buy:
-        head.append(f"✅ Nothing to do on {dname}. Hold all our open picks.")
+        head.append(f"✅ Nothing to do on {dname}." + (" Hold all our open picks." if still_open else ""))
         blocks = [head]
     else:
         head.append(" · ".join(x for x in (f"{n_sell} to sell" if n_sell else "", f"{n_buy} to buy" if n_buy else "") if x))
@@ -431,7 +433,7 @@ def build_messages(payload: dict) -> List[str]:
         for x in w_new:
             b.append(f"<b>{_tag(x['symbol'])}</b> ~{_rs(x.get('close'))}")
         blocks.append(b)
-    if n_sell or n_buy:
+    if (n_sell or n_buy) and still_open:
         blocks.append(["✋ All our other open picks: hold." + (" Full list below." if weekly else "")])
     msgs = _pack(blocks)
     msgs[-1] += "\n\n<i>Rules: pinned message · not investment advice</i>"
@@ -516,6 +518,33 @@ def _r2_put_json(key: str, data: dict) -> None:
         os.unlink(path)
 
 
+def load_posted() -> dict:
+    """Every BUY sent on Telegram: {"since": as_of, "swing": {symbol: [as_of, ...]}, "long": {symbol: [week_ending, ...]}}.
+    Only these are treated as held. It starts empty at the first post (24 Dec 2026); the buys posted
+    before that are deliberately not in it. A failed read raises: carrying on without the record would drop people's SELL posts."""
+    from app.r2_storage import ACCESS_KEY, BUCKET, get_r2_client
+    if ACCESS_KEY:
+        try:
+            return json.loads(get_r2_client().get_object(Bucket=BUCKET, Key=POSTED_KEY)["Body"].read())
+        except Exception as e:
+            if (getattr(e, "response", None) or {}).get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
+                raise
+    return {"swing": {}, "long": {}}
+
+
+def add_posted(posted: dict, payload: dict) -> dict:
+    """Record the BUYs of a post that went out."""
+    mom = payload.get("momentum") or {}
+    posted.setdefault("since", payload["as_of"])
+    new = [("swing", p["symbol"], payload["as_of"]) for p in payload["longs"]]
+    new += [("long", x["symbol"], mom["week_ending"]) for x in mom.get("new") or [] if mom.get("fresh")]
+    for kind, sym, day in new:
+        days = posted[kind].setdefault(sym, [])
+        if day not in days:
+            days.append(day)
+    return posted
+
+
 def _now_ist() -> datetime:
     return datetime.now(IST)
 
@@ -548,6 +577,7 @@ def publish(payload: dict, telegram: bool = True, force_telegram: bool = False) 
         payload["open_calls"] = [e for e in log if e.get("status") == "OPEN"]
         payload["telegram_sent"] = send_telegram(payload)
         if r2_ok and payload["telegram_sent"]:
+            _r2_put_json(POSTED_KEY, add_posted(load_posted(), payload))
             _r2_put_json(fno_options.LOG_KEY, {"updated": payload["as_of"], "calls": log})
         logger.info("Telegram: F&O picks sent=%s (%d buy, %d short)",
                     payload["telegram_sent"], len(payload["longs"]), len(payload["shorts"]))
@@ -570,7 +600,7 @@ def run_from_frames(frames: Dict[str, pd.DataFrame], telegram: bool = True,
     if not fno:
         logger.warning("F&O picks: no F&O symbols in this run")
         return None
-    payload = compute_picks(fno)
+    payload = compute_picks(fno, load_posted())
     return publish(payload, telegram=telegram, force_telegram=force_telegram)
 
 
@@ -596,7 +626,7 @@ def main() -> None:
     if not frames:
         sys.exit("No data loaded")
 
-    payload = compute_picks(frames)
+    payload = compute_picks(frames, load_posted())
     if args.dry_run:
         for m in build_messages(payload):
             print(m, "\n" + "-" * 60)

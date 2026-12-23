@@ -107,7 +107,8 @@ def compute(frames: Dict[str, pd.DataFrame], info: Dict[str, dict], posted=()) -
         raise RuntimeError("no price data for recent listings")
     as_of = last.mode().max()
     rows = ipo_rules.scan(frames, info, as_of, posted)
-    by = lambda st: [r for r in rows if r["status"] == st]
+    # A trade is open or closed only if we posted its BUY. Older breakouts are left out: nobody was told to buy them.
+    by = lambda st: [r for r in rows if r["status"] == st and (st not in ("OPEN", "CLOSED") or r["symbol"] in posted)]
     recent = as_of - timedelta(days=CLOSED_SHOWN)
     watch = [r for r in by("WATCH") if r["turnover"] >= ipo_rules.MIN_TURNOVER and r["close"] >= ipo_rules.MIN_PRICE]
     watch.sort(key=lambda r: r["to_go_pct"])

@@ -194,6 +194,71 @@ class Publish(unittest.TestCase):
         self.assertIn("handled", fno_calls_post.should_run(put[fno_picks.LATEST_KEY], self.at("2026-12-20T20:16")))
 
 
+class PostedOnly(unittest.TestCase):
+    """Only BUYs that went out on Telegram are held, sold or listed."""
+
+    def daily(self, closes, start="2026-11-02"):
+        d, days = D(start), []
+        while len(days) < len(closes):
+            if nse_calendar.is_trading_day(d):
+                days.append(d)
+            d += timedelta(days=1)
+        c = np.array(closes, float)
+        return pd.DataFrame({"date": pd.to_datetime(days), "open": c, "high": c + 1, "low": c - 1, "close": c})
+
+    def test_no_position_without_a_posted_buy(self):
+        f = self.daily([100] * 15 + [105, 110, 90])
+        self.assertEqual(fno_setups.track_buys({"ABC": f}, {}), [])
+        day = f.date.iloc[14].date().isoformat()
+        p, = fno_setups.track_buys({"ABC": f}, {"ABC": [day]})
+        self.assertEqual((p["status"], p["pick_date"], p["entry"], p["stop"]), ("STOPPED", day, 105, 99))
+
+    def test_buy_posted_today_is_not_a_position_yet_and_a_second_post_is_a_repeat(self):
+        f = self.daily([100] * 15 + [105, 106, 107])
+        iso = [x.date().isoformat() for x in f.date]
+        self.assertEqual(fno_setups.track_buys({"ABC": f}, {"ABC": [iso[-1]]}), [])
+        p, = fno_setups.track_buys({"ABC": f}, {"ABC": [iso[14], iso[16]]})
+        self.assertEqual((p["status"], p["times"], p["entry"]), ("OPEN", 2, 105))
+
+    def test_weekly_hold_and_exit_need_a_posted_buy(self):
+        up = [100 + (i % 2) for i in range(200)] + [100 + 2 * i for i in range(1, 31)]
+        f = self.daily(up, "2026-01-01")
+        never = types.SimpleNamespace(has=lambda s, d: True, rank=lambda s, d: 1)
+        f["mom12"] = 0.1
+        w = fno_setups.weekly_bars(f)
+        r = fno_setups.weekly_rsi(w.close.to_numpy(float))
+        i = next(k for k in range(1, len(r)) if r[k] > 70 >= r[k - 1])
+        self.assertLess(i, len(w) - 1)
+        week = f.date.iloc[int(w.end.iloc[i])].date().isoformat()
+        out = fno_setups.weekly_momentum({"ABC": f}, never, {})
+        self.assertEqual((out["new"], out["holding"], out["exits"]), ([], [], []))
+        out = fno_setups.weekly_momentum({"ABC": f}, never, {"ABC": [week]})
+        self.assertEqual([x["symbol"] for x in out["holding"]], ["ABC"])
+
+    def test_record_of_a_sent_post(self):
+        p = _payload(as_of="2026-12-24", momentum={"fresh": True, "week_ending": "2026-12-24", "new": [{"symbol": "XYZ"}]})
+        got = fno_picks.add_posted({"swing": {"ABC": ["2026-12-01"]}, "long": {}}, p)
+        self.assertEqual(got.pop("since"), "2026-12-24")
+        self.assertEqual(got, {"swing": {"ABC": ["2026-12-01", "2026-12-24"]}, "long": {"XYZ": ["2026-12-24"]}})
+        self.assertEqual(fno_picks.add_posted(got, p), got)
+        p["momentum"]["fresh"] = False                               # midweek: last week's buys are not posted again
+        self.assertEqual(fno_picks.add_posted({"swing": {}, "long": {}}, p)["long"], {})
+
+    def test_open_picks_are_only_mentioned_when_there_are_some(self):
+        none = {"sell": [], "stopped": [], "open": [], "closed": []}
+        for longs in (_payload()["longs"], []):
+            self.assertNotIn("open picks", "\n".join(fno_picks.build_messages(_payload(positions=none, longs=longs))))
+        m = fno_picks.build_messages(_payload(positions={**none, "open": [{"symbol": "OLD", "gain_pct": 1.0}]}))
+        self.assertIn("open picks: hold", m[0])
+
+    def test_failed_read_of_the_record_stops_the_run(self):
+        def boom(**k):
+            raise RuntimeError("R2 down")
+        stub = types.SimpleNamespace(ACCESS_KEY="x", BUCKET="b", get_r2_client=lambda: types.SimpleNamespace(get_object=boom))
+        with mock.patch.dict(sys.modules, {"app.r2_storage": stub}), self.assertRaises(RuntimeError):
+            fno_picks.load_posted()
+
+
 import fno_gate  # noqa: E402
 import fno_calls_post  # noqa: E402
 

@@ -164,7 +164,7 @@ interface PositionRow {
   exit_px?: number
   ret_pct?: number
 }
-interface FnoPositions { sell: PositionRow[]; stopped: PositionRow[]; open: PositionRow[]; closed: PositionRow[]; lookback: number }
+interface FnoPositions { sell: PositionRow[]; stopped: PositionRow[]; open: PositionRow[]; closed: PositionRow[] }
 interface FnoPicks {
   as_of: string
   for_session: string
@@ -934,8 +934,8 @@ function DerivativesPageInner() {
                   )}
                   {picks.positions && picks.positions.open.length > 0 && (
                     <>
-                      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-bull" title={`Every daily buy of the last ${picks.positions.lookback} sessions, followed under the exit rule; one position per stock`}>Held from earlier buys <span className="normal-case tracking-normal text-[var(--text-muted)]">· {picks.positions.open.length}</span></div>
-                      <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">Every earlier buy still open under the exit rule. Own one? Keep its SL order in, and sell at the open after a close below the level shown (15% under its highest close).</div>
+                      <div className="px-3 pt-3 pb-1 text-label uppercase tracking-[0.16em] text-bull" title="Swing buys we posted on Telegram, followed under the exit rule; one position per stock">Held from earlier buys <span className="normal-case tracking-normal text-[var(--text-muted)]">· {picks.positions.open.length}</span></div>
+                      <div className="px-3 pb-1 text-label text-[var(--text-muted)] leading-snug">Swing buys we posted on Telegram that are still open. Own one? Keep its SL order in, and sell at the open after a close below the level shown (15% under its highest close).</div>
                       {picks.positions.open.map(p => (
                         <PositionRowView key={`H-${p.symbol}`} p={p} selected={selected === p.symbol} onSelect={sym => { setSelected(sym); setPanelOpen(false) }} />
                       ))}
