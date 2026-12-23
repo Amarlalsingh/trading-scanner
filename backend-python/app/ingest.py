@@ -4,13 +4,15 @@ Single source of truth: R2 holds the adjusted CSVs. Scanner and all
 downstream consumers read from R2 (or the adjusted df returned here).
 """
 import logging
+import math
 import os
 import tempfile
-from datetime import date
+from datetime import date, timedelta
 from typing import List, Optional, Tuple
 
 import pandas as pd
 
+from . import corp_actions
 from .supabase_client import get_supabase_client
 
 logger = logging.getLogger("ingest")
@@ -20,8 +22,10 @@ DEFAULT_EOD2_DIR = os.path.join(
 )
 EOD2_DAILY_DIR = os.getenv("EOD2_DAILY_DIR", DEFAULT_EOD2_DIR)
 
-COMMON_SPLIT_RATIOS = [1.5, 5/3, 2, 3, 4, 5, 10]
-MAX_SPLIT_RATIO = 10  # anything above this is not a real split
+COMMON_SPLIT_RATIOS = [1.5, 5/3, 2, 3, 4, 5, 10, 20, 50]
+MAX_SPLIT_RATIO = 60  # no stock opens 98% lower without a corporate action
+MIN_SPLIT_JUMP = 1.3  # previous close / open that makes a day worth checking
+OFFICIAL_LOOKBACK_DAYS = 400  # look up NSE's list only for days this recent
 
 
 def _read_eod2_csv(path: str) -> pd.DataFrame:
@@ -40,19 +44,37 @@ def _read_eod2_csv(path: str) -> pd.DataFrame:
 
 
 def _adjust_splits(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
-    """Detect and adjust stock splits. Returns adjusted df."""
-    pct = df['close'].pct_change()
-    splits = df.index[pct < -0.30]
-    for idx in splits:
+    """Adjust earlier prices for splits and bonuses the source missed. Returns adjusted df.
+
+    A split shows in the opening price, so the size is judged from the previous close to the open: the close also
+    carries that day's real move (BOSCHLTD rose 19.6% on its ex-date and a missing 4x was read as 3x).
+    NSE's own list for the day decides when it can be read; otherwise the nearest common ratio does.
+    """
+    prev = df['close'].shift(1)
+    opened = df['open'].where(df['open'] > 0, df['close'])
+    days = df.index[((prev / opened) >= MIN_SPLIT_JUMP) | (df['close'] / prev < 0.70)]
+    recent = pd.to_datetime(df['date'].iloc[-1]).date() - timedelta(days=OFFICIAL_LOOKBACK_DAYS) if len(df) else None
+    for idx in days:
         if idx == 0:
             continue
-        raw_ratio = df['close'].iloc[idx - 1] / df['close'].iloc[idx]
-        if raw_ratio < 1.4 or raw_ratio > MAX_SPLIT_RATIO:
-            continue
-        ratio = min(COMMON_SPLIT_RATIOS, key=lambda r: abs(r - raw_ratio))
-        if abs(ratio - raw_ratio) / ratio > 0.15:
-            ratio = round(raw_ratio, 1)
-        logger.info("%s: split ratio=%.1fx — adjusting pre-split data", symbol, ratio)
+        raw_ratio = df['close'].iloc[idx - 1] / (df['open'].iloc[idx] if df['open'].iloc[idx] > 0 else df['close'].iloc[idx])
+        day = pd.to_datetime(df['date'].iloc[idx]).date()
+        known = (corp_actions.on_date(day) or {}).get(symbol.upper()) if day >= recent else None
+        if known:
+            ratio = corp_actions.missing_factor(raw_ratio, known)
+            if ratio == 1.0:
+                continue
+        else:
+            # Not listed as a split or bonus: only a drop that is still there at the close can be one (e.g. a demerger)
+            if df['close'].iloc[idx] / df['close'].iloc[idx - 1] >= 0.70:
+                continue
+            if raw_ratio < 1.4 or raw_ratio > MAX_SPLIT_RATIO:
+                continue
+            ratio = min(COMMON_SPLIT_RATIOS, key=lambda r: abs(math.log(r / raw_ratio)))
+            if abs(ratio - raw_ratio) / ratio > 0.15:
+                ratio = round(raw_ratio, 1)
+        logger.info("%s: split ratio=%.1fx on %s (%s) — adjusting pre-split data", symbol, ratio, day,
+                    "NSE" if known else "guessed from the open")
         for col in ['open', 'high', 'low', 'close']:
             df.loc[:idx - 1, col] = (df.loc[:idx - 1, col] / ratio).round(2)
         df.loc[:idx - 1, 'volume'] = (df.loc[:idx - 1, 'volume'] * ratio).astype(int)
