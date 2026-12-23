@@ -550,7 +550,7 @@ export default function StockChart({ symbol, overlayLines, activeSignalPattern, 
         overlaySeriesRef.current.push(s)
       } catch {}
     }
-  }, [overlayLines])
+  }, [overlayLines, loading])   // loading: lines passed before the candles arrive are drawn once they do
 
   // Deselect horizon button when user manually scrolls/zooms the time axis
   const ignoreRangeChange = useRef(false)

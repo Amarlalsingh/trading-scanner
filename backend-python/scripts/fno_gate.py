@@ -6,7 +6,9 @@ Writes to $GITHUB_OUTPUT (and prints):
   picks=true  the main post for the latest trading day isn't out and NSE's stock file for it is
   calls=true  the option post may be due: the main post is out (or is being made in this run), the option post
               isn't, it is before 9 am IST on the day to act, and NSE's F&O file for that day is out
-  any=true    either of the above
+  ipo=true    the IPO list on the site (scripts/ipo_picks.py) is older than the latest trading day and the stock
+              file is out
+  any=true    any of the above
 
 NSE publishes the stock file about 4:35 pm IST and the F&O file about 6:20-7:50 pm IST.
 Standard library only, so it runs before any dependencies are installed.
@@ -41,17 +43,23 @@ def head_ok(url: str) -> bool:
         return False
 
 
-def latest_payload() -> dict:
+def latest_payload(key: str = "api/fno_picks.json") -> dict:
     try:
-        req = urllib.request.Request(f"{CDN.rstrip('/')}/api/fno_picks.json?t={int(time.time())}", headers=UA)
+        req = urllib.request.Request(f"{CDN.rstrip('/')}/{key}?t={int(time.time())}", headers=UA)
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read())
     except Exception as e:
-        print(f"could not read the published payload: {e}")
+        print(f"could not read {key}: {e}")
         return {}
 
 
-def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok) -> dict:
+def ipo_date(payload: dict) -> str:
+    """Date of the published IPO list; '' (make it again) if there is none or its Telegram post failed to send."""
+    return "" if payload.get("telegram_failed") else payload.get("as_of", "")
+
+
+def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok, ipo_as_of: str = None) -> dict:
+    """ipo_as_of: date of the published IPO list, '' if there is none yet, None to leave it out."""
     today = now.date()
     after = (now.hour, now.minute) >= STOCK_FILE_AFTER
     data_day = today if nse_calendar.is_trading_day(today) and after else nse_calendar.prev_session(today)
@@ -67,6 +75,10 @@ def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok
             notes.append(f"NSE stock file for {data_day} not out yet")
         else:
             picks = True
+
+    ipo = False
+    if job in ("picks", "both") and ipo_as_of is not None and ipo_as_of < data_day.isoformat():
+        ipo = picks or data_day != today or file_out(CM_URL.format(d=key))
 
     calls = False
     if job in ("calls", "both"):
@@ -84,7 +96,7 @@ def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok
             notes.append(f"NSE F&O file for {day} not out yet")
         else:
             calls = True
-    return {"picks": picks, "calls": calls, "any": picks or calls, "data_day": data_day.isoformat(), "notes": notes}
+    return {"picks": picks, "calls": calls, "ipo": ipo, "any": picks or calls or ipo, "data_day": data_day.isoformat(), "notes": notes}
 
 
 def main() -> None:
@@ -92,12 +104,12 @@ def main() -> None:
     ap.add_argument("--job", choices=["picks", "calls", "both"], default="both")
     ap.add_argument("--force", action="store_true", help="redo the main post even if already sent")
     a = ap.parse_args()
-    d = decide(a.job, a.force, datetime.now(IST), latest_payload())
+    d = decide(a.job, a.force, datetime.now(IST), latest_payload(), ipo_as_of=ipo_date(latest_payload("api/ipo_picks.json")))
     print(json.dumps(d))
     path = os.getenv("GITHUB_OUTPUT")
     if path:
         with open(path, "a") as f:
-            for k in ("picks", "calls", "any"):
+            for k in ("picks", "calls", "ipo", "any"):
                 f.write(f"{k}={'true' if d[k] else 'false'}\n")
 
 

@@ -73,7 +73,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </a>
               <NavLinks />
               <div className="flex-1" />
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
                 <AdminLink />
                 <LoginButton />
               </div>
