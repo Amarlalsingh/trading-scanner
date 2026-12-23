@@ -75,6 +75,13 @@ class Rule(unittest.TestCase):
         flat = frame(BASE + [108], first_vol=600_000)
         self.assertEqual(ipo_rules.scan({"ABC": flat}, INFO, flat.date.iloc[-1]), [])
 
+    def test_real_ipo_kept_when_many_companies_list_the_same_day(self):
+        names = ["ABC", "OLD1", "OLD2", "OLD3", "OLD4", "OLD5"]
+        info = {s: {"name": s, "listed": date(2026, 8, 3), "series": "EQ"} for s in names}
+        old = frame(BASE + [101])                                     # Rs 50 crore on day one
+        frames = {s: old for s in names} | {"ABC": frame(BASE + [101], first_vol=20_000_000)}    # Rs 200 crore
+        self.assertEqual([r["symbol"] for r in ipo_rules.scan(frames, info, old.date.iloc[-1])], ["ABC"])
+
     def test_posted_pick_survives_a_later_split(self):
         f = frame(BASE + [108, 109, 110])
         f[["open", "high", "low", "close"]] /= 10                     # adjusted price is now under ₹20

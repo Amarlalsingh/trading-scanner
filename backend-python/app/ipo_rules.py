@@ -6,8 +6,9 @@
      moves up to just under that month's low, for the next session on. The stop is never moved down.
   4. Sell half at +80% and the other half at +100%.
 
-Only real IPOs count: first-day volume at least 3x the volume that follows, and not a day when 6+ companies
-listed together (bulk moves from other exchanges). Nothing here depends on state saved between runs.
+Only real IPOs count: first-day volume at least 3x the volume that follows. On a day when 6+ companies listed
+together (mostly bulk moves from other exchanges) the first day's turnover must also be that of a real IPO.
+Nothing here depends on state saved between runs.
 """
 from __future__ import annotations
 
@@ -29,6 +30,8 @@ MIN_PRICE = 20.0
 TICK = 0.05                 # the raised stop sits one tick under the month's low: a break, not a touch
 IPO_VOLUME_RATIO = 3.0
 BULK_LISTINGS = 6
+# On the bulk days of 2026 the nine real IPOs traded Rs 284 crore or more on day one, the moved companies 29 at most.
+BULK_DAY_TURNOVER = 1e9     # rupees
 COLS = ("open", "high", "low", "close", "volume")
 
 
@@ -143,7 +146,9 @@ def scan(frames: Dict[str, pd.DataFrame], info: Dict[str, dict], as_of: date, po
             rows.append({"symbol": s, "name": info[s]["name"], **replay(df, posted=True)})
             continue
         real = is_ipo(df["volume"].to_numpy(float))
-        if first[s] in bulk or real is False:
+        if real is False:
+            continue
+        if first[s] in bulk and float(df["close"].iloc[0]) * float(df["volume"].iloc[0]) < BULK_DAY_TURNOVER:
             continue
         r = replay(df, info[s].get("series", "EQ"))
         if real is None and r["status"] != "BASE":
