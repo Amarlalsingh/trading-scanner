@@ -6,6 +6,8 @@ name: F&O Picks
 #   calls: scripts/fno_calls_post.py sends the option post once NSE's F&O file is out (~6:20-7:50 pm IST).
 #   ipo:   scripts/ipo_picks.py updates the site's IPO list from the same stock data and sends the IPO post
 #          when there is something to do. Set IPO_TELEGRAM below to '0' to stop those posts.
+#   breakouts: scripts/breakout_picks.py makes the weekly list of smaller-stock breakouts on the week's last trading
+#          evening and posts it (buy / sell / exit levels). Set BREAKOUT_TELEGRAM below to '0' to stop those posts.
 #   results: scripts/results_post.py updates the company result dates on the site, sends a summary of the coming week on the
 #          week's last trading evening, and a reminder two trading days before each result.
 #          Set RESULTS_TELEGRAM below to '0' to stop those posts.
@@ -62,25 +64,25 @@ jobs:
           cache-dependency-path: backend-python/requirements.txt
 
       - name: Clone EOD2 with data
-        if: steps.gate.outputs.picks == 'true' || steps.gate.outputs.ipo == 'true'
+        if: steps.gate.outputs.picks == 'true' || steps.gate.outputs.ipo == 'true' || steps.gate.outputs.breakout == 'true'
         run: |
           git clone --depth 1 --recurse-submodules --shallow-submodules \
             https://github.com/BennyThadikaran/eod2.git
 
       - name: Install dependencies
-        if: steps.gate.outputs.picks == 'true' || steps.gate.outputs.ipo == 'true'
+        if: steps.gate.outputs.picks == 'true' || steps.gate.outputs.ipo == 'true' || steps.gate.outputs.breakout == 'true'
         run: |
           pip install -r backend-python/requirements.txt
           pip install -r eod2/requirements.txt
 
       - name: Install option-post and results-post dependencies
-        if: steps.gate.outputs.any == 'true' && steps.gate.outputs.picks != 'true' && steps.gate.outputs.ipo != 'true'
+        if: steps.gate.outputs.any == 'true' && steps.gate.outputs.picks != 'true' && steps.gate.outputs.ipo != 'true' && steps.gate.outputs.breakout != 'true'
         run: |
           pip install pandas boto3 httpx python-dotenv
           if [ "${{ steps.gate.outputs.results }}" = "true" ]; then pip install -r backend-python/requirements.txt; fi
 
       - name: Sync EOD2 (fetch latest NSE data)
-        if: steps.gate.outputs.picks == 'true' || steps.gate.outputs.ipo == 'true'
+        if: steps.gate.outputs.picks == 'true' || steps.gate.outputs.ipo == 'true' || steps.gate.outputs.breakout == 'true'
         continue-on-error: true
         run: cd eod2/src && python init.py
 
@@ -118,6 +120,24 @@ jobs:
           TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
         working-directory: backend-python
         run: python scripts/ipo_picks.py
+
+      # The weekly breakout list for smaller stocks. It posts to Telegram only when BREAKOUT_TELEGRAM is '1'.
+      # A failure here must not stop the option post.
+      - name: Weekly breakouts
+        if: steps.gate.outputs.breakout == 'true'
+        continue-on-error: true
+        env:
+          BREAKOUT_TELEGRAM: '1'
+          EOD2_DAILY_DIR: ${{ github.workspace }}/eod2/src/eod2_data/daily
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: nse-candles
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+        working-directory: backend-python
+        run: python scripts/breakout_picks.py
 
       # Result dates for the site, the weekly summary and the reminders. A failure here must not stop the option post.
       - name: Upcoming results

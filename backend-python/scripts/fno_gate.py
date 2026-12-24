@@ -9,6 +9,8 @@ Writes to $GITHUB_OUTPUT (and prints):
   ipo=true    the IPO list on the site (scripts/ipo_picks.py) is older than the latest trading day and the stock
               file is out
   results=true  today's list of upcoming company results (scripts/results_post.py) hasn't been made yet
+  breakout=true  the weekly breakout list (scripts/breakout_picks.py) is due: the latest trading day is the last of its
+              week, that week's list hasn't been made, and the stock file is out
   any=true    any of the above
 
 NSE publishes the stock file about 4:35 pm IST and the F&O file about 6:20-7:50 pm IST.
@@ -65,10 +67,15 @@ def results_day(state: dict) -> str:
     return "" if state.get("failed") else state.get("date", "")
 
 
+def week_end(day: date) -> bool:
+    """Is this trading day the last one of its week (the next session falls in a later week)?"""
+    return nse_calendar.next_session(day).isocalendar()[:2] != day.isocalendar()[:2]
+
+
 def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok, ipo_as_of: str = None,
-           results_date: str = None) -> dict:
+           results_date: str = None, breakout_as_of: str = None) -> dict:
     """ipo_as_of: date of the published IPO list, '' if there is none yet, None to leave it out.
-    results_date: the same for the list of upcoming results."""
+    results_date: the same for the list of upcoming results; breakout_as_of: the same for the weekly breakout list."""
     today = now.date()
     after = (now.hour, now.minute) >= STOCK_FILE_AFTER
     data_day = today if nse_calendar.is_trading_day(today) and after else nse_calendar.prev_session(today)
@@ -89,6 +96,11 @@ def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok
     if job in ("picks", "both") and ipo_as_of is not None and ipo_as_of < data_day.isoformat():
         ipo = picks or data_day != today or file_out(CM_URL.format(d=key))
 
+    breakout = False
+    if (job in ("picks", "both") and breakout_as_of is not None and breakout_as_of < data_day.isoformat()
+            and week_end(data_day)):
+        breakout = picks or ipo or data_day != today or file_out(CM_URL.format(d=key))
+
     results = (job in ("picks", "both") and results_date is not None and results_date < today.isoformat()
                and nse_calendar.is_trading_day(today) and (now.hour, now.minute) >= RESULTS_AFTER)
 
@@ -108,7 +120,8 @@ def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok
             notes.append(f"NSE F&O file for {day} not out yet")
         else:
             calls = True
-    return {"picks": picks, "calls": calls, "ipo": ipo, "results": results, "any": picks or calls or ipo or results, "data_day": data_day.isoformat(), "notes": notes}
+    return {"picks": picks, "calls": calls, "ipo": ipo, "results": results, "breakout": breakout,
+            "any": picks or calls or ipo or results or breakout, "data_day": data_day.isoformat(), "notes": notes}
 
 
 def main() -> None:
@@ -117,12 +130,13 @@ def main() -> None:
     ap.add_argument("--force", action="store_true", help="redo the main post even if already sent")
     a = ap.parse_args()
     d = decide(a.job, a.force, datetime.now(IST), latest_payload(), ipo_as_of=ipo_date(latest_payload("api/ipo_picks.json")),
-               results_date=results_day(latest_payload("api/results_post.json")))
+               results_date=results_day(latest_payload("api/results_post.json")),
+               breakout_as_of=ipo_date(latest_payload("api/breakout_picks.json")))
     print(json.dumps(d))
     path = os.getenv("GITHUB_OUTPUT")
     if path:
         with open(path, "a") as f:
-            for k in ("picks", "calls", "ipo", "results", "any"):
+            for k in ("picks", "calls", "ipo", "results", "breakout", "any"):
                 f.write(f"{k}={'true' if d[k] else 'false'}\n")
 
 
