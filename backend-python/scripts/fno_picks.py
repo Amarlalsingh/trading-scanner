@@ -52,7 +52,7 @@ from app.trading_universe import get_derivatives_universe  # noqa: E402
 
 logger = logging.getLogger("fno_picks")
 
-TOP_LONG = 10
+TOP_LONG = 20          # swing buys per day (more than 10 happened on 4 days in 2011-26)
 TOP_SHORT = 5
 TOP_WATCH = 15
 LATEST_KEY = "api/fno_picks.json"
@@ -61,7 +61,7 @@ MAX_STALE_DAYS = 4  # don't send Telegram for data older than this
 IST = timezone(timedelta(hours=5, minutes=30))
 CALL_KEYS = ("calls", "calls_status", "calls_sent", "calls_sent_at")   # owned by fno_calls_post.py
 
-TOP_MOMENTUM_TG = 10      # weekly momentum buys listed in Telegram (all on the site)
+# Long-term (weekly momentum) buys: all are listed in Telegram and on the site, no cap.
 
 # Backtest summary shown with the picks. Longs and momentum: research/bench15 (2011-2026,
 # 289 current + former F&O stocks, 10 equal slots, 0.4% round-trip costs, median of
