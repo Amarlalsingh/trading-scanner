@@ -23,8 +23,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger("result_history")
 
 
-def fetch_result_dates(symbol: str) -> list[str]:
-    """Fetch historical result announcement dates from BSE announcements."""
+def fetch_result_dates(symbol: str) -> list[tuple[str, bool]]:
+    """Past result announcements from BSE as (date, came out after the 3:30 pm close), newest first."""
     from bse import BSE
     b = BSE(tempfile.gettempdir())
     try:
@@ -34,7 +34,7 @@ def fetch_result_dates(symbol: str) -> list[str]:
     if not code:
         return []
 
-    dates = []
+    found = {}
     for months_back in range(0, 30, 3):
         from_date = datetime.now() - timedelta(days=30 * (months_back + 3))
         to_date = datetime.now() - timedelta(days=30 * months_back)
@@ -44,19 +44,19 @@ def fetch_result_dates(symbol: str) -> list[str]:
                 sub = a.get('NEWSSUB', '').lower()
                 # Match "Board Meeting Outcome" + "financial result" — this is the actual result date
                 if 'financial result' in sub and ('outcome' in sub or ('audited' in sub and 'intimation' not in sub)):
-                    dt = a.get('DT_TM', '')[:10]
-                    if dt and dt not in dates:
-                        dates.append(dt)
+                    ts = a.get('DT_TM') or ''
+                    if ts[:10]:
+                        # several filings can carry the same results; the first one is when the market learned them
+                        found[ts[:10]] = min(found.get(ts[:10], ts), ts)
         except Exception:
             continue
 
     b.exit()
-    dates.sort(reverse=True)
-    return dates[:8]  # last 8 quarters max
+    return [(d, found[d][11:16] >= "15:30") for d in sorted(found, reverse=True)][:8]  # last 8 quarters max
 
 
-def compute_reactions(symbol: str, result_dates: list[str]) -> list[dict]:
-    """Compute price reaction on each result date using candle data."""
+def compute_reactions(symbol: str, result_dates: list[tuple[str, bool]]) -> list[dict]:
+    """Price move on the first session that could react: the result day, or the next one if it came after the close."""
     import pandas as pd
     from app.supabase_client import get_candles_for_symbol
 
@@ -69,8 +69,8 @@ def compute_reactions(symbol: str, result_dates: list[str]) -> list[dict]:
     df = df.sort_values('date').reset_index(drop=True)
 
     reactions = []
-    for rd in result_dates:
-        match = df[df['date'] >= rd].head(1)
+    for rd, after_close in result_dates:
+        match = df[df['date'] > rd if after_close else df['date'] >= rd].head(1)
         if match.empty:
             continue
         idx = match.index[0]
@@ -112,7 +112,7 @@ def main():
     sb = get_supabase_client()
 
     # Get symbols from result_calendar (upcoming results)
-    cal = sb.table('result_calendar').select('symbol').execute()
+    cal = sb.table('result_calendar').select('symbol').order('meeting_date', desc=True).limit(1000).execute()
     symbols = list(set(r['symbol'] for r in (cal.data or [])))
 
     # Also add watchlist symbols

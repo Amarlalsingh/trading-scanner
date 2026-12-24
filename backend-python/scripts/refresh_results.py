@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Morning refresh: fetch BSE result calendar, cache in Supabase, send WhatsApp notification.
+"""Morning refresh: fetch the result dates of every F&O and watchlist stock (app/result_calendar.py), cache them in
+Supabase, send the WhatsApp notification for watchlist stocks.
 
 Runs at 8:45 AM IST via GitHub Actions.
 """
@@ -20,33 +21,26 @@ logger = logging.getLogger("refresh_results")
 
 
 def main():
+    from app import result_calendar as rc
     from app.supabase_client import get_supabase_client
-    from app.news import fetch_news_for_symbols
 
     sb = get_supabase_client()
-
-    # Get watchlist
-    wl = sb.table('watchlist').select('symbol').execute()
-    symbols = [row['symbol'] for row in wl.data] if wl.data else []
-    if not symbols:
-        logger.info("No watchlist stocks")
+    ist_today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+    fno, extra = rc.symbols_to_watch(sb)
+    try:
+        rows, _ = rc.fetch(fno + extra, ist_today)
+    except RuntimeError as e:
+        logger.error("%s; keeping the dates we have", e)
         return
+    rc.save(sb, rows, ist_today)
 
-    # Fetch from BSE
-    logger.info(f"Fetching results for {len(symbols)} watchlist stocks...")
-    news = fetch_news_for_symbols(symbols)
-    results = news.get('results', [])
-    logger.info(f"Found {len(results)} upcoming results")
-
-    # Cache in Supabase
-    if results:
-        rows = [{"symbol": r["symbol"], "company": r.get("company", ""), "meeting_date": r["meeting_date"]} for r in results]
-        sb.table('result_calendar').upsert(rows).execute()
-        logger.info(f"Cached {len(rows)} results")
+    # WhatsApp is about the watchlist only
+    wl = {row['symbol'].upper() for row in (sb.table('watchlist').select('symbol').execute().data or [])}
+    results = [r for r in rows if r['symbol'] in wl]
 
     # Send WhatsApp notification
-    today = datetime.now().strftime('%d %b %Y')
-    tomorrow = (datetime.now() + timedelta(days=1)).strftime('%d %b %Y')
+    today = ist_today.isoformat()
+    tomorrow = (ist_today + timedelta(days=1)).isoformat()
 
     today_results = [r for r in results if r['meeting_date'] == today]
     tomorrow_results = [r for r in results if r['meeting_date'] == tomorrow]

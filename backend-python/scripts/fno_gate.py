@@ -8,6 +8,7 @@ Writes to $GITHUB_OUTPUT (and prints):
               isn't, it is before 9 am IST on the day to act, and NSE's F&O file for that day is out
   ipo=true    the IPO list on the site (scripts/ipo_picks.py) is older than the latest trading day and the stock
               file is out
+  results=true  today's list of upcoming company results (scripts/results_post.py) hasn't been made yet
   any=true    any of the above
 
 NSE publishes the stock file about 4:35 pm IST and the F&O file about 6:20-7:50 pm IST.
@@ -33,6 +34,7 @@ CM_URL = "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{d}_
 FO_URL = "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{d}_F_0000.csv.zip"
 CDN = (os.getenv("R2_PUBLIC_URL") or "").strip() or "https://trading-scanner.amarlalsingh1503.workers.dev"
 STOCK_FILE_AFTER = (16, 40)   # IST; before this, today's data can't be in yet
+RESULTS_AFTER = (17, 0)       # IST; companies announce result dates through the day
 
 
 def head_ok(url: str) -> bool:
@@ -58,8 +60,15 @@ def ipo_date(payload: dict) -> str:
     return "" if payload.get("telegram_failed") else payload.get("as_of", "")
 
 
-def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok, ipo_as_of: str = None) -> dict:
-    """ipo_as_of: date of the published IPO list, '' if there is none yet, None to leave it out."""
+def results_day(state: dict) -> str:
+    """Day the results list was last made; '' (make it again) if there is none or its Telegram post failed to send."""
+    return "" if state.get("failed") else state.get("date", "")
+
+
+def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok, ipo_as_of: str = None,
+           results_date: str = None) -> dict:
+    """ipo_as_of: date of the published IPO list, '' if there is none yet, None to leave it out.
+    results_date: the same for the list of upcoming results."""
     today = now.date()
     after = (now.hour, now.minute) >= STOCK_FILE_AFTER
     data_day = today if nse_calendar.is_trading_day(today) and after else nse_calendar.prev_session(today)
@@ -80,6 +89,9 @@ def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok
     if job in ("picks", "both") and ipo_as_of is not None and ipo_as_of < data_day.isoformat():
         ipo = picks or data_day != today or file_out(CM_URL.format(d=key))
 
+    results = (job in ("picks", "both") and results_date is not None and results_date < today.isoformat()
+               and nse_calendar.is_trading_day(today) and (now.hour, now.minute) >= RESULTS_AFTER)
+
     calls = False
     if job in ("calls", "both"):
         day = data_day if picks else (date.fromisoformat(payload["as_of"]) if payload.get("as_of") else None)
@@ -96,7 +108,7 @@ def decide(job: str, force: bool, now: datetime, payload: dict, file_out=head_ok
             notes.append(f"NSE F&O file for {day} not out yet")
         else:
             calls = True
-    return {"picks": picks, "calls": calls, "ipo": ipo, "any": picks or calls or ipo, "data_day": data_day.isoformat(), "notes": notes}
+    return {"picks": picks, "calls": calls, "ipo": ipo, "results": results, "any": picks or calls or ipo or results, "data_day": data_day.isoformat(), "notes": notes}
 
 
 def main() -> None:
@@ -104,12 +116,13 @@ def main() -> None:
     ap.add_argument("--job", choices=["picks", "calls", "both"], default="both")
     ap.add_argument("--force", action="store_true", help="redo the main post even if already sent")
     a = ap.parse_args()
-    d = decide(a.job, a.force, datetime.now(IST), latest_payload(), ipo_as_of=ipo_date(latest_payload("api/ipo_picks.json")))
+    d = decide(a.job, a.force, datetime.now(IST), latest_payload(), ipo_as_of=ipo_date(latest_payload("api/ipo_picks.json")),
+               results_date=results_day(latest_payload("api/results_post.json")))
     print(json.dumps(d))
     path = os.getenv("GITHUB_OUTPUT")
     if path:
         with open(path, "a") as f:
-            for k in ("picks", "calls", "ipo", "any"):
+            for k in ("picks", "calls", "ipo", "results", "any"):
                 f.write(f"{k}={'true' if d[k] else 'false'}\n")
 
 

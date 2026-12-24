@@ -169,7 +169,7 @@ export default function Results() {
         sorted.length === 0 ? (
           <div className="text-center py-12 text-[var(--text-muted)]">
             <p className="text-title mb-2">{filter === 'watchlist' ? 'No upcoming results for watchlist stocks' : 'No upcoming results found'}</p>
-            <p className="text-body opacity-60 mb-3">Result dates are fetched from BSE corporate filings each morning</p>
+            <p className="text-body opacity-60 mb-3">Result dates come from NSE and BSE filings, updated every trading day</p>
             <button onClick={() => setView('history')} className="text-accent text-body hover:underline">View past results →</button>
           </div>
         ) : (
